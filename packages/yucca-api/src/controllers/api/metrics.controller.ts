@@ -8,7 +8,8 @@ import {
   SubmitUpdateSizeRequestDto,
 } from 'src/dto/api/metrics.dto.js';
 import { CursorPaginationDto } from 'src/dto/api/pagination.dto.js';
-import { Auth, AuthRoute } from 'src/middleware/auth.guard.js';
+import { ApiTokenScope } from 'src/enum.js';
+import { Auth, AuthRoute, RequireScope } from 'src/middleware/auth.guard.js';
 import { MetricsService } from 'src/services/api/metrics.service.js';
 
 @ApiTags('metrics')
@@ -18,6 +19,7 @@ export class MetricsController {
 
   @Post('/submit/:repositoryId/backup/start')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.MetricsWrite)
   @HttpCode(HttpStatus.NO_CONTENT)
   submitMetricBackupStart(@Auth() auth: AuthDto, @Param('repositoryId') repositoryId: string): Promise<void> {
     return this.metrics.submitBackupStart(auth, repositoryId);
@@ -25,6 +27,7 @@ export class MetricsController {
 
   @Post('/submit/:repositoryId/backup/end')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.MetricsWrite)
   @HttpCode(HttpStatus.NO_CONTENT)
   submitMetricBackupEnd(
     @Auth() auth: AuthDto,
@@ -36,6 +39,7 @@ export class MetricsController {
 
   @Patch('/submit/:repositoryId/size')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.MetricsWrite)
   @HttpCode(HttpStatus.NO_CONTENT)
   submitMetricRepositorySize(
     @Auth() auth: AuthDto,
@@ -47,6 +51,7 @@ export class MetricsController {
 
   @Post('/submit/log')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.MetricsWrite)
   @HttpCode(HttpStatus.NO_CONTENT)
   submitStructuredLog(@Auth() auth: AuthDto, @Body() dto: SubmitStructuredLogRequestDto) {
     this.metrics.submitStructuredLog(auth, dto);
@@ -54,6 +59,7 @@ export class MetricsController {
 
   @Get('/:repositoryId/history')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.RepositoriesRead)
   @ApiOkResponse({ type: RepositoryMetricsHistoryListResponseDto })
   listMetricsHistory(
     @Auth() auth: AuthDto,

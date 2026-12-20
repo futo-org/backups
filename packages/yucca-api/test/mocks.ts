@@ -2,6 +2,7 @@ import type { EmailRepository } from '@common/server/email';
 import type { LoggerRepository, WideContextRepository } from '@common/server/otel';
 import { jest } from '@jest/globals';
 import type { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
+import type { ApiTokenRepository } from 'src/repositories/apiToken.repository.js';
 import type { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import type { ColumboRepository } from 'src/repositories/columbo.repository.js';
 import type { ConnectionRepository } from 'src/repositories/connection.repository.js';
@@ -122,6 +123,16 @@ export const newTicketRepositoryMock = (): jest.Mocked<RepositoryInterface<Ticke
     activate: jest.fn(),
     spend: jest.fn(),
     deleteExpired: jest.fn(),
+  };
+};
+
+export const newApiTokenRepositoryMock = (): jest.Mocked<RepositoryInterface<ApiTokenRepository>> => {
+  return {
+    createWithinLimit: jest.fn(),
+    getByUser: jest.fn(),
+    getByHash: jest.fn(),
+    touch: jest.fn(),
+    deleteOwned: jest.fn(),
   };
 };
 
@@ -382,6 +393,7 @@ export const newMetricServiceMock = () => ({
 export const newMocks = () => {
   const mocks = {
     adminOidc: newAdminOidcRepositoryMock(),
+    apiToken: newApiTokenRepositoryMock(),
     billingAccount: newBillingAccountRepositoryMock(),
     bot: newFutoBackupsBotRepositoryMock(),
     columbo: newColumboRepositoryMock(),

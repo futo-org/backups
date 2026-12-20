@@ -33,7 +33,8 @@ import {
   BillingRedirectDto,
   BillingUsageDto,
 } from 'src/dto/billing.dto.js';
-import { Auth, AuthRoute, RequireFeature } from 'src/middleware/auth.guard.js';
+import { ApiTokenScope } from 'src/enum.js';
+import { Auth, AuthRoute, RequireFeature, RequireScope } from 'src/middleware/auth.guard.js';
 import { BillingCheckoutService } from 'src/services/api/billingCheckout.service.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
@@ -50,6 +51,7 @@ export class BillingController {
 
   @Get()
   @AuthRoute()
+  @RequireScope(ApiTokenScope.BillingRead)
   @ApiOkResponse({ type: BillingDto })
   @ZodSerializerDto(BillingDto)
   getBilling(@Auth() auth: AuthDto): Promise<BillingDto> {
@@ -68,6 +70,7 @@ export class BillingController {
 
   @Get('/usage')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.BillingRead)
   @RequireFeature(FeatureFlags.billing.key)
   @ApiOkResponse({ type: BillingUsageDto })
   @ZodSerializerDto(BillingUsageDto)

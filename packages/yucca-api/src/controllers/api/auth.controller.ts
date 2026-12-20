@@ -15,9 +15,9 @@ import {
   DeviceFlowStartDto,
 } from 'src/dto/api/auth.dto.js';
 import { TicketCreateRequestDto, TicketCreateResponseDto, TicketDto } from 'src/dto/api/ticket.dto.js';
-import { CookieName } from 'src/enum.js';
+import { ApiTokenScope, CookieName } from 'src/enum.js';
 import { apiEnv } from 'src/env.api.js';
-import { Auth, AuthRoute } from 'src/middleware/auth.guard.js';
+import { Auth, AuthRoute, RequireScope } from 'src/middleware/auth.guard.js';
 import { AuthService, clientInfo } from 'src/services/api/auth.service.js';
 import { isInAppPath } from 'src/utils/redirect.js';
 import { requestIp } from 'src/utils/request.js';
@@ -28,6 +28,7 @@ export class AuthController {
 
   @Get()
   @AuthRoute()
+  @RequireScope(ApiTokenScope.AccountRead)
   @ApiOkResponse({ type: AuthDto })
   getAuth(@Auth() auth: AuthDto) {
     return auth;

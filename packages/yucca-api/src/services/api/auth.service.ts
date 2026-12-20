@@ -34,6 +34,7 @@ import { TicketRepository, TicketTarget } from 'src/repositories/ticket.reposito
 import { RegistrationRepositories, UserRepository } from 'src/repositories/user.repository.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
 import { TicketAction } from 'src/schema/enum.js';
+import { ApiTokenService, isApiToken } from 'src/services/api/apiToken.service.js';
 import {
   ConnectionHasWriteOnceRepositoriesException,
   FeatureNotEnabledException,
@@ -41,6 +42,7 @@ import {
   UnsupportedConnectionTypeException,
 } from 'src/utils/exceptions.js';
 
+import { requireSession } from 'src/utils/apiToken.js';
 import { isInAppPath } from 'src/utils/redirect.js';
 import { ensureOwned } from 'src/utils/repository.js';
 
@@ -72,9 +74,15 @@ export class AuthService {
     private readonly connection: ConnectionRepository,
     private readonly ticket: TicketRepository,
     private readonly repository: RepositoryRepository,
+    private readonly apiTokens: ApiTokenService,
   ) {}
 
   async authenticate(headers: IncomingHttpHeaders, ip: string | null = null): Promise<AuthDto> {
+    const bearer = headers.authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+    if (bearer && isApiToken(bearer)) {
+      return this.apiTokens.authenticate(bearer, ip);
+    }
+
     const cookies = parse(headers.cookie ?? '');
     const accessToken = cookies[CookieName.AccessToken];
 
@@ -101,12 +109,12 @@ export class AuthService {
       await this.session.touch(user.sessionId, { lastSeenIp: client.ip, userAgent: client.userAgent });
     }
 
-    return { ...user, features: resolveFeatures(featureOverrides, testingGroups) };
+    return { ...user, apiTokenId: null, scopes: null, features: resolveFeatures(featureOverrides, testingGroups) };
   }
 
   async logout(auth: AuthDto): Promise<URL | void> {
     const url = this.oidc.logout();
-    await this.session.delete(auth.sessionId);
+    await this.session.delete(requireSession(auth));
     return url;
   }
 

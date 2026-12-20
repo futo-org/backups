@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { AuthDto } from 'src/dto/api/auth.dto.js';
 import { UserSessionListResponseDto, UserSessionRevokeOthersResponseDto } from 'src/dto/api/session.dto.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
+import { requireSession } from 'src/utils/apiToken.js';
 
 const sessionKind = (kind: string | null) => (kind === 'web' || kind === 'device' ? kind : null);
 
@@ -34,6 +35,6 @@ export class SessionService {
   }
 
   async revokeOtherWebSessions(auth: AuthDto): Promise<UserSessionRevokeOthersResponseDto> {
-    return { revoked: await this.sessions.deleteOtherWebSessions(auth.id, auth.sessionId) };
+    return { revoked: await this.sessions.deleteOtherWebSessions(auth.id, requireSession(auth)) };
   }
 }

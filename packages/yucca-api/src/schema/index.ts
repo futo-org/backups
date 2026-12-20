@@ -2,6 +2,7 @@ import { Database } from '@immich/sql-tools';
 import { audit_action_enum, ticket_action_enum } from './enums.js';
 import { connections_default_client_name } from './functions.js';
 import { AnnouncementTable } from './tables/announcement.table.js';
+import { ApiTokenTable } from './tables/apiToken.table.js';
 import { AuditLogTable } from './tables/auditLog.table.js';
 import { BackupNotificationPreferencesTable } from './tables/backupNotificationPreferences.table.js';
 import { BillingAccountTable } from './tables/billingAccount.table.js';
@@ -55,6 +56,7 @@ import { UserFeatureFlagOverrideTable } from './tables/userFeatureFlagOverride.t
 export class ImmichDatabase {
   tables = [
     SessionTable,
+    ApiTokenTable,
     UserTable,
     BillingAccountTable,
     BillingAccountMemberTable,
@@ -116,6 +118,7 @@ export interface DB {
   billingAccountMembers: BillingAccountMemberTable;
   billingAccountInvites: BillingAccountInviteTable;
   sessions: SessionTable;
+  apiTokens: ApiTokenTable;
   connections: ConnectionTable;
   connectionMetrics: ConnectionMetricsTable;
   repositories: RepositoryTable;

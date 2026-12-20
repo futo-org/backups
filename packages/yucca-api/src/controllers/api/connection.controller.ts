@@ -11,7 +11,8 @@ import {
   ConnectionResponseDto,
   ConnectionUpdateRequestDto,
 } from 'src/dto/api/connection.dto.js';
-import { Auth, AuthRoute } from 'src/middleware/auth.guard.js';
+import { ApiTokenScope } from 'src/enum.js';
+import { Auth, AuthRoute, RequireScope } from 'src/middleware/auth.guard.js';
 import { TicketAction } from 'src/schema/enum.js';
 import { AuthService } from 'src/services/api/auth.service.js';
 import { ConnectionService } from 'src/services/api/connection.service.js';
@@ -25,6 +26,7 @@ export class ConnectionController {
 
   @Get()
   @AuthRoute()
+  @RequireScope(ApiTokenScope.ConnectionsRead)
   @ApiOkResponse({ type: ConnectionListResponseDto })
   @ZodSerializerDto(ConnectionListResponseDto)
   listConnections(@Auth() auth: AuthDto): Promise<ConnectionListResponseDto> {
@@ -33,6 +35,7 @@ export class ConnectionController {
 
   @Post()
   @AuthRoute()
+  @RequireScope(ApiTokenScope.ConnectionsWrite)
   @ApiCreatedResponse({ type: ConnectionResponseDto })
   createConnection(@Auth() auth: AuthDto, @Body() dto: ConnectionCreateRequestDto): Promise<ConnectionResponseDto> {
     return this.connections.create(auth, dto);
@@ -40,6 +43,7 @@ export class ConnectionController {
 
   @Patch('/:id')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.ConnectionsWrite)
   @HttpCode(HttpStatus.NO_CONTENT)
   async updateConnection(
     @Auth() auth: AuthDto,
@@ -51,6 +55,7 @@ export class ConnectionController {
 
   @Delete('/:id')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.ConnectionsWrite)
   @HttpCode(HttpStatus.NO_CONTENT)
   deleteConnection(
     @Auth() auth: AuthDto,
@@ -79,6 +84,7 @@ export class ConnectionController {
 
   @Post('/:id/adopt')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.ConnectionsWrite)
   @HttpCode(HttpStatus.NO_CONTENT)
   adoptRepositories(
     @Auth() auth: AuthDto,

@@ -14,11 +14,17 @@ const oazapfts = Oazapfts.runtime(defaults);
 export const servers = {
     server1: "/"
 };
+export type ApiTokenScope = "account:read" | "repositories:read" | "repositories:write" | "metrics:write" | "connections:read" | "connections:write" | "notifications:read" | "notifications:write" | "billing:read";
 export type AuthDto = {
     id: string;
     name: string;
     email: string;
-    sessionId: string;
+    /** Null when authenticated with an API token */
+    sessionId: string | null;
+    /** Null when authenticated with a session */
+    apiTokenId: string | null;
+    /** What the API token may do; null for a session, which may do anything */
+    scopes: ApiTokenScope[] | null;
     connectionId: string | null;
     features: {
         [key: string]: boolean;
@@ -631,6 +637,33 @@ export type UserSessionListResponseDto = {
 export type UserSessionRevokeOthersResponseDto = {
     /** Number of web sessions signed out */
     revoked: number;
+};
+export type ApiTokenDto = {
+    id: string;
+    name: string;
+    /** The first characters of the token, to tell tokens apart */
+    prefix: string;
+    /** A write scope also grants the matching read scope */
+    scopes: ApiTokenScope[];
+    createdAt: string;
+    /** Null when the token never expires */
+    expiresAt: string | null;
+    lastUsedAt: string | null;
+    lastUsedIp: string | null;
+};
+export type ApiTokenListResponseDto = {
+    tokens: ApiTokenDto[];
+};
+export type ApiTokenCreateRequestDto = {
+    name: string;
+    scopes: ApiTokenScope[];
+    /** Null for a token that never expires */
+    expiresAt: string | null;
+};
+export type ApiTokenCreateResponseDto = {
+    token: ApiTokenDto;
+    /** Shown once; send it as "Authorization: Bearer <secret>" */
+    secret: string;
 };
 export function getAuth(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
@@ -1256,6 +1289,30 @@ export function revokeOtherWebSessions(opts?: Oazapfts.RequestOpts) {
 }
 export function revokeSession(id: string, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchText(`/api/sessions/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function listApiTokens(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ApiTokenListResponseDto;
+    }>("/api/api-tokens", {
+        ...opts
+    }));
+}
+export function createApiToken(apiTokenCreateRequestDto: ApiTokenCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: ApiTokenCreateResponseDto;
+    }>("/api/api-tokens", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: apiTokenCreateRequestDto
+    })));
+}
+export function revokeApiToken(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/api-tokens/${encodeURIComponent(id)}`, {
         ...opts,
         method: "DELETE"
     }));

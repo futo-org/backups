@@ -10,6 +10,8 @@ const mockAuth: AuthDto = {
   email: 'user@example.com',
   name: 'user',
   sessionId: 'session',
+  apiTokenId: null,
+  scopes: null,
   connectionId: null,
   features: {},
 };
@@ -40,9 +42,11 @@ const mockTicket = {
 describe(AuthService.name, () => {
   let mocks: Mocks;
   let sut: AuthService;
+  let apiTokens: { authenticate: jest.Mock<(secret: string, ip: string | null) => Promise<AuthDto>> };
 
   beforeEach(() => {
     mocks = newMocks();
+    apiTokens = { authenticate: jest.fn() };
     sut = new AuthService(
       mocks.logger as never,
       mocks.oidc as never,
@@ -53,6 +57,7 @@ describe(AuthService.name, () => {
       mocks.connection as never,
       mocks.ticket as never,
       mocks.repository as never,
+      apiTokens as never,
     );
   });
 
@@ -83,6 +88,8 @@ describe(AuthService.name, () => {
         }),
       ).resolves.toEqual({
         ...mockUser,
+        apiTokenId: null,
+        scopes: null,
         features: {
           'connection-restic': false,
           'support-log-streaming': false,
@@ -93,6 +100,26 @@ describe(AuthService.name, () => {
         },
       });
       expect(mocks.wideContext.addContext).toHaveBeenCalledWith('customerId', mockUser.id);
+    });
+
+    it('hands an API token bearer to the API token service', async () => {
+      apiTokens.authenticate.mockResolvedValue(mockAuth);
+
+      await expect(
+        sut.authenticate({ authorization: 'Bearer fbt_secret', cookie: 'yucca-access-token=my-token' }, '203.0.113.7'),
+      ).resolves.toBe(mockAuth);
+
+      expect(apiTokens.authenticate).toHaveBeenCalledWith('fbt_secret', '203.0.113.7');
+      expect(mocks.user.getByAccessToken).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the cookie for a bearer that is not an API token', async () => {
+      mocks.user.getByAccessToken.mockResolvedValue({ ...mockUser, featureOverrides: [], testingGroups: [] });
+
+      await sut.authenticate({ authorization: 'Bearer something-else', cookie: 'yucca-access-token=my-token' });
+
+      expect(apiTokens.authenticate).not.toHaveBeenCalled();
+      expect(mocks.user.getByAccessToken).toHaveBeenCalledWith('my-token');
     });
 
     it('records activity on a session not seen recently', async () => {

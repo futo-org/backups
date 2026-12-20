@@ -20,6 +20,7 @@
     mdiConnection,
     mdiCreditCardOutline,
     mdiDevices,
+    mdiKeyVariant,
     mdiMenu,
     mdiShieldAccountOutline,
     mdiViewDashboard,
@@ -165,6 +166,12 @@
         href="/dashboard/sessions"
         icon={mdiDevices}
         active={page.url.pathname === "/dashboard/sessions"}
+      />
+      <NavbarItem
+        title="API tokens"
+        href="/dashboard/api-tokens"
+        icon={mdiKeyVariant}
+        active={page.url.pathname === "/dashboard/api-tokens"}
       />
       <NavbarItem
         title="Notifications"

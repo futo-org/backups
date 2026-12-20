@@ -96,6 +96,7 @@ catalog:
   kysely-pglite-dialect: ^1.4.0
   kysely-postgres-js: ^3.0.0
   lodash.debounce: ^4.0.8
+  lru-cache: ^11.2.4
   luxon: ^3.7.2
   marked: ^18.0.0
   nestjs-kysely: ^3.1.4

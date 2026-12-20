@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace FutoBackups.YuccaApi;
 
@@ -19,7 +20,21 @@ public partial class YuccaApiClient
     static partial void UpdateJsonSerializerSettings(JsonSerializerOptions settings)
     {
         settings.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
-        settings.TypeInfoResolver = YuccaJsonContext.Default;
+        settings.TypeInfoResolver = YuccaJsonContext.Default.WithAddedModifier(SendNullApiTokenExpiry);
+    }
+
+    // The server requires expiresAt and reads null as "never expires", so it must survive WhenWritingNull.
+    private static void SendNullApiTokenExpiry(JsonTypeInfo info)
+    {
+        if (info.Type != typeof(ApiTokenCreateRequestDto))
+        {
+            return;
+        }
+
+        foreach (var property in info.Properties.Where(property => property.Name == "expiresAt"))
+        {
+            property.ShouldSerialize = static (_, _) => true;
+        }
     }
 
     partial void PrepareRequest(HttpClient client, HttpRequestMessage request, StringBuilder urlBuilder)

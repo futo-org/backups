@@ -93,6 +93,28 @@ public class YuccaApiClientTests
         Assert.Contains("\"sizes\":[1,2]", json, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ANeverExpiringApiTokenRequestSendsAnExplicitNullExpiry()
+    {
+        using var http = new HttpClient();
+        var options = new ClientOptions(http).Json;
+
+        var json = JsonSerializer.Serialize(new ApiTokenCreateRequestDto { Name = "cron", Scopes = ["metrics:write"], ExpiresAt = null }, options);
+
+        Assert.Contains("\"expiresAt\":null", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OtherNullPropertiesAreStillLeftOut()
+    {
+        using var http = new HttpClient();
+        var options = new ClientOptions(http).Json;
+
+        var json = JsonSerializer.Serialize(new DeviceFlowPollRequestDto { DeviceCode = "code" }, options);
+
+        Assert.DoesNotContain("null", json, StringComparison.Ordinal);
+    }
+
     private sealed class ClientOptions(HttpClient http) : YuccaApiClient(http)
     {
         public JsonSerializerOptions Json => JsonSerializerSettings;

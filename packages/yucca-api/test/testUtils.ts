@@ -185,6 +185,38 @@ export const testUtils = {
     };
   },
 
+  createApiTokens: (userId: string, count: number) => {
+    return getDb()
+      .insertInto('apiTokens')
+      .values(
+        Array.from({ length: count }, (_, index) => ({
+          userId,
+          name: `token ${index}`,
+          tokenHash: randomUUID(),
+          prefix: 'fbt_seeded',
+          scopes: ['account:read'],
+        })),
+      )
+      .execute();
+  },
+
+  countApiTokens: async (userId: string) => {
+    const { count } = await getDb()
+      .selectFrom('apiTokens')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where('userId', '=', userId)
+      .executeTakeFirstOrThrow();
+    return Number(count);
+  },
+
+  expireApiToken: (id: string) => {
+    return getDb()
+      .updateTable('apiTokens')
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where('id', '=', id)
+      .execute();
+  },
+
   createConnection: (userId: string, type: string, name: string) => {
     const db = getDb();
     return new ConnectionRepository(db).create({ userId, type, name });
