@@ -289,8 +289,8 @@ catalogs:
       specifier: 1.63.0
       version: 1.63.0
     postgres:
-      specifier: ^3.4.8
-      version: 3.4.8
+      specifier: ^4.0.0
+      version: 4.3.0
     prettier:
       specifier: ^3.9.6
       version: 3.9.10
@@ -818,13 +818,13 @@ importers:
         version: 1.4.0(@electric-sql/pglite@0.5.12)(kysely@0.29.5)
       kysely-postgres-js:
         specifier: 'catalog:'
-        version: 3.0.0(kysely@0.29.5)(postgres@3.4.8)
+        version: 3.0.0(kysely@0.29.5)(postgres@4.3.0)
       nestjs-zod:
         specifier: 'catalog:'
         version: 5.5.0(@nestjs/common@12.1.2(class-transformer@0.5.1)(class-validator@0.14.3)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/swagger@12.0.2(@nestjs/common@12.1.2(class-transformer@0.5.1)(class-validator@0.14.3)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.1.2)(class-transformer@0.5.1)(class-validator@0.14.3)(reflect-metadata@0.2.2)(typescript@6.0.3))(rxjs@7.8.2)(zod@4.4.3)
       postgres:
         specifier: 'catalog:'
-        version: 3.4.8
+        version: 4.3.0
       zod:
         specifier: 'catalog:'
         version: 4.4.3
@@ -994,7 +994,7 @@ importers:
         version: 0.29.5
       kysely-postgres-js:
         specifier: 'catalog:'
-        version: 3.0.0(kysely@0.29.5)(postgres@3.4.8)
+        version: 3.0.0(kysely@0.29.5)(postgres@4.3.0)
       lru-cache:
         specifier: 'catalog:'
         version: 11.2.4
@@ -1012,7 +1012,7 @@ importers:
         version: 6.8.8
       postgres:
         specifier: 'catalog:'
-        version: 3.4.8
+        version: 4.3.0
       reflect-metadata:
         specifier: 'catalog:'
         version: 0.2.2
@@ -1213,10 +1213,10 @@ importers:
         version: 1.4.0(@electric-sql/pglite@0.5.12)(kysely@0.29.5)
       kysely-postgres-js:
         specifier: 'catalog:'
-        version: 3.0.0(kysely@0.29.5)(postgres@3.4.8)
+        version: 3.0.0(kysely@0.29.5)(postgres@4.3.0)
       postgres:
         specifier: 'catalog:'
-        version: 3.4.8
+        version: 4.3.0
       ts-jest:
         specifier: 'catalog:'
         version: 29.4.14(@babel/core@7.29.13)(@jest/transform@30.5.2)(@jest/types@30.5.1)(babel-jest@30.5.2(@babel/core@7.29.13))(esbuild@0.27.7)(jest-util@30.5.1)(jest@30.5.2(@types/node@26.6.6)(ts-node@10.9.2(@types/node@26.6.6)(typescript@6.0.3)))(typescript@6.0.3)
@@ -2351,6 +2351,7 @@ packages:
   '@koa/router@15.4.0':
     resolution: {integrity: sha512-vKYlXtoCfcAN8z4dHiveYX55rTYOgHEYJNumK1WM9ZAwaArhreGVkyC1LTMGfUQUJyIO/SbwRFBOHeOCY8/MaQ==}
     engines: {node: '>= 20'}
+    deprecated: 'Security: before 15.7.2, middleware added with router.use() (such as an auth check) can be skipped by a router prefix, a route path, or the case or percent-encoding of a request, and a nested router ignores its host option. Upgrade to 15.7.2 or later: https://github.com/koajs/router/security/advisories'
     peerDependencies:
       koa: ^2.0.0 || ^3.0.0
 
@@ -5299,6 +5300,7 @@ packages:
   glob@13.0.6:
     resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   globals@14.0.0:
     resolution: {integrity: sha512-oahGvuMGQlPw/ivIYBjVSrWAfWLBeku5tpPE2fOPLi+WHffIWbuh2tCjhyQhTBPMf5E9jDEH4FOmTYgYwbKwtQ==}
@@ -6515,6 +6517,10 @@ packages:
     resolution: {integrity: sha512-d+JFcLM17njZaOLkv6SCev7uoLaBtfK86vMUXhW1Z4glPWh4jozno9APvW/XKFJ3CCxVoC7OL38BqRydtu5nGg==}
     engines: {node: '>=12'}
 
+  postgres@4.3.0:
+    resolution: {integrity: sha512-szNqTXEd4J7oYteLv420B2uDz1dVciUuS15aLjiJUdLma3vRpgxXJgX6cbYiAK8BfLmSwhhdnqe8xgC5Dsuy2w==}
+    engines: {node: '>=18'}
+
   prebuild-install@7.1.3:
     resolution: {integrity: sha512-8Mf2cbV7x1cXPUILADGI3wuhfqWvtiLA1iclTDbFRZkgRQS0NqsPZphna9V+HyTEadheuPmjaJMsbzKQFOzLug==}
     engines: {node: '>=10'}
@@ -7376,6 +7382,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   type-check@0.4.0:
     resolution: {integrity: sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew==}
@@ -12689,11 +12696,11 @@ snapshots:
       '@electric-sql/pglite': 0.5.12
       kysely: 0.29.5
 
-  kysely-postgres-js@3.0.0(kysely@0.29.5)(postgres@3.4.8):
+  kysely-postgres-js@3.0.0(kysely@0.29.5)(postgres@4.3.0):
     dependencies:
       kysely: 0.29.5
     optionalDependencies:
-      postgres: 3.4.8
+      postgres: 4.3.0
 
   kysely-postgres-js@5.0.1(kysely@0.29.5)(postgres@3.4.8):
     dependencies:
@@ -13323,6 +13330,8 @@ snapshots:
       source-map-js: 1.2.2
 
   postgres@3.4.8: {}
+
+  postgres@4.3.0: {}
 
   prebuild-install@7.1.3:
     dependencies:
