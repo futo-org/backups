@@ -1,6 +1,8 @@
+import { jest } from '@jest/globals';
 import { BadRequestException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
 import { ApiTokenScope } from 'src/enum.js';
+import { ApiTokenCacheRepository } from 'src/repositories/apiTokenCache.repository.js';
 import { ApiTokenService, MAX_API_TOKENS_PER_USER } from 'src/services/api/apiToken.service.js';
 import { Mocks, newMocks } from '../../../test/mocks.js';
 
@@ -30,14 +32,12 @@ describe(ApiTokenService.name, () => {
     mocks = newMocks();
     mocks.crypto.sha256Hex.mockImplementation((value) => `hash:${value}`);
     mocks.crypto.randomHex.mockReturnValue('ab'.repeat(32));
-    mocks.apiToken.create.mockImplementation((token) => Promise.resolve({ id: 'token', ...token }) as never);
-    sut = new ApiTokenService(mocks.apiToken as never, mocks.crypto, mocks.wideContext);
+    mocks.apiToken.createWithinLimit.mockImplementation((token) => Promise.resolve({ id: 'token', ...token }) as never);
+    sut = new ApiTokenService(mocks.apiToken as never, new ApiTokenCacheRepository(), mocks.crypto, mocks.wideContext);
   });
 
   describe('create', () => {
     it('stores only the hash and a display prefix of the secret', async () => {
-      mocks.apiToken.countByUser.mockResolvedValue(0);
-
       const { secret } = await sut.create(auth, {
         name: 'grafana',
         scopes: [ApiTokenScope.BillingRead, ApiTokenScope.RepositoriesRead, ApiTokenScope.BillingRead],
@@ -45,25 +45,28 @@ describe(ApiTokenService.name, () => {
       });
 
       expect(secret).toBe(`fbt_${'ab'.repeat(32)}`);
-      expect(mocks.apiToken.create).toHaveBeenCalledWith({
-        userId: 'user',
-        name: 'grafana',
-        tokenHash: `hash:${secret}`,
-        prefix: 'fbt_abababab',
-        scopes: [ApiTokenScope.RepositoriesRead, ApiTokenScope.BillingRead],
-        expiresAt: null,
-      });
+      expect(mocks.apiToken.createWithinLimit).toHaveBeenCalledWith(
+        {
+          userId: 'user',
+          name: 'grafana',
+          tokenHash: `hash:${secret}`,
+          prefix: 'fbt_abababab',
+          scopes: [ApiTokenScope.RepositoriesRead, ApiTokenScope.BillingRead],
+          expiresAt: null,
+        },
+        MAX_API_TOKENS_PER_USER,
+      );
     });
 
     it('refuses an expiration date in the past', async () => {
       await expect(
         sut.create(auth, { name: 'old', scopes: [ApiTokenScope.AccountRead], expiresAt: new Date(Date.now() - 1000) }),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(mocks.apiToken.create).not.toHaveBeenCalled();
+      expect(mocks.apiToken.createWithinLimit).not.toHaveBeenCalled();
     });
 
     it('refuses once the account has the maximum number of tokens', async () => {
-      mocks.apiToken.countByUser.mockResolvedValue(MAX_API_TOKENS_PER_USER);
+      mocks.apiToken.createWithinLimit.mockResolvedValue(undefined);
 
       await expect(
         sut.create(auth, { name: 'one more', scopes: [ApiTokenScope.AccountRead], expiresAt: null }),
@@ -85,6 +88,20 @@ describe(ApiTokenService.name, () => {
         }),
       );
       expect(mocks.apiToken.getByHash).toHaveBeenCalledWith('hash:fbt_secret');
+    });
+
+    it('refuses a cached token once it expires', async () => {
+      mocks.apiToken.getByHash.mockResolvedValue(tokenRow({ expiresAt: new Date(Date.now() + 60_000) }));
+      await sut.authenticate('fbt_secret', null);
+
+      const later = Date.now() + 120_000;
+      jest.spyOn(Date, 'now').mockReturnValue(later);
+      try {
+        await expect(sut.authenticate('fbt_secret', null)).rejects.toThrow('API token has expired');
+      } finally {
+        jest.restoreAllMocks();
+      }
+      expect(mocks.apiToken.getByHash).toHaveBeenCalledTimes(1);
     });
 
     it('serves repeat lookups from the cache', async () => {

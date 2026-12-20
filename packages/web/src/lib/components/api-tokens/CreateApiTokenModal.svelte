@@ -97,7 +97,11 @@
     expiresAt === undefined ||
     busy}
   {onSubmit}
-  onClose={() => onClose()}
+  onClose={() => {
+    if (!busy) {
+      onClose();
+    }
+  }}
 >
   <Stack gap={6}>
     <Field

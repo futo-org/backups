@@ -128,9 +128,8 @@ export const newTicketRepositoryMock = (): jest.Mocked<RepositoryInterface<Ticke
 
 export const newApiTokenRepositoryMock = (): jest.Mocked<RepositoryInterface<ApiTokenRepository>> => {
   return {
-    create: jest.fn(),
+    createWithinLimit: jest.fn(),
     getByUser: jest.fn(),
-    countByUser: jest.fn(),
     getByHash: jest.fn(),
     touch: jest.fn(),
     deleteOwned: jest.fn(),

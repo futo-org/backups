@@ -1,7 +1,6 @@
 import { resolveFeatures } from '@common/server';
 import { WideContextRepository } from '@common/server/otel';
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { LRUCache } from 'lru-cache';
 import {
   ApiTokenCreateRequestDto,
   ApiTokenCreateResponseDto,
@@ -10,8 +9,8 @@ import {
 } from 'src/dto/api/apiToken.dto.js';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
 import { ApiTokenScope } from 'src/enum.js';
-import { apiEnv } from 'src/env.api.js';
 import { ApiTokenRepository } from 'src/repositories/apiToken.repository.js';
+import { ApiTokenCacheRepository, CachedApiToken } from 'src/repositories/apiTokenCache.repository.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import { normalizeScopes } from 'src/utils/apiToken.js';
 
@@ -20,14 +19,6 @@ export const MAX_API_TOKENS_PER_USER = 50;
 
 const DISPLAYED_PREFIX_LENGTH = API_TOKEN_PREFIX.length + 8;
 const LAST_USED_INTERVAL_MS = 300_000;
-
-type CachedApiToken = {
-  id: string;
-  auth: AuthDto;
-  expiresAt: Date | null;
-  lastUsedAt: Date | null;
-  lastUsedIp: string | null;
-};
 
 type ApiTokenRow = Awaited<ReturnType<ApiTokenRepository['getByUser']>>[number];
 
@@ -42,13 +33,9 @@ export const isApiToken = (value: string) => value.startsWith(API_TOKEN_PREFIX);
 
 @Injectable()
 export class ApiTokenService {
-  private readonly cache = new LRUCache<string, CachedApiToken>({
-    max: 10_000,
-    ttl: apiEnv.API_TOKEN_CACHE_TTL.toMillis(),
-  });
-
   constructor(
     private readonly apiTokens: ApiTokenRepository,
+    private readonly cache: ApiTokenCacheRepository,
     private readonly crypto: CryptoRepository,
     private readonly wideContext: WideContextRepository,
   ) {}
@@ -63,19 +50,21 @@ export class ApiTokenService {
       throw new BadRequestException('The expiration date must be in the future');
     }
 
-    if ((await this.apiTokens.countByUser(auth.id)) >= MAX_API_TOKENS_PER_USER) {
+    const secret = `${API_TOKEN_PREFIX}${this.crypto.randomHex(32)}`;
+    const token = await this.apiTokens.createWithinLimit(
+      {
+        userId: auth.id,
+        name: dto.name,
+        tokenHash: this.crypto.sha256Hex(secret),
+        prefix: secret.slice(0, DISPLAYED_PREFIX_LENGTH),
+        scopes: normalizeScopes(dto.scopes),
+        expiresAt: dto.expiresAt,
+      },
+      MAX_API_TOKENS_PER_USER,
+    );
+    if (!token) {
       throw new BadRequestException(`An account can have at most ${MAX_API_TOKENS_PER_USER} API tokens`);
     }
-
-    const secret = `${API_TOKEN_PREFIX}${this.crypto.randomHex(32)}`;
-    const token = await this.apiTokens.create({
-      userId: auth.id,
-      name: dto.name,
-      tokenHash: this.crypto.sha256Hex(secret),
-      prefix: secret.slice(0, DISPLAYED_PREFIX_LENGTH),
-      scopes: normalizeScopes(dto.scopes),
-      expiresAt: dto.expiresAt,
-    });
 
     return { token: toDto(token), secret };
   }
@@ -130,10 +119,7 @@ export class ApiTokenService {
       lastUsedIp,
     };
 
-    if (!isExpired(expiresAt)) {
-      const ttl = expiresAt ? Math.min(expiresAt.getTime() - Date.now(), this.cache.ttl) : this.cache.ttl;
-      this.cache.set(tokenHash, token, { ttl });
-    }
+    this.cache.set(tokenHash, token);
 
     return token;
   }

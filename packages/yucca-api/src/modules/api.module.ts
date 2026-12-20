@@ -35,6 +35,7 @@ import { apiEnv } from 'src/env.api.js';
 import { AuthGuard } from 'src/middleware/auth.guard.js';
 import { AnnouncementRepository } from 'src/repositories/announcement.repository.js';
 import { ApiTokenRepository } from 'src/repositories/apiToken.repository.js';
+import { ApiTokenCacheRepository } from 'src/repositories/apiTokenCache.repository.js';
 import { BackupNotificationRepository } from 'src/repositories/backupNotification.repository.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
@@ -145,6 +146,7 @@ export const providers: Provider[] = [
   RepositoryScheduleRepository,
   SessionRepository,
   ApiTokenRepository,
+  ApiTokenCacheRepository,
   SupportLogSessionRepository,
   TestingGroupRepository,
   AnnouncementRepository,

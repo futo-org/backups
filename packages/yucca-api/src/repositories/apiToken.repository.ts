@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
+import { inTransaction } from 'src/repositories/transaction.js';
 import { featureOverrides, testingGroupScopes } from 'src/repositories/user.repository.js';
 import { DB } from 'src/schema/index.js';
 import { ApiTokenTable } from 'src/schema/tables/apiToken.table.js';
@@ -11,8 +12,21 @@ const columns = ['id', 'name', 'prefix', 'scopes', 'expiresAt', 'createdAt', 'la
 export class ApiTokenRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
 
-  create(token: Insertable<ApiTokenTable>) {
-    return this.db.insertInto('apiTokens').values(token).returning(columns).executeTakeFirstOrThrow();
+  createWithinLimit(token: Insertable<ApiTokenTable>, limit: number) {
+    return inTransaction(this.db, async (transaction) => {
+      await transaction.selectFrom('users').select('id').where('id', '=', token.userId).forUpdate().execute();
+
+      const { count } = await transaction
+        .selectFrom('apiTokens')
+        .select((eb) => eb.fn.countAll<string>().as('count'))
+        .where('userId', '=', token.userId)
+        .executeTakeFirstOrThrow();
+      if (Number(count) >= limit) {
+        return;
+      }
+
+      return transaction.insertInto('apiTokens').values(token).returning(columns).executeTakeFirstOrThrow();
+    });
   }
 
   getByUser(userId: string) {
@@ -23,15 +37,6 @@ export class ApiTokenRepository {
       .orderBy('createdAt', 'desc')
       .orderBy('id')
       .execute();
-  }
-
-  async countByUser(userId: string) {
-    const { count } = await this.db
-      .selectFrom('apiTokens')
-      .select((eb) => eb.fn.countAll<string>().as('count'))
-      .where('userId', '=', userId)
-      .executeTakeFirstOrThrow();
-    return Number(count);
   }
 
   getByHash(tokenHash: string) {

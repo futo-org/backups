@@ -85,3 +85,26 @@ it('warns about and sends a token that never expires', async () => {
     }),
   );
 });
+
+it('cannot be dismissed while the token is being created', async () => {
+  let respond!: (value: typeof created) => void;
+  vi.mocked(createApiToken).mockReturnValue(
+    new Promise((resolve) => {
+      respond = resolve;
+    }),
+  );
+  const onClose = vi.fn();
+  await render(CreateApiTokenModal, { onClose });
+
+  await page.getByRole('textbox', { name: 'Name' }).fill('grafana');
+  await choose('Backups', 'Read');
+  await createButton().click();
+  await vi.waitFor(() => expect(createApiToken).toHaveBeenCalled());
+
+  await page.getByRole('button', { name: 'Close' }).click();
+  expect(onClose).not.toHaveBeenCalled();
+
+  respond(created);
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(created));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});

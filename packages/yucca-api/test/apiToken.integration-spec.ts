@@ -1,8 +1,11 @@
 import { MetricService } from '@common/server/otel';
+import { jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
 import { ApiTokenScope } from 'src/enum.js';
+import { ApiTokenRepository } from 'src/repositories/apiToken.repository.js';
+import { MAX_API_TOKENS_PER_USER } from 'src/services/api/apiToken.service.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { controllers, imports, providers } from '../src/modules/api.module.js';
@@ -79,6 +82,20 @@ describe('ApiTokenController (e2e)', () => {
       expect(JSON.stringify(body)).not.toContain(secret);
     });
 
+    it('allows only one of two concurrent creations at the limit', async () => {
+      await testUtils.createApiTokens(user.id, MAX_API_TOKENS_PER_USER - 1);
+
+      const create = () =>
+        request(app.getHttpServer())
+          .post('/api/api-tokens')
+          .set('Cookie', cookie())
+          .send({ name: 'race', scopes: [ApiTokenScope.AccountRead], expiresAt: null });
+      const statuses = (await Promise.all([create(), create()])).map(({ status }) => status).sort();
+
+      expect(statuses).toEqual([201, 400]);
+      expect(await testUtils.countApiTokens(user.id)).toBe(MAX_API_TOKENS_PER_USER);
+    });
+
     it('rejects an expiration date in the past', async () => {
       await request(app.getHttpServer())
         .post('/api/api-tokens')
@@ -118,10 +135,30 @@ describe('ApiTokenController (e2e)', () => {
     it('records when and where the token was last used', async () => {
       const { secret } = await createToken([ApiTokenScope.AccountRead]);
 
-      await request(app.getHttpServer()).get('/api/auth').set('Authorization', bearer(secret)).expect(200);
+      await request(app.getHttpServer())
+        .get('/api/auth')
+        .set('Authorization', bearer(secret))
+        .set('X-Forwarded-For', '203.0.113.7')
+        .expect(200);
 
       const { body } = await request(app.getHttpServer()).get('/api/api-tokens').set('Cookie', cookie()).expect(200);
-      expect(body.tokens[0]).toEqual(expect.objectContaining({ lastUsedAt: expect.any(String) }));
+      expect(body.tokens[0]).toEqual(
+        expect.objectContaining({ lastUsedAt: expect.any(String), lastUsedIp: '203.0.113.7' }),
+      );
+    });
+
+    it('looks a token up once across requests while it is cached', async () => {
+      const { secret } = await createToken([ApiTokenScope.AccountRead]);
+      const getByHash = jest.spyOn(app.get(ApiTokenRepository), 'getByHash');
+
+      try {
+        await request(app.getHttpServer()).get('/api/auth').set('Authorization', bearer(secret)).expect(200);
+        await request(app.getHttpServer()).get('/api/auth').set('Authorization', bearer(secret)).expect(200);
+
+        expect(getByHash).toHaveBeenCalledTimes(1);
+      } finally {
+        getByHash.mockRestore();
+      }
     });
 
     it('allows routes within its scopes, with write implying read', async () => {
@@ -162,6 +199,19 @@ describe('ApiTokenController (e2e)', () => {
       await testUtils.expireApiToken(token.id);
 
       await request(app.getHttpServer()).get('/api/auth').set('Authorization', bearer(secret)).expect(401);
+    });
+
+    it('rejects a cached token once it expires', async () => {
+      const expiresAt = new Date(Date.now() + 60_000);
+      const { secret } = await createToken([ApiTokenScope.AccountRead], { expiresAt: expiresAt.toISOString() });
+      await request(app.getHttpServer()).get('/api/auth').set('Authorization', bearer(secret)).expect(200);
+
+      const now = jest.spyOn(Date, 'now').mockReturnValue(expiresAt.getTime() + 1000);
+      try {
+        await request(app.getHttpServer()).get('/api/auth').set('Authorization', bearer(secret)).expect(401);
+      } finally {
+        now.mockRestore();
+      }
     });
 
     it('leaves other bearer values to the session cookie', async () => {
