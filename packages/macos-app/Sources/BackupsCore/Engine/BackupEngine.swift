@@ -350,7 +350,8 @@ public actor BackupEngine {
         do {
           result = try await runBackupCommand(
             ResticCommand.backup(
-              session.context, paths: backupPaths, excludes: backupExcludes, host: config.host,
+              Self.backupContext(from: session.context, config: config),
+              paths: backupPaths, excludes: backupExcludes, host: config.host,
               currentDirectory: backupCurrentDirectory, tags: backupTags),
             proxy: session.proxy, throttle: config.throttle, output: output, onActivity: onActivity)
         } catch {
@@ -1138,6 +1139,21 @@ public actor BackupEngine {
       await proxy.stop()
       throw error
     }
+  }
+
+  private static let secondsPerPackUnderLimit = 8
+
+  // A stopped backup keeps only finished packs, and many connections sharing a low limit finish theirs all at once,
+  // minutes later. The count is fixed for the whole run, so a limit that lifts in quiet hours doesn't reduce it.
+  static func backupContext(from session: ResticContext, config: AppConfig) -> ResticContext {
+    guard config.uploadConnections == nil, let limit = config.throttle.constantLimit,
+      let packSizeMiB = session.packSizeMiB
+    else { return session }
+    let connectionBytesPerSec = packSizeMiB * 1024 * 1024 / secondsPerPackUnderLimit
+    let connectionsFillingLimit = (limit - 1) / connectionBytesPerSec + 1
+    var backup = session
+    backup.connections = min(session.connections, max(2, connectionsFillingLimit))
+    return backup
   }
 }
 
