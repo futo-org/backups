@@ -1441,19 +1441,20 @@ mod tests {
         assert!(signals.try_recv().is_err());
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn two_cancels_made_before_the_wait_still_escalate_with_spaced_signals() {
         let (exits, mut exit) = oneshot::channel();
-        let (signal, mut signals) = recorded_signals();
+        let (sent, mut signals) = tokio::sync::mpsc::unbounded_channel();
+        let signal = move |signal| sent.send((signal, tokio::time::Instant::now())).unwrap();
         let cancel = Cancels::new();
         cancel.request();
         cancel.request();
 
         let (status, ()) = tokio::join!(wait_for_exit(&mut exit, &cancel, Duration::from_secs(30), signal), async {
-            assert_eq!(signals.recv().await, Some(libc::SIGINT));
-            let first = Instant::now();
-            assert_eq!(signals.recv().await, Some(libc::SIGINT));
-            assert!(first.elapsed() >= SIGNAL_SPACING);
+            let (first, first_at) = signals.recv().await.unwrap();
+            let (second, second_at) = signals.recv().await.unwrap();
+            assert_eq!((first, second), (libc::SIGINT, libc::SIGINT));
+            assert!(second_at - first_at >= SIGNAL_SPACING);
             exits.send(exited(130)).unwrap();
         });
 
