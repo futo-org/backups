@@ -31,6 +31,9 @@ import { SupportLogController } from 'src/controllers/api/supportLog.controller.
 import { SupportLogInternalController } from 'src/controllers/api/supportLogInternal.controller.js';
 import { TestingGroupController } from 'src/controllers/api/testingGroup.controller.js';
 import { apiEnv } from 'src/env.api.js';
+import { ImportBilling } from 'src/imports/billing.js';
+import { ImportController } from 'src/imports/import.controller.js';
+import { ImportService } from 'src/imports/import.service.js';
 import { AuthGuard } from 'src/middleware/auth.guard.js';
 import { AnnouncementRepository } from 'src/repositories/announcement.repository.js';
 import { BackupNotificationRepository } from 'src/repositories/backupNotification.repository.js';
@@ -87,6 +90,7 @@ import { getKyselyConfig } from 'src/utils/database.js';
 export const imports = [KyselyModule.forRoot(getKyselyConfig()), ScheduleModule.forRoot()];
 
 export const controllers = [
+  ImportController,
   AuthController,
   BillingController,
   DiscordStorageOfferController,
@@ -108,6 +112,8 @@ export const controllers = [
 ];
 
 export const providers: Provider[] = [
+  ImportService,
+  ImportBilling,
   WideContextRepository,
   LoggerRepository,
   StorageRepository,

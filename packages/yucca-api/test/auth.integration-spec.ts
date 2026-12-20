@@ -65,6 +65,7 @@ describe('AuthController (e2e)', () => {
             'immich-database-dump-alert': false,
             families: true,
             billing: true,
+            'restic-import': false,
             'bit-units': false,
           },
         });
@@ -84,6 +85,7 @@ describe('AuthController (e2e)', () => {
         'immich-database-dump-alert': false,
         families: true,
         billing: true,
+        'restic-import': false,
         'bit-units': false,
       });
     });

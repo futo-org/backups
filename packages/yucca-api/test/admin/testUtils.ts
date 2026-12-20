@@ -22,6 +22,10 @@ function getDb() {
 export const testUtils = {
   resetDatabase: async () => {
     const db = getDb();
+    await db.deleteFrom('importActions').execute();
+    await db.deleteFrom('importHeartbeats').execute();
+    await db.deleteFrom('importJobs').execute();
+    await db.deleteFrom('importScans').execute();
     await db.deleteFrom('announcements').execute();
     await db.deleteFrom('emailCampaigns').execute();
     await db.deleteFrom('emailSuppressions').execute();

@@ -14,6 +14,71 @@ const oazapfts = Oazapfts.runtime(defaults);
 export const servers = {
     server1: "/"
 };
+export type ImportsDto = {
+    limitTB: number;
+    draining: boolean;
+    scans: {
+        id: string;
+        provider: string;
+        region: string;
+        bucket: string;
+        prefix: string;
+        state: string;
+        reason: string | null;
+        expiresAt: string;
+        partial: boolean;
+        items: {
+            id: string;
+            prefix: string;
+            bytes: number;
+            count: number;
+            snapshots: number;
+            reason: string;
+        }[];
+        jobs: {
+            id: string;
+            candidateId: string;
+            name: string;
+            state: string;
+            reason: string | null;
+            transferred: number;
+            updatedAt: string;
+        }[];
+    }[];
+};
+export type ScanSourceDto = {
+    access: string;
+    secret: string;
+    token?: string;
+    provider: "aws" | "b2";
+    region: string;
+    bucket: string;
+    prefix: string;
+};
+export type ImportIdDto = {
+    id: string;
+};
+export type ImportSelectionDto = {
+    selection: string[];
+};
+export type ImportPriceDto = {
+    id: string;
+    amount: number;
+    currency: string;
+    rate: string;
+    site: string;
+    billingReady: boolean;
+    expires: number;
+};
+export type StartImportDto = {
+    quoteId: string;
+    paused: true;
+};
+export type ImportCredentialsDto = {
+    access: string;
+    secret: string;
+    token?: string;
+};
 export type AuthDto = {
     id: string;
     name: string;
@@ -632,6 +697,72 @@ export type UserSessionRevokeOthersResponseDto = {
     /** Number of web sessions signed out */
     revoked: number;
 };
+export function listImports(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ImportsDto;
+    }>("/api/imports", {
+        ...opts
+    }));
+}
+export function scanImportSource(scanSourceDto: ScanSourceDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: ImportIdDto;
+    }>("/api/imports/scans", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: scanSourceDto
+    })));
+}
+export function quoteImport(id: string, importSelectionDto: ImportSelectionDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: ImportPriceDto;
+    }>(`/api/imports/${encodeURIComponent(id)}/quote`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: importSelectionDto
+    })));
+}
+export function startImport(id: string, startImportDto: StartImportDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: ImportIdDto;
+    }>(`/api/imports/${encodeURIComponent(id)}/start`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: startImportDto
+    })));
+}
+export function reconnectImport(id: string, importCredentialsDto: ImportCredentialsDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: ImportIdDto;
+    }>(`/api/imports/${encodeURIComponent(id)}/credentials`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: importCredentialsDto
+    })));
+}
+export function resumeImport(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: ImportIdDto;
+    }>(`/api/imports/${encodeURIComponent(id)}/resume`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function cancelImportJob(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: ImportIdDto;
+    }>(`/api/imports/jobs/${encodeURIComponent(id)}/cancel`, {
+        ...opts,
+        method: "POST"
+    }));
+}
 export function getAuth(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;

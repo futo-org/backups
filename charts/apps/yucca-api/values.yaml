@@ -141,3 +141,9 @@ readinessProbe:
 
 migration:
   enabled: false
+
+resticImports:
+  enabled: false
+  drain: false
+  cluster: ""
+  keySecret: yucca-import-master

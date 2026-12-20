@@ -57,6 +57,26 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
     return env.STRIPE_SECRET_KEY !== '';
   }
 
+  async hasImportPayment(customerId: string, subscriptionId: string) {
+    const subscription = await this.stripe.subscriptions.retrieve(subscriptionId, {
+      expand: ['default_payment_method', 'customer.invoice_settings.default_payment_method'],
+    });
+    const customer = subscription.customer;
+    if (
+      subscription.status !== 'active' ||
+      typeof customer === 'string' ||
+      customer.deleted ||
+      customer.id !== customerId
+    ) {
+      return false;
+    }
+    const method = subscription.default_payment_method ?? customer.invoice_settings.default_payment_method;
+    if (!method || typeof method === 'string' || idOf(method.customer) !== customerId || !method.card) {
+      return false;
+    }
+    return Date.UTC(method.card.exp_year, method.card.exp_month, 1) > Date.now();
+  }
+
   async findOrCreateCustomer({ sub, email }: ProviderCustomerRequest): Promise<string> {
     const query = `metadata['sub']:'${sub.replaceAll('\\', '\\\\').replaceAll("'", String.raw`\'`)}'`;
     const found = await this.stripe.customers.search({ query, limit: 10 });

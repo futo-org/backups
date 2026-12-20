@@ -128,6 +128,15 @@ export class RepositoryRepository {
       .select(scheduleJson);
   }
 
+  getStagingImports() {
+    return this.db
+      .selectFrom('importJobs as j')
+      .innerJoin('importScans as s', 's.id', 'j.scanId')
+      .select(['j.id', 's.quote'])
+      .where('j.state', 'not in', ['ready', 'cancelled', 'failed'])
+      .execute();
+  }
+
   getAll() {
     return this.db.selectFrom('repositories').select(['id', 'userId', 'siteCode', 'storageClusterCode']).execute();
   }

@@ -82,3 +82,16 @@ startupProbe:
 readinessProbe:
   tcpSocket: { port: http }
   periodSeconds: 10
+
+resticImports:
+  enabled: false
+  drain: false
+  cluster: ""
+  keySecret: yucca-import-master
+  rpcSecret: yucca-import-rpc
+  storageSecret: yucca-import-storage
+  tlsSecret: yucca-import-tls
+  nodes: []
+  rgwEndpoint: ""
+  rgwRegion: us-east-1
+  gatewayImage: ""

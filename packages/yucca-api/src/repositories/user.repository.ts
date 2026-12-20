@@ -1,5 +1,5 @@
 import { TestingGroupScope } from '@common/server';
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { Insertable, Kysely, Selectable, sql, Updateable } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { InjectKysely } from 'nestjs-kysely';
@@ -9,6 +9,7 @@ import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js'
 import { inTransaction } from 'src/repositories/transaction.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
 import { DB } from 'src/schema/index.js';
+import { terminal } from 'src/schema/tables/import.table.js';
 import { UserTable } from 'src/schema/tables/user.table.js';
 import { toCursorPage } from 'src/utils/pagination.js';
 
@@ -223,6 +224,27 @@ export class UserRepository {
 
   delete(id: string) {
     return this.db.transaction().execute(async (transaction) => {
+      await transaction.selectFrom('users').select('id').where('id', '=', id).forUpdate().execute();
+      const scans = await transaction
+        .selectFrom('importScans')
+        .select('id')
+        .where('userId', '=', id)
+        .forUpdate()
+        .execute();
+      if (scans.length > 0) {
+        const ids = scans.map((s) => s.id);
+        const pending = await transaction
+          .selectFrom('importJobs')
+          .select('id')
+          .where('scanId', 'in', ids)
+          .where('state', 'not in', terminal)
+          .executeTakeFirst();
+        if (pending) {
+          throw new ConflictException('Wait for imports and cleanup to finish before deleting this account.');
+        }
+        await transaction.deleteFrom('importJobs').where('scanId', 'in', ids).execute();
+        await transaction.deleteFrom('importScans').where('id', 'in', ids).execute();
+      }
       await transaction.deleteFrom('users').where('id', '=', id).execute();
       await transaction
         .updateTable('billingAccountMemberHistory')

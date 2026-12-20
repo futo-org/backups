@@ -79,6 +79,7 @@ describe('FeaturesController (e2e)', () => {
         'immich-database-dump-alert': false,
         families: true,
         billing: true,
+        'restic-import': false,
         'bit-units': false,
       });
       expect(body.overrides).toEqual([
@@ -100,6 +101,7 @@ describe('FeaturesController (e2e)', () => {
         'immich-database-dump-alert': false,
         families: true,
         billing: true,
+        'restic-import': false,
         'bit-units': false,
       });
       expect(body.overrides).toEqual([]);

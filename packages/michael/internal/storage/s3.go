@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -61,6 +62,7 @@ func NewS3Storage(cfg config.Config) *S3Storage {
 
 // S3Options describes how to build one backend's S3 client.
 type S3Options struct {
+	RootCAs *x509.CertPool
 	// Endpoint is the BaseEndpoint the SDK uses for routing, the Host header,
 	// and SigV4 signing. This is the address the backend gateway must accept in
 	// its zonegroup hostname list.
@@ -136,6 +138,10 @@ func buildHTTPClient(opts S3Options) *http.Client {
 	transport.WriteBufferSize = 64 << 10
 	transport.ReadBufferSize = 64 << 10
 
+	if opts.RootCAs != nil {
+		transport.TLSClientConfig = &tls.Config{RootCAs: opts.RootCAs, MinVersion: tls.VersionTLS12}
+		transport.Proxy = nil
+	}
 	if opts.TLSSkipVerify {
 		if transport.TLSClientConfig == nil {
 			transport.TLSClientConfig = &tls.Config{}
@@ -431,4 +437,9 @@ func isBackendFailure(err error) bool {
 	}
 	// No HTTP status at all: the request never got a response from the gateway.
 	return true
+}
+
+func (s *S3Storage) DeleteEmptyImportBucket(ctx context.Context, bucket string) error {
+	_, err := s.client.DeleteBucket(ctx, &s3.DeleteBucketInput{Bucket: aws.String(bucket)})
+	return err
 }

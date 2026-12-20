@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney, formatUtcDate, formatUtcDateTime } from './format';
+import { formatBytes, formatMoney, formatUtcDate, formatUtcDateTime } from './format';
 
 describe('UTC dates', () => {
   it('names the zone and keeps the UTC day', () => {
@@ -25,4 +25,9 @@ describe('money', () => {
     expect(formatMoney(1234, 'usd')).toBe(usd.format(12.34));
     expect(formatMoney(1234, 'jpy')).toBe(jpy.format(1234));
   });
+});
+
+it('uses the same decimal TB for import progress and support limits', () => {
+  expect(formatBytes(10_000_000_000_000, 'decimal')).toBe('10.0 TB');
+  expect(formatBytes(1024 ** 4)).toBe('1.0 TiB');
 });

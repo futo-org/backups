@@ -13,11 +13,21 @@ describe(MetricsService.name, () => {
     error: jest.fn(),
   };
   const meter = { record: jest.fn() };
-  const repositories = { getAll: jest.fn() };
+  const repositories = {
+    getAll: jest.fn(),
+    getStagingImports: jest.fn<() => Promise<{ id: string; quote: { cluster: string } }[]>>(),
+  };
+  const stagingGauge = { record: jest.fn() };
   const sizeGauge = { record: jest.fn() };
   const objectGauge = { record: jest.fn() };
   const metricService = {
-    getGauge: jest.fn((name: string) => (name === 'rgw_repository_size_bytes' ? sizeGauge : objectGauge)),
+    getGauge: jest.fn((name: string) =>
+      name === 'rgw_import_staging_bytes'
+        ? stagingGauge
+        : name === 'rgw_repository_size_bytes'
+          ? sizeGauge
+          : objectGauge,
+    ),
   };
 
   const connectionMetrics = {
@@ -27,6 +37,64 @@ describe(MetricsService.name, () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    repositories.getStagingImports.mockResolvedValue([]);
+  });
+
+  it.each([true, false])('keeps published billing independent of staging lookup success (%s)', async (available) => {
+    repositories.getAll.mockResolvedValue([
+      { id: 'published', userId: 'owner', siteCode: 'site', storageClusterCode: 'primary' },
+    ]);
+    const failure = new Error('staging unavailable');
+    if (available) {
+      repositories.getStagingImports.mockResolvedValueOnce([{ id: 'staging', quote: { cluster: 'primary' } }]);
+    } else {
+      repositories.getStagingImports.mockRejectedValueOnce(failure);
+    }
+    const fleet = {
+      clusters: () => [
+        {
+          siteCode: 'site',
+          clusterCode: 'primary',
+          rgw: {
+            getBucketStats: () =>
+              bucketStats([
+                { bucket: 'staging', bytes: 123, objects: 2 },
+                { bucket: 'published', bytes: 456, objects: 3 },
+              ]),
+          },
+        },
+        {
+          siteCode: 'site',
+          clusterCode: 'other',
+          rgw: { getBucketStats: () => bucketStats([{ bucket: 'staging', bytes: 789, objects: 5 }]) },
+        },
+      ],
+    };
+    const service = new MetricsService(
+      logger as never,
+      fleet as never,
+      meter as never,
+      repositories as never,
+      connectionMetrics as never,
+      metricService as never,
+    );
+    await service.sync();
+    expect(meter.record).toHaveBeenCalledTimes(1);
+    expect(meter.record).toHaveBeenCalledWith('published', {
+      sizeBytes: 456,
+      objectCount: 3,
+      storageClusterCode: 'primary',
+    });
+    expect(connectionMetrics.getRollups).toHaveBeenCalledTimes(1);
+    if (available) {
+      expect(stagingGauge.record.mock.calls).toEqual([
+        [123, { storage_cluster: 'primary', site: 'site' }],
+        [0, { storage_cluster: 'other', site: 'site' }],
+      ]);
+    } else {
+      expect(logger.error).toHaveBeenCalledWith(failure, expect.stringContaining('staging'));
+      expect(stagingGauge.record).not.toHaveBeenCalled();
+    }
   });
 
   it('records a bucket only from its assigned site and cluster', async () => {

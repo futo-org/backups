@@ -28,6 +28,9 @@ import { StorageOfferController } from 'src/controllers/admin/storageOffer.contr
 import { TestingGroupController } from 'src/controllers/admin/testingGroup.controller.js';
 import { UserController } from 'src/controllers/admin/user.controller.js';
 import { adminEnv } from 'src/env.admin.js';
+import { ImportAdminController } from 'src/imports/admin.controller.js';
+import { ImportAlarm } from 'src/imports/alarm.js';
+import { ImportOperations } from 'src/imports/operations.js';
 import { AuthGuard } from 'src/middleware/adminAuth.guard.js';
 import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
 import { AnnouncementRepository } from 'src/repositories/announcement.repository.js';
@@ -90,6 +93,7 @@ import { getKyselyConfig } from 'src/utils/database.js';
 export const imports = [KyselyModule.forRoot(getKyselyConfig())];
 
 export const controllers = [
+  ImportAdminController,
   AuthController,
   BillingController,
   StorageOfferController,
@@ -109,6 +113,8 @@ export const controllers = [
 ];
 
 export const providers: Provider[] = [
+  ImportAlarm,
+  ImportOperations,
   WideContextRepository,
   LoggerRepository,
   EmailRepository,

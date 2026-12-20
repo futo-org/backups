@@ -1,6 +1,238 @@
 {
   "openapi": "3.0.0",
   "paths": {
+    "/api/imports": {
+      "get": {
+        "operationId": "listImports",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/imports/scans": {
+      "post": {
+        "operationId": "scanImportSource",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanSourceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportIdDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/imports/{id}/quote": {
+      "post": {
+        "operationId": "quoteImport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportSelectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPriceDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/imports/{id}/start": {
+      "post": {
+        "operationId": "startImport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportIdDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/imports/{id}/credentials": {
+      "post": {
+        "operationId": "reconnectImport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportCredentialsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportIdDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/imports/{id}/resume": {
+      "post": {
+        "operationId": "resumeImport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportIdDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/imports/jobs/{id}/cancel": {
+      "post": {
+        "operationId": "cancelImportJob",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportIdDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "imports"
+        ]
+      }
+    },
     "/api/auth": {
       "get": {
         "operationId": "getAuth",
@@ -2008,6 +2240,302 @@
   ],
   "components": {
     "schemas": {
+      "ImportsDto": {
+        "type": "object",
+        "properties": {
+          "limitTB": {
+            "type": "number"
+          },
+          "draining": {
+            "type": "boolean"
+          },
+          "scans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": "string"
+                },
+                "bucket": {
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "expiresAt": {
+                  "type": "string"
+                },
+                "partial": {
+                  "type": "boolean"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "prefix": {
+                        "type": "string"
+                      },
+                      "bytes": {
+                        "type": "number"
+                      },
+                      "count": {
+                        "type": "number"
+                      },
+                      "snapshots": {
+                        "type": "number"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "prefix",
+                      "bytes",
+                      "count",
+                      "snapshots",
+                      "reason"
+                    ]
+                  }
+                },
+                "jobs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "candidateId": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "transferred": {
+                        "type": "number"
+                      },
+                      "updatedAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "candidateId",
+                      "name",
+                      "state",
+                      "reason",
+                      "transferred",
+                      "updatedAt"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "provider",
+                "region",
+                "bucket",
+                "prefix",
+                "state",
+                "reason",
+                "expiresAt",
+                "partial",
+                "items",
+                "jobs"
+              ]
+            }
+          }
+        },
+        "required": [
+          "limitTB",
+          "draining",
+          "scans"
+        ]
+      },
+      "ScanSourceDto": {
+        "type": "object",
+        "properties": {
+          "access": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 8192
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "aws",
+              "b2"
+            ]
+          },
+          "region": {
+            "type": "string",
+            "pattern": "^[a-z]{2}-[a-z]+-\\d{1,3}$"
+          },
+          "bucket": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+          },
+          "prefix": {
+            "type": "string",
+            "maxLength": 1024,
+            "pattern": "^[^\\r\\n\\\\]*$"
+          }
+        },
+        "required": [
+          "access",
+          "secret",
+          "provider",
+          "region",
+          "bucket",
+          "prefix"
+        ],
+        "additionalProperties": false
+      },
+      "ImportIdDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "ImportSelectionDto": {
+        "type": "object",
+        "properties": {
+          "selection": {
+            "minItems": 1,
+            "maxItems": 24,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        },
+        "required": [
+          "selection"
+        ],
+        "additionalProperties": false
+      },
+      "ImportPriceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "rate": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "billingReady": {
+            "type": "boolean"
+          },
+          "expires": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "amount",
+          "currency",
+          "rate",
+          "site",
+          "billingReady",
+          "expires"
+        ]
+      },
+      "StartImportDto": {
+        "type": "object",
+        "properties": {
+          "quoteId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "paused": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "quoteId",
+          "paused"
+        ],
+        "additionalProperties": false
+      },
+      "ImportCredentialsDto": {
+        "type": "object",
+        "properties": {
+          "access": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "access",
+          "secret"
+        ],
+        "additionalProperties": false
+      },
       "AuthDto": {
         "type": "object",
         "properties": {
