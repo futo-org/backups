@@ -11,6 +11,8 @@ const JobSummarySchema = z
       totalFilesProcessed: z.int(),
       totalBytesProcessed: z.int(),
       dataAdded: z.int().optional(),
+      filesResumed: z.int().optional(),
+      bytesResumed: z.int().optional(),
       snapshotId: z.string().optional(),
     }),
     z.object({
@@ -35,6 +37,8 @@ export const JobProgressSchema = z
     bytesDone: z.int().optional(),
     totalBytes: z.int().optional(),
     bytesPerSecond: z.number().optional().meta({ format: 'double' }),
+    filesResumed: z.int().optional(),
+    bytesResumed: z.int().optional(),
     currentFiles: z.array(z.string()),
   })
   .meta({ id: 'JobProgressDto' });

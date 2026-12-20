@@ -207,6 +207,11 @@ msgstr ""
 msgid "{num, plural, one {# backup} other {# backups}}"
 msgstr ""
 
+#. Files an earlier, interrupted backup had already uploaded, so this backup did not read them again, and their total size, for example 1,204 files (3.2 GB) resumed from the interrupted backup
+#: src/lib/utils/backup-status.ts
+msgid "{num, plural, one {# file ({size}) resumed from the interrupted backup} other {# files ({size}) resumed from the interrupted backup}}"
+msgstr ""
+
 #: src/lib/components/backups/UnreadablePaths.svelte
 msgid "{num, plural, one {# file couldn't be read} other {# files couldn't be read}}"
 msgstr ""

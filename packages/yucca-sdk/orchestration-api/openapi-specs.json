@@ -3765,6 +3765,16 @@
             "format": "double",
             "type": "number"
           },
+          "filesResumed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "bytesResumed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "currentFiles": {
             "type": "array",
             "items": {
@@ -3977,6 +3987,16 @@
                 "maximum": 9007199254740991
               },
               "dataAdded": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "filesResumed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "bytesResumed": {
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991

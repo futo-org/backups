@@ -81,6 +81,8 @@ export class JobContext {
           bytesPerSecond: this.sampleBytesPerSecond(),
           bytesDone,
           totalBytes,
+          filesResumed: status.files_resumed,
+          bytesResumed: status.bytes_resumed,
           currentFiles: status.current_files ?? [],
         };
 
@@ -113,6 +115,8 @@ export class JobContext {
                 totalFilesProcessed: event.total_files_processed,
                 totalBytesProcessed: event.total_bytes_processed,
                 dataAdded: event.data_added,
+                filesResumed: event.files_resumed,
+                bytesResumed: event.bytes_resumed,
                 snapshotId: event.snapshot_id,
               }
             : {

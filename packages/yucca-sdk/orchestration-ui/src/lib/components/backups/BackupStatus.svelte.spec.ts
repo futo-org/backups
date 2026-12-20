@@ -48,3 +48,31 @@ it('shows a warning for unreadable files even without other errors', async () =>
     .toBeVisible();
   await expect.element(page.getByText("1 file couldn't be read")).toBeVisible();
 });
+
+const resumedFiles = '1,204 files (3.2 GB) resumed from the interrupted backup';
+
+it.each(['running', 'complete', 'warned'] as const)(
+  'shows the files resumed from the interrupted backup in the %s state',
+  async (state) => {
+    await render(BackupStatus, { type: 'backup', state, resumedFiles });
+
+    await expect.element(page.getByText(resumedFiles)).toBeVisible();
+  },
+);
+
+it.each(['failed', 'cancelled', 'interrupted'] as const)(
+  'leaves out the files resumed from the interrupted backup in the %s state',
+  async (state) => {
+    await render(BackupStatus, { type: 'backup', state, resumedFiles });
+
+    await expect.element(page.getByText(resumedFiles)).not.toBeInTheDocument();
+  },
+);
+
+it('mentions no resumed files when the backup resumed none', async () => {
+  await render(BackupStatus, { type: 'backup', state: 'complete' });
+
+  await expect
+    .element(page.getByText('resumed from the interrupted backup'))
+    .not.toBeInTheDocument();
+});
