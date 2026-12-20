@@ -2,6 +2,8 @@
   import { invalidateAll } from "$app/navigation";
   import ApiTokenSecretModal from "$lib/components/api-tokens/ApiTokenSecretModal.svelte";
   import CreateApiTokenModal from "$lib/components/api-tokens/CreateApiTokenModal.svelte";
+  import RenameApiTokenModal from "$lib/components/api-tokens/RenameApiTokenModal.svelte";
+  import RotateApiTokenModal from "$lib/components/api-tokens/RotateApiTokenModal.svelte";
   import {
     API_TOKEN_RESOURCES,
     accessOf,
@@ -15,6 +17,7 @@
   } from "@futo-org/backups-orchestrator-ui";
   import {
     revokeApiToken,
+    type ApiTokenCreateResponseDto,
     type ApiTokenDto,
   } from "@futo-org/backups-api-client";
   import {
@@ -28,7 +31,13 @@
     toastManager,
     type ActionItem,
   } from "@immich/ui";
-  import { mdiDeleteOutline, mdiKeyVariant, mdiPlus } from "@mdi/js";
+  import {
+    mdiDeleteOutline,
+    mdiKeyVariant,
+    mdiPencilOutline,
+    mdiPlus,
+    mdiRefresh,
+  } from "@mdi/js";
   import { t } from "svelte-i18n-lingui";
 
   const { data } = $props();
@@ -51,17 +60,36 @@
       return [`${$t(title)}: ${level}`];
     }).join(" · ");
 
-  const create = async () => {
-    const created = await modalManager.show(CreateApiTokenModal, {});
-    if (!created) {
+  const showSecret = async (issued: ApiTokenCreateResponseDto | undefined) => {
+    if (!issued) {
       return;
     }
     await invalidateAll();
     await modalManager.show(ApiTokenSecretModal, {
-      secret: created.secret,
-      scopes: created.token.scopes,
+      secret: issued.secret,
+      scopes: issued.token.scopes,
     });
   };
+
+  const create = async () =>
+    showSecret(await modalManager.show(CreateApiTokenModal, {}));
+
+  const renameAction = (token: ApiTokenDto): ActionItem => ({
+    title: $t`Rename`,
+    icon: mdiPencilOutline,
+    onAction: async () => {
+      if (await modalManager.show(RenameApiTokenModal, { token })) {
+        await invalidateAll();
+      }
+    },
+  });
+
+  const rotateAction = (token: ApiTokenDto): ActionItem => ({
+    title: $t`Regenerate`,
+    icon: mdiRefresh,
+    onAction: async () =>
+      showSecret(await modalManager.show(RotateApiTokenModal, { token })),
+  });
 
   const revokeAction = (token: ApiTokenDto): ActionItem => ({
     title: $t`Revoke`,
@@ -121,7 +149,14 @@
     {/snippet}
 
     {#each data.tokens as token (token.id)}
-      <StackListItem title={token.name} actions={[revokeAction(token)]}>
+      <StackListItem
+        title={token.name}
+        actions={[
+          renameAction(token),
+          rotateAction(token),
+          revokeAction(token),
+        ]}
+      >
         {#snippet icon()}
           <Icon icon={mdiKeyVariant} />
         {/snippet}

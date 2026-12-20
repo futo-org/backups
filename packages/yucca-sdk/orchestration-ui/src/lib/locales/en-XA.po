@@ -325,7 +325,7 @@ msgstr ""
 msgid "1 week"
 msgstr ""
 
-#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+#: ../../web/src/lib/components/api-tokens/ApiTokenExpiryField.svelte
 msgid "1 year"
 msgstr ""
 
@@ -345,7 +345,7 @@ msgstr ""
 msgid "3 days"
 msgstr ""
 
-#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+#: ../../web/src/lib/components/api-tokens/ApiTokenExpiryField.svelte
 msgid "30 days"
 msgstr ""
 
@@ -353,11 +353,11 @@ msgstr ""
 msgid "6 hours"
 msgstr ""
 
-#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+#: ../../web/src/lib/components/api-tokens/ApiTokenExpiryField.svelte
 msgid "7 days"
 msgstr ""
 
-#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+#: ../../web/src/lib/components/api-tokens/ApiTokenExpiryField.svelte
 msgid "90 days"
 msgstr ""
 
@@ -576,7 +576,7 @@ msgstr ""
 msgid "Approve the connection from Immich and save your recovery key. FUTO cannot recover a lost key."
 msgstr ""
 
-#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+#: ../../web/src/lib/components/api-tokens/ApiTokenExpiryField.svelte
 msgid "At the end of that day, in UTC."
 msgstr ""
 
@@ -1412,7 +1412,7 @@ msgstr ""
 msgid "Custom"
 msgstr ""
 
-#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+#: ../../web/src/lib/components/api-tokens/ApiTokenExpiryField.svelte
 msgid "Custom date"
 msgstr ""
 
@@ -1732,7 +1732,7 @@ msgstr ""
 #~ msgid "Existing Local Storage"
 #~ msgstr ""
 
-#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+#: ../../web/src/lib/components/api-tokens/ApiTokenExpiryField.svelte
 msgid "Expiration"
 msgstr ""
 
@@ -1745,7 +1745,7 @@ msgstr ""
 msgid "Expires {0}"
 msgstr ""
 
-#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+#: ../../web/src/lib/components/api-tokens/ApiTokenExpiryField.svelte
 msgid "Expires on"
 msgstr ""
 
@@ -2710,7 +2710,6 @@ msgid "Main"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/+layout.svelte
-#: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Manage account"
 msgstr ""
 
@@ -2816,6 +2815,7 @@ msgid "Move {name} up"
 msgstr ""
 
 #: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+#: ../../web/src/lib/components/api-tokens/RenameApiTokenModal.svelte
 #: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
@@ -2949,7 +2949,7 @@ msgstr ""
 msgid "No changes were made to your existing backups."
 msgstr ""
 
-#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+#: ../../web/src/lib/components/api-tokens/ApiTokenExpiryField.svelte
 msgid "No expiration"
 msgstr ""
 
@@ -3175,6 +3175,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
 msgid "Only changes how this connection is shown here and in emails. The device keeps backing up to it."
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/RenameApiTokenModal.svelte
+msgid "Only changes how this token is shown here. Anything using it keeps working."
 msgstr ""
 
 #: src/lib/components/ui/PageLayout.svelte
@@ -3454,6 +3458,15 @@ msgstr ""
 msgid "Recovery key does not match. Check you entered it exactly as saved."
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/RotateApiTokenModal.svelte
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "Regenerate"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/RotateApiTokenModal.svelte
+msgid "Regenerate \"{name}\""
+msgstr ""
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Reload page"
 msgstr ""
@@ -3509,8 +3522,13 @@ msgstr ""
 #~ msgid "Removed storage backend \"{name}\""
 #~ msgstr ""
 
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 msgid "Rename"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/RenameApiTokenModal.svelte
+msgid "Rename API token"
 msgstr ""
 
 #: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
@@ -4399,6 +4417,10 @@ msgstr ""
 msgid "The country of your billing address."
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/RotateApiTokenModal.svelte
+msgid "The current token stops working right away. Anything using it needs the new one, which keeps the same name and access."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
 msgid "The device can no longer get new access to your account. Storage access it already has keeps working until it expires, so a backup in progress may still finish. Its backups are kept, and it rejoins the same connection when you sign in on it again."
 msgstr ""
@@ -4624,7 +4646,7 @@ msgstr ""
 msgid "This token is shown only once. Copy it now; if it is lost, revoke it and create another."
 msgstr ""
 
-#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+#: ../../web/src/lib/components/api-tokens/ApiTokenExpiryField.svelte
 msgid "This token works until you revoke it. Prefer an expiration date for anything that does not run for good."
 msgstr ""
 
@@ -4746,8 +4768,16 @@ msgstr ""
 msgid "Unable to link your Discord account."
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/RotateApiTokenModal.svelte
+msgid "Unable to regenerate this API token."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Unable to remove this member."
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/RenameApiTokenModal.svelte
+msgid "Unable to rename this API token."
 msgstr ""
 
 #: ../../web/src/lib/components/connections/RenameConnectionModal.svelte

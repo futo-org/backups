@@ -132,6 +132,8 @@ export const newApiTokenRepositoryMock = (): jest.Mocked<RepositoryInterface<Api
     getByUser: jest.fn(),
     getByHash: jest.fn(),
     touch: jest.fn(),
+    renameOwned: jest.fn(),
+    rotateOwned: jest.fn(),
     deleteOwned: jest.fn(),
   };
 };

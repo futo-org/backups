@@ -64,6 +64,43 @@ export class ApiTokenRepository {
     return this.db.updateTable('apiTokens').set({ lastUsedAt: new Date(), lastUsedIp }).where('id', '=', id).execute();
   }
 
+  renameOwned(userId: string, id: string, name: string) {
+    return this.db
+      .updateTable('apiTokens')
+      .set({ name })
+      .where('id', '=', id)
+      .where('userId', '=', userId)
+      .returning(columns)
+      .executeTakeFirst();
+  }
+
+  rotateOwned(
+    userId: string,
+    id: string,
+    secret: Pick<Insertable<ApiTokenTable>, 'tokenHash' | 'prefix' | 'expiresAt'>,
+  ) {
+    return inTransaction(this.db, async (transaction) => {
+      const previous = await transaction
+        .selectFrom('apiTokens')
+        .select('tokenHash')
+        .where('id', '=', id)
+        .where('userId', '=', userId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!previous) {
+        return;
+      }
+
+      const token = await transaction
+        .updateTable('apiTokens')
+        .set({ ...secret, lastUsedAt: null, lastUsedIp: null })
+        .where('id', '=', id)
+        .returning(columns)
+        .executeTakeFirstOrThrow();
+      return { token, previousTokenHash: previous.tokenHash };
+    });
+  }
+
   async deleteOwned(userId: string, id: string) {
     const row = await this.db
       .deleteFrom('apiTokens')

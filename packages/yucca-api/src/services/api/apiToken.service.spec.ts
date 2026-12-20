@@ -136,6 +136,56 @@ describe(ApiTokenService.name, () => {
     });
   });
 
+  describe('update', () => {
+    it('renames a token the user owns', async () => {
+      mocks.apiToken.renameOwned.mockResolvedValue({ id: 'token', name: 'renamed', scopes: [] } as never);
+
+      await expect(sut.update(auth, 'token', { name: 'renamed' })).resolves.toEqual(
+        expect.objectContaining({ name: 'renamed' }),
+      );
+      expect(mocks.apiToken.renameOwned).toHaveBeenCalledWith('user', 'token', 'renamed');
+    });
+
+    it("404s a token the user doesn't own", async () => {
+      await expect(sut.update(auth, 'other', { name: 'renamed' })).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('rotate', () => {
+    it('issues a new secret and evicts the old one from the cache', async () => {
+      mocks.apiToken.getByHash.mockResolvedValueOnce(tokenRow({}));
+      await sut.authenticate('fbt_old', null);
+
+      mocks.crypto.randomHex.mockReturnValue('cd'.repeat(32));
+      mocks.apiToken.rotateOwned.mockImplementation(
+        (_userId, id, secret) =>
+          Promise.resolve({ token: { id, scopes: [], ...secret }, previousTokenHash: 'hash:fbt_old' }) as never,
+      );
+      const expiresAt = new Date(Date.now() + 86_400_000);
+
+      const { secret } = await sut.rotate(auth, 'token', { expiresAt });
+
+      expect(secret).toBe(`fbt_${'cd'.repeat(32)}`);
+      expect(mocks.apiToken.rotateOwned).toHaveBeenCalledWith('user', 'token', {
+        tokenHash: `hash:${secret}`,
+        prefix: 'fbt_cdcdcdcd',
+        expiresAt,
+      });
+      await expect(sut.authenticate('fbt_old', null)).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    it('refuses an expiration date in the past', async () => {
+      await expect(sut.rotate(auth, 'token', { expiresAt: new Date(Date.now() - 1000) })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(mocks.apiToken.rotateOwned).not.toHaveBeenCalled();
+    });
+
+    it("404s a token the user doesn't own", async () => {
+      await expect(sut.rotate(auth, 'other', { expiresAt: null })).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
   describe('revoke', () => {
     it('evicts the cached token so it stops working at once', async () => {
       mocks.apiToken.getByHash.mockResolvedValueOnce(tokenRow({}));

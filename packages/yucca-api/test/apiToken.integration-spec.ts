@@ -223,6 +223,119 @@ describe('ApiTokenController (e2e)', () => {
     });
   });
 
+  describe('PATCH /api-tokens/:id', () => {
+    it('renames the token and keeps it working', async () => {
+      const { token, secret } = await createToken([ApiTokenScope.AccountRead]);
+
+      const { body } = await request(app.getHttpServer())
+        .patch(`/api/api-tokens/${token.id}`)
+        .set('Cookie', cookie())
+        .send({ name: '  nightly export ' })
+        .expect(200);
+
+      expect(body).toEqual(expect.objectContaining({ id: token.id, name: 'nightly export', prefix: token.prefix }));
+      await request(app.getHttpServer()).get('/api/auth').set('Authorization', bearer(secret)).expect(200);
+    });
+
+    it("404s another user's token", async () => {
+      const other = await testUtils.createUser('bar', 'bar@example.com', 'bar');
+      const { token } = await createToken([ApiTokenScope.AccountRead], { accessToken: other.session.accessToken });
+
+      await request(app.getHttpServer())
+        .patch(`/api/api-tokens/${token.id}`)
+        .set('Cookie', cookie())
+        .send({ name: 'mine now' })
+        .expect(404);
+    });
+
+    it('cannot be reached with an API token', async () => {
+      const { token, secret } = await createToken(Object.values(ApiTokenScope));
+
+      await request(app.getHttpServer())
+        .patch(`/api/api-tokens/${token.id}`)
+        .set('Authorization', bearer(secret))
+        .send({ name: 'renamed' })
+        .expect(403);
+    });
+  });
+
+  describe('POST /api-tokens/:id/rotate', () => {
+    it('replaces the secret, keeping the name and scopes', async () => {
+      const { token, secret } = await createToken([ApiTokenScope.ConnectionsWrite]);
+      await request(app.getHttpServer()).get('/api/connections').set('Authorization', bearer(secret)).expect(200);
+      const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+
+      const { body } = await request(app.getHttpServer())
+        .post(`/api/api-tokens/${token.id}/rotate`)
+        .set('Cookie', cookie())
+        .send({ expiresAt })
+        .expect(200);
+
+      expect(body.secret).toMatch(/^fbt_[0-9a-f]{64}$/);
+      expect(body.secret).not.toBe(secret);
+      expect(body.token).toEqual(
+        expect.objectContaining({
+          id: token.id,
+          name: 'script',
+          prefix: body.secret.slice(0, 12),
+          scopes: [ApiTokenScope.ConnectionsWrite],
+          expiresAt,
+          lastUsedAt: null,
+          lastUsedIp: null,
+        }),
+      );
+      await request(app.getHttpServer()).get('/api/connections').set('Authorization', bearer(secret)).expect(401);
+      await request(app.getHttpServer()).get('/api/connections').set('Authorization', bearer(body.secret)).expect(200);
+    });
+
+    it('revives an expired token', async () => {
+      const { token } = await createToken([ApiTokenScope.AccountRead]);
+      await testUtils.expireApiToken(token.id);
+
+      const { body } = await request(app.getHttpServer())
+        .post(`/api/api-tokens/${token.id}/rotate`)
+        .set('Cookie', cookie())
+        .send({ expiresAt: null })
+        .expect(200);
+
+      await request(app.getHttpServer()).get('/api/auth').set('Authorization', bearer(body.secret)).expect(200);
+    });
+
+    it('rejects an expiration date in the past', async () => {
+      const { token } = await createToken([ApiTokenScope.AccountRead]);
+
+      await request(app.getHttpServer())
+        .post(`/api/api-tokens/${token.id}/rotate`)
+        .set('Cookie', cookie())
+        .send({ expiresAt: '2020-01-01T00:00:00.000Z' })
+        .expect(400);
+    });
+
+    it("404s another user's token and leaves it working", async () => {
+      const other = await testUtils.createUser('bar', 'bar@example.com', 'bar');
+      const { token, secret } = await createToken([ApiTokenScope.AccountRead], {
+        accessToken: other.session.accessToken,
+      });
+
+      await request(app.getHttpServer())
+        .post(`/api/api-tokens/${token.id}/rotate`)
+        .set('Cookie', cookie())
+        .send({ expiresAt: null })
+        .expect(404);
+      await request(app.getHttpServer()).get('/api/auth').set('Authorization', bearer(secret)).expect(200);
+    });
+
+    it('cannot be reached with an API token', async () => {
+      const { token, secret } = await createToken(Object.values(ApiTokenScope));
+
+      await request(app.getHttpServer())
+        .post(`/api/api-tokens/${token.id}/rotate`)
+        .set('Authorization', bearer(secret))
+        .send({ expiresAt: null })
+        .expect(403);
+    });
+  });
+
   describe('DELETE /api-tokens/:id', () => {
     it('stops the token working at once', async () => {
       const { token, secret } = await createToken([ApiTokenScope.AccountRead]);

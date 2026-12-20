@@ -4,6 +4,8 @@ import { modalManager } from '@immich/ui';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import ApiTokenSecretModal from '$lib/components/api-tokens/ApiTokenSecretModal.svelte';
+import RotateApiTokenModal from '$lib/components/api-tokens/RotateApiTokenModal.svelte';
 import ApiTokensPage from './page.test.svelte';
 
 vi.mock('$app/navigation', async (importOriginal) => ({
@@ -116,6 +118,39 @@ describe('API tokens page', () => {
     expect(show.mock.calls[1][1]).toEqual({
       secret: 'fbt_secret',
       scopes: ['connections:read'],
+    });
+  });
+
+  it('shows the new secret after regenerating a token', async () => {
+    const show = modalManager.show.bind(modalManager);
+    const shown = vi.spyOn(modalManager, 'show').mockImplementation(((
+      component: unknown,
+      props: unknown,
+    ) => {
+      if (component === RotateApiTokenModal) {
+        return Promise.resolve({
+          token: token({ scopes: ['billing:read'] }),
+          secret: 'fbt_rotated',
+        });
+      }
+      if (component === ApiTokenSecretModal) {
+        return Promise.resolve();
+      }
+      return show(component as never, props as never);
+    }) as never);
+    await render(ApiTokensPage, { data: data([token({ id: 'grafana' })]) });
+
+    await page.getByRole('button', { name: 'Options for grafana' }).click();
+    await page.getByRole('menuitem', { name: 'Regenerate' }).click();
+
+    await vi.waitFor(() =>
+      expect(shown).toHaveBeenCalledWith(ApiTokenSecretModal, {
+        secret: 'fbt_rotated',
+        scopes: ['billing:read'],
+      }),
+    );
+    expect(shown).toHaveBeenCalledWith(RotateApiTokenModal, {
+      token: expect.objectContaining({ id: 'grafana' }),
     });
   });
 
