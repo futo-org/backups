@@ -32,6 +32,20 @@ import Testing
           totalBytesProcessed: 3, snapshotId: nil))
     ),
     (
+      #"{"message_type":"status","percent_done":0.5,"total_files":10,"files_done":5,"total_bytes":1000,"bytes_done":500,"files_resumed":3,"bytes_resumed":300}"#,
+      ResticMessage.status(
+        BackupProgress(
+          percentDone: 0.5, totalFiles: 10, filesDone: 5, totalBytes: 1000, bytesDone: 500, secondsRemaining: nil,
+          filesResumed: 3, bytesResumed: 300))
+    ),
+    (
+      #"{"message_type":"summary","files_new":3,"total_files_processed":3,"total_bytes_processed":300,"files_resumed":3,"bytes_resumed":300,"snapshot_id":"abc123"}"#,
+      ResticMessage.summary(
+        BackupSummary(
+          filesNew: 3, filesChanged: 0, filesUnmodified: 0, dataAdded: 0, totalFilesProcessed: 3,
+          totalBytesProcessed: 300, snapshotId: "abc123", filesResumed: 3, bytesResumed: 300))
+    ),
+    (
       #"{"message_type":"error","error":{"message":"open: permission denied"},"during":"scan","item":"/p/secret"}"#,
       ResticMessage.error("/p/secret: open: permission denied")
     ),

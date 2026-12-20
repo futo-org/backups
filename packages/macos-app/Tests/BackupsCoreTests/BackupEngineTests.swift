@@ -159,6 +159,50 @@ private let backupLines = [statusLineOne, statusLineTwo, summaryLine]
   #expect(calls.count == 6)
 }
 
+private let resumingSummaryLine =
+  #"{"message_type":"summary","files_new":7,"files_changed":1,"files_unmodified":2,"data_added":999,"total_files_processed":10,"total_bytes_processed":1000,"files_resumed":6,"bytes_resumed":600,"snapshot_id":"snapshot-abc"}"#
+
+@Test func backupRecordsTheFilesResumedFromAnInterruptedBackup() async throws {
+  let resumingStatusLine =
+    #"{"message_type":"status","percent_done":50,"total_files":10,"files_done":5,"total_bytes":100,"bytes_done":50,"files_resumed":4,"bytes_resumed":40}"#
+  let fixture = makeFixture()
+  fixture.restic.set(ResticScript(lines: [resumingStatusLine, resumingSummaryLine]), for: "backup")
+  fixture.restic.set(ResticScript(stdout: statsStdout), for: "stats")
+  let engine = BackupEngine(environment: fixture.environment)
+  let log = ActivityLog()
+  let record = try await engine.backup(config: testConfig()) { log.record($0) }
+  #expect(
+    log.all.contains(
+      .backingUp(
+        BackupProgress(
+          percentDone: 50, totalFiles: 10, filesDone: 5, totalBytes: 100, bytesDone: 50, filesResumed: 4,
+          bytesResumed: 40),
+        UploadSpeed())))
+  #expect(record.status == .complete)
+  #expect(record.filesNew == 7)
+  #expect(record.filesResumed == 6)
+  #expect(record.bytesResumed == 600)
+
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  let notResumed = try await engine.backup(config: testConfig()) { _ in }
+  #expect(notResumed.filesResumed == nil)
+  #expect(notResumed.bytesResumed == nil)
+}
+
+@Test(arguments: [(3, .warn, 6, 600), (1, .failed, nil, nil)] as [(Int32, BackupStatus, Int?, Int64?)])
+func onlyFinishedBackupsRecordResumedFiles(
+  exitCode: Int32, status: BackupStatus, filesResumed: Int?, bytesResumed: Int64?
+) async throws {
+  let fixture = makeFixture()
+  fixture.restic.set(ResticScript(lines: [resumingSummaryLine], exitCode: exitCode), for: "backup")
+  let engine = BackupEngine(environment: fixture.environment)
+  let record = try await engine.backup(config: testConfig()) { _ in }
+  #expect(record.status == status)
+  #expect(record.snapshotId == "snapshot-abc")
+  #expect(record.filesResumed == filesResumed)
+  #expect(record.bytesResumed == bytesResumed)
+}
+
 @Test func backupCarriesTheProxyUploadSpeedUntilTheBackupCommandEnds() async throws {
   let ticks = FakeUploadTicks()
   let fixture = makeFixture(uploadTicks: { ticks.stream })

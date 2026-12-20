@@ -136,6 +136,27 @@ func roundTripWarnings() throws {
   #expect(decoded.warnings == warnings)
 }
 
+@Test("RunRecord saved before resumed files existed decodes without them")
+func decodeRunRecordWithoutResumedFiles() throws {
+  let json = #"{"startedAt":0,"finishedAt":5,"status":"complete","snapshotId":"abc","filesNew":3}"#
+  let decoded = try JSONDecoder().decode(RunRecord.self, from: Data(json.utf8))
+  #expect(decoded.status == .complete)
+  #expect(decoded.filesResumed == nil)
+  #expect(decoded.bytesResumed == nil)
+}
+
+@Test("RunRecord round trips resumed files")
+func roundTripResumedFiles() throws {
+  let record = RunRecord(
+    startedAt: Date(timeIntervalSince1970: 1_781_092_800),
+    finishedAt: Date(timeIntervalSince1970: 1_781_092_805),
+    status: .complete, snapshotId: "abc", filesResumed: 41_200, bytesResumed: 11_800_000_000)
+  let decoded = try JSONDecoder().decode(RunRecord.self, from: JSONEncoder().encode(record))
+  #expect(decoded == record)
+  #expect(decoded.filesResumed == 41_200)
+  #expect(decoded.bytesResumed == 11_800_000_000)
+}
+
 @Test("scheduleReference prefers lastRun then anchor then nil")
 func scheduleReferencePrecedence() {
   var config = AppConfig.defaults(host: "book-pro", home: "/Users/test")

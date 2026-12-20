@@ -7,10 +7,12 @@ public struct BackupProgress: Equatable, Sendable {
   public var totalBytes: Int64
   public var bytesDone: Int64
   public var secondsRemaining: Int?
+  public var filesResumed: Int
+  public var bytesResumed: Int64
 
   init(
     percentDone: Double = 0, totalFiles: Int = 0, filesDone: Int = 0, totalBytes: Int64 = 0, bytesDone: Int64 = 0,
-    secondsRemaining: Int? = nil
+    secondsRemaining: Int? = nil, filesResumed: Int = 0, bytesResumed: Int64 = 0
   ) {
     self.percentDone = percentDone
     self.totalFiles = totalFiles
@@ -18,6 +20,8 @@ public struct BackupProgress: Equatable, Sendable {
     self.totalBytes = totalBytes
     self.bytesDone = bytesDone
     self.secondsRemaining = secondsRemaining
+    self.filesResumed = filesResumed
+    self.bytesResumed = bytesResumed
   }
 }
 
@@ -29,10 +33,13 @@ public struct BackupSummary: Equatable, Sendable, Codable {
   public var totalFilesProcessed: Int
   public var totalBytesProcessed: Int64
   public var snapshotId: String?
+  public var filesResumed: Int
+  public var bytesResumed: Int64
 
   init(
     filesNew: Int = 0, filesChanged: Int = 0, filesUnmodified: Int = 0, dataAdded: Int64 = 0,
-    totalFilesProcessed: Int = 0, totalBytesProcessed: Int64 = 0, snapshotId: String? = nil
+    totalFilesProcessed: Int = 0, totalBytesProcessed: Int64 = 0, snapshotId: String? = nil, filesResumed: Int = 0,
+    bytesResumed: Int64 = 0
   ) {
     self.filesNew = filesNew
     self.filesChanged = filesChanged
@@ -41,6 +48,8 @@ public struct BackupSummary: Equatable, Sendable, Codable {
     self.totalFilesProcessed = totalFilesProcessed
     self.totalBytesProcessed = totalBytesProcessed
     self.snapshotId = snapshotId
+    self.filesResumed = filesResumed
+    self.bytesResumed = bytesResumed
   }
 }
 
@@ -97,7 +106,9 @@ public enum ResticOutput {
           filesDone: status.filesDone ?? 0,
           totalBytes: status.totalBytes ?? 0,
           bytesDone: status.bytesDone ?? 0,
-          secondsRemaining: status.secondsRemaining))
+          secondsRemaining: status.secondsRemaining,
+          filesResumed: status.filesResumed ?? 0,
+          bytesResumed: status.bytesResumed ?? 0))
     case "summary":
       guard let summary = try? makeDecoder().decode(SummaryLine.self, from: data) else { return .other }
       return .summary(
@@ -108,7 +119,9 @@ public enum ResticOutput {
           dataAdded: summary.dataAdded ?? 0,
           totalFilesProcessed: summary.totalFilesProcessed ?? 0,
           totalBytesProcessed: summary.totalBytesProcessed ?? 0,
-          snapshotId: summary.snapshotId))
+          snapshotId: summary.snapshotId,
+          filesResumed: summary.filesResumed ?? 0,
+          bytesResumed: summary.bytesResumed ?? 0))
     case "error":
       guard let error = try? makeDecoder().decode(ErrorLine.self, from: data), let message = error.error?.message
       else { return .other }
@@ -244,6 +257,8 @@ private struct StatusLine: Decodable {
   var totalBytes: Int64?
   var bytesDone: Int64?
   var secondsRemaining: Int?
+  var filesResumed: Int?
+  var bytesResumed: Int64?
 }
 
 private struct SummaryLine: Decodable {
@@ -254,6 +269,8 @@ private struct SummaryLine: Decodable {
   var totalFilesProcessed: Int?
   var totalBytesProcessed: Int64?
   var snapshotId: String?
+  var filesResumed: Int?
+  var bytesResumed: Int64?
 }
 
 private struct ErrorLine: Decodable {

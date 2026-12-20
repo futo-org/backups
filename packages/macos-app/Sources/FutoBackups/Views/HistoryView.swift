@@ -192,6 +192,11 @@ struct SnapshotRow: View {
         )
         .font(.system(size: 12))
         .foregroundStyle(.secondary)
+        if let resumed = model.config.lastRun?.resumed(forSnapshot: snapshot.id) {
+          Text(resumed.text { Format.bytes($0) })
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+        }
       }
       Spacer()
       if let added = snapshot.dataAdded {
