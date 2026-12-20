@@ -42,6 +42,7 @@ import { SessionTable } from './tables/session.table.js';
 import { SettingsTable } from './tables/settings.table.js';
 import { StorageOfferTable } from './tables/storageOffer.table.js';
 import { StorageOfferClaimTable } from './tables/storageOfferClaim.table.js';
+import { StorageOfferGrantHistoryTable } from './tables/storageOfferGrantHistory.table.js';
 import { SupportLogSessionTable } from './tables/supportLogSession.table.js';
 import { SupportLogSessionReportTable } from './tables/supportLogSessionReport.table.js';
 import { TestingGroupTable } from './tables/testingGroup.table.js';
@@ -104,6 +105,7 @@ export class ImmichDatabase {
     BillingEntitlementTable,
     StorageOfferTable,
     StorageOfferClaimTable,
+    StorageOfferGrantHistoryTable,
     BillingNoticeTable,
   ];
 
@@ -162,5 +164,6 @@ export interface DB {
   billingEntitlements: BillingEntitlementTable;
   storageOffers: StorageOfferTable;
   storageOfferClaims: StorageOfferClaimTable;
+  storageOfferGrantHistory: StorageOfferGrantHistoryTable;
   billingNotices: BillingNoticeTable;
 }

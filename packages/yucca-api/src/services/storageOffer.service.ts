@@ -1,10 +1,21 @@
 import { storageGrantMessage } from '@common/server';
 import { LoggerRepository } from '@common/server/otel';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { StorageOfferClaimDto, StorageOfferCreateDto, StorageOfferMemberDto } from 'src/dto/storageOffer.dto.js';
+import {
+  StorageOfferClaimDto,
+  StorageOfferCreateDto,
+  StorageOfferMemberDto,
+  StorageOfferUpdateDto,
+} from 'src/dto/storageOffer.dto.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
-import { isOpen, StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
+import { isOpen, type Offer, revision, StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
 import { BillingService } from 'src/services/billing.service.js';
+
+const toOffer = ({ editHistory, claimCount, ...offer }: Offer & { claimCount?: string | number }) => ({
+  ...offer,
+  claimCount: Number(claimCount ?? 0),
+  revision: revision({ editHistory }),
+});
 
 const describe = (offer: StorageOfferCreateDto, member = false) => {
   const { allowance, terms, expires, familyNotice, note } = storageGrantMessage(
@@ -38,21 +49,33 @@ export class StorageOfferService {
     }
     const offer = await this.offers.create(createdBy, dto);
     this.logger.info(`Storage offer ${offer.id} created by ${createdBy}`);
-    return { ...offer, claimCount: 0 };
+    return toOffer(offer);
+  }
+
+  async update(changedBy: string, id: string, dto: StorageOfferUpdateDto) {
+    const offer = await this.offers.update(id, changedBy, dto);
+    this.logger.info(
+      `Storage offer ${id} edited by ${changedBy} at revision ${revision(offer)}, upgraded ${dto.upgradeCount} grants`,
+    );
+    return toOffer(offer);
   }
 
   async list() {
     const offers = await this.offers.list();
-    return { offers: offers.map((offer) => ({ ...offer, claimCount: Number(offer.claimCount) })) };
+    return { offers: offers.map((offer) => toOffer(offer)) };
   }
 
   async claims(id: string) {
-    if (!(await this.offers.get(id))) {
+    const offer = await this.offers.get(id);
+    if (!offer) {
       throw new NotFoundException('Storage offer not found');
     }
     const rows = await this.offers.claims(id);
     const usage = await this.accounts.sumStoredBytesByOwner(rows.flatMap(({ userId }) => (userId ? [userId] : [])));
-    return { claims: rows.map((row) => ({ ...row, storedBytes: row.userId ? (usage.get(row.userId) ?? 0) : null })) };
+    return {
+      history: offer.editHistory?.entries ?? [],
+      claims: rows.map((row) => ({ ...row, storedBytes: row.userId ? (usage.get(row.userId) ?? 0) : null })),
+    };
   }
 
   async close(closedBy: string, id: string) {
@@ -80,6 +103,7 @@ export class StorageOfferService {
     const [local, domain] = user.email.split('@');
     return {
       status: 'available',
+      revision: revision(offer),
       userId: user.id,
       account: `${local.slice(0, 2)}•••@${domain}`,
       ...describe(offer, familyMember),
@@ -87,7 +111,7 @@ export class StorageOfferService {
   }
 
   async claim(id: string, member: StorageOfferClaimDto) {
-    const result = await this.offers.claim(id, member, member.expectedUserId);
+    const result = await this.offers.claim(id, member, member.expectedUserId, member.expectedRevision);
     if (result.status !== 'claimed') {
       return result;
     }

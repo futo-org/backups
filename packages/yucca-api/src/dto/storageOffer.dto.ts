@@ -29,12 +29,26 @@ const offer = z
     createdBy: z.string(),
     closedAt: isoDatetimeToDate.nullable(),
     closedBy: z.string().nullable(),
+    revision: z.int().positive(),
     claimCount: z.number(),
   })
   .meta({ id: 'StorageOfferDto' });
 
 const claims = z
   .object({
+    history: z.array(
+      z.object({
+        changedBy: z.string(),
+        changedAt: z.string(),
+        upgraded: z.number(),
+        changedFields: z.array(z.string()),
+        name: z.string(),
+        freeGigabytes: FreeGigabytesSchema,
+        requiresSubscription: z.boolean(),
+        keepMinimum: z.boolean(),
+        endsAt: z.string().nullable(),
+      }),
+    ),
     claims: z.array(
       z.object({
         entitlementId: z.uuid().nullable(),
@@ -42,6 +56,10 @@ const claims = z
         email: z.string().nullable(),
         discordUserId: discordId,
         claimedAt: isoDatetimeToDate,
+        freeGigabytes: FreeGigabytesSchema.nullable(),
+        requiresSubscription: z.boolean().nullable(),
+        keepMinimum: z.boolean().nullable(),
+        endsAt: isoDatetimeToDate.nullable(),
         revokedAt: isoDatetimeToDate.nullable(),
         storedBytes: z.number().nullable(),
       }),
@@ -52,10 +70,21 @@ const claims = z
 const member = z.strictObject({ discordUserId: discordId, roleIds: z.array(discordId).max(250) });
 
 export class StorageOfferCreateDto extends createZodDto(create) {}
+export class StorageOfferUpdateDto extends createZodDto(
+  create
+    .safeExtend({
+      expectedRevision: z.int().positive(),
+      expectedClaimCount: z.int().nonnegative(),
+      upgradeCount: z.int().nonnegative(),
+    })
+    .meta({ id: 'StorageOfferUpdateDto' }),
+) {}
 export class StorageOfferDto extends createZodDto(offer) {}
 export class StorageOfferListDto extends createZodDto(
   z.object({ offers: z.array(offer) }).meta({ id: 'StorageOfferListDto' }),
 ) {}
 export class StorageOfferClaimsDto extends createZodDto(claims) {}
 export class StorageOfferMemberDto extends createZodDto(member) {}
-export class StorageOfferClaimDto extends createZodDto(member.extend({ expectedUserId: z.uuid() })) {}
+export class StorageOfferClaimDto extends createZodDto(
+  member.extend({ expectedUserId: z.uuid(), expectedRevision: z.int().positive().optional() }),
+) {}

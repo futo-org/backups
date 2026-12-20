@@ -8,6 +8,7 @@ import { MB } from 'src/constants.js';
 import { apiEnv } from 'src/env.api.js';
 import { env } from 'src/env.js';
 import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
+import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
@@ -20,6 +21,7 @@ import { StorageGrantEmailService } from 'src/services/storageGrantEmail.service
 import { StorageOfferService } from 'src/services/storageOffer.service.js';
 import { StorageOfferEmailService } from 'src/services/worker/storageOfferEmail.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
+import { entitlementAt } from 'src/utils/entitlement.js';
 import { addUtcDays, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -278,6 +280,167 @@ describe('Billing entitlements (e2e)', () => {
       return body as { status: string };
     };
 
+    const edit = (id: string, changes: object, status = 200) =>
+      admin()
+        .put(`${path}/${id}`)
+        .set('Cookie', adminCookie)
+        .send({ ...offer, expectedRevision: 1, expectedClaimCount: 1, upgradeCount: 0, ...changes })
+        .expect(status);
+
+    it('applies new terms only after the member confirms the latest revision', async () => {
+      const id = await create();
+      await link();
+      expect(await bot(id, 'preview')).toMatchObject({ revision: 1 });
+      await admin().put(`${path}/${id}`).send(offer).expect(401);
+      const { body } = await edit(id, {
+        expectedClaimCount: 0,
+        freeGigabytes: 500,
+        requiresSubscription: true,
+        keepMinimum: true,
+      });
+      expect(body).toMatchObject({ revision: 2, claimCount: 0 });
+      await edit(id, { expectedClaimCount: 0, freeGigabytes: 600 }, 409);
+      expect(await bot(id, 'claim')).toEqual({ status: 'offer_changed' });
+      expect(await bot(id, 'claim', { expectedRevision: 1 })).toEqual({ status: 'offer_changed' });
+      expect(await bot(id, 'preview')).toMatchObject({ revision: 2, keepMinimum: true });
+      expect(await bot(id, 'claim', { expectedRevision: 2 })).toEqual({ status: 'claimed' });
+      expect(await db.selectFrom('billingEntitlements').selectAll().executeTakeFirstOrThrow()).toMatchObject({
+        requiresSubscription: true,
+        keepMinimum: true,
+        freeGigabytes: 500,
+      });
+    });
+
+    it('keeps claimed terms and queued messages separate from later edits and direct grants', async () => {
+      const id = await create();
+      await link();
+      await bot(id, 'claim');
+      const endsAt = future().toISOString();
+      await edit(id, {
+        freeGigabytes: 100,
+        endsAt,
+        emailTemplate: null,
+        roleIds: [],
+        discordUserIds: ['123456789012345679'],
+      });
+      expect(await bot(id, 'preview')).toEqual({ status: 'ineligible' });
+      const { body } = await admin().get(`${path}/${id}/claims`).set('Cookie', adminCookie).expect(200);
+      expect(body.claims[0]).toMatchObject({ freeGigabytes: 250, endsAt: null, requiresSubscription: false });
+      expect(body.history).toHaveLength(1);
+      expect(body.history[0]).toMatchObject({ freeGigabytes: 250, upgraded: 0, changedBy: 'admin' });
+      const manual = await grant(grantPath(), {
+        reason: 'Discord offer: Internal reason',
+        endsAt: null,
+        freeGigabytes: 50,
+      });
+      const list = await admin().get('/api/billing/entitlements').set('Cookie', adminCookie).expect(200);
+      expect(list.body.entitlements).toEqual([expect.objectContaining({ id: manual.id })]);
+      const personal = await admin().get(grantPath()).set('Cookie', adminCookie).expect(200);
+      expect(personal.body.entitlements).toHaveLength(2);
+      await sendDue();
+      expect(email.send.mock.calls[0][0]).toMatchObject({ subject: 'Thank you for supporting FUTO Backups' });
+      await sendDue();
+      expect(email.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('preserves prior daily allowances across multiple upgrades, even for late readings', async () => {
+      const id = await create();
+      await link();
+      await bot(id, 'claim');
+      await db.updateTable('billingEntitlements').set({ createdAt: longAgo }).where('userId', '=', userId).execute();
+      const original = await db.selectFrom('storageOfferClaims').selectAll().executeTakeFirstOrThrow();
+      await edit(id, { freeGigabytes: 500, upgradeCount: 1 });
+      await edit(id, { freeGigabytes: 1000, expectedRevision: 2, upgradeCount: 1 });
+      const byUser = await app.get(BillingEntitlementRepository).getGrants([userId]);
+      const grants = byUser.get(userId)!.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+      expect(grants[0].revokedAt).toEqual(grants[1].createdAt);
+      expect(grants[1].revokedAt).toEqual(grants[2].createdAt);
+      expect(grants.map((g) => g.freeGigabytes)).toEqual([250, 500, 1000]);
+      expect(entitlementAt(grants, at(yesterday, 12))?.freeGigabytes).toBe(250);
+      expect(entitlementAt(grants, grants[1].createdAt)?.freeGigabytes).toBe(500);
+      expect(entitlementAt(grants, new Date())?.freeGigabytes).toBe(1000);
+      expect(await bot(id, 'claim', { expectedRevision: 3 })).toEqual({ status: 'already_granted' });
+      const current = await db.selectFrom('storageOfferClaims').selectAll().executeTakeFirstOrThrow();
+      expect(current.id).toEqual(original.id);
+      expect(current.entitlementId).not.toEqual(original.entitlementId);
+      const grantRepo = app.get(BillingEntitlementRepository);
+      expect(await grantRepo.list()).toEqual([]);
+      expect(await grantRepo.getForUser(userId)).toEqual([
+        expect.objectContaining({ id: current.entitlementId, freeGigabytes: 1000 }),
+      ]);
+      await sendDue();
+      expect(email.send).toHaveBeenCalledTimes(1);
+      expect(email.send.mock.calls[0][1]).toMatchObject({ idempotencyKey: `storage-grant/${original.entitlementId}` });
+      await admin()
+        .post(`/api/billing/entitlements/${current.entitlementId}/revoke`)
+        .set('Cookie', adminCookie)
+        .expect(200);
+      const revoked = await grantRepo.getGrants([userId]);
+      expect(entitlementAt(revoked.get(userId)!, new Date())).toBeNull();
+      expect(await bot(id, 'claim', { expectedRevision: 3 })).toEqual({ status: 'already_claimed' });
+    });
+
+    it('protects a larger earlier grant when later claimants get an extension and more storage', async () => {
+      const id = await create({ freeGigabytes: 1000 });
+      await link();
+      await bot(id, 'claim');
+      await edit(id, { freeGigabytes: 100, endsAt: future().toISOString() });
+      const second = await testUtils.createUser('New member', 'new-member@example.org', 'new-member');
+      const other = { discordUserId: '123456789012345679', expectedUserId: second.user.id, expectedRevision: 2 };
+      await db
+        .insertInto('discordLinks')
+        .values({ userId: second.user.id, discordUserId: other.discordUserId, discordUsername: 'member' })
+        .execute();
+      expect(await bot(id, 'claim', other)).toEqual({ status: 'claimed' });
+      const upgrade = { expectedRevision: 2, expectedClaimCount: 2, freeGigabytes: 500, upgradeCount: 1 };
+      await edit(id, { ...upgrade, upgradeCount: 2 }, 409);
+      await edit(id, upgrade);
+      const { body } = await admin().get(`${path}/${id}/claims`).set('Cookie', adminCookie).expect(200);
+      expect(body.claims).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ userId, freeGigabytes: 1000, endsAt: null }),
+          expect.objectContaining({ userId: second.user.id, freeGigabytes: 500, endsAt: null }),
+        ]),
+      );
+      expect(body.history).toHaveLength(2);
+      await admin().delete(`/api/user/${second.user.id}`).set('Cookie', adminCookie).expect(204);
+      const deleted = await db
+        .selectFrom('storageOfferClaims')
+        .selectAll()
+        .where('discordUserId', '=', other.discordUserId)
+        .executeTakeFirstOrThrow();
+      expect(await db.selectFrom('storageOfferGrantHistory').selectAll().execute()).toEqual([]);
+      expect(deleted).toMatchObject({
+        userId: null,
+        entitlementId: null,
+        emailTemplate: null,
+        emailDueAt: null,
+      });
+    });
+
+    it('rejects unsafe batches and stale reviews without changing the offer', async () => {
+      const id = await create();
+      await link();
+      await bot(id, 'claim');
+      for (const change of [
+        { freeGigabytes: 100 },
+        { endsAt: future().toISOString() },
+        { requiresSubscription: true, freeGigabytes: 500 },
+        { roleIds: [] },
+      ]) {
+        await edit(id, { ...change, upgradeCount: 1 }, 400);
+      }
+      await edit(id, { freeGigabytes: 500, expectedClaimCount: 0 }, 409);
+      const original = await db.selectFrom('billingEntitlements').selectAll().executeTakeFirstOrThrow();
+      await admin().post(`/api/billing/entitlements/${original.id}/revoke`).set('Cookie', adminCookie).expect(200);
+      await edit(id, { freeGigabytes: 500, upgradeCount: 1 }, 409);
+      await edit(id, { freeGigabytes: 500 });
+      await admin().post(`${path}/${id}/close`).set('Cookie', adminCookie).expect(204);
+      await edit(id, { freeGigabytes: 600, expectedRevision: 2 }, 409);
+      const { body } = await admin().get(`${path}/${id}/claims`).set('Cookie', adminCookie).expect(200);
+      expect(body.claims[0]).toMatchObject({ freeGigabytes: 250, revokedAt: expect.any(String) });
+    });
+
     it('protects staff and internal operations and validates the audience, dates and billing options', async () => {
       await admin().post(path).send(offer).expect(401);
       for (const invalid of [
@@ -420,6 +583,10 @@ describe('Billing entitlements (e2e)', () => {
           userId: null,
           email: null,
           entitlementId: null,
+          endsAt: null,
+          requiresSubscription: null,
+          keepMinimum: null,
+          freeGigabytes: null,
           revokedAt: null,
           storedBytes: null,
         },
@@ -445,7 +612,7 @@ describe('Billing entitlements (e2e)', () => {
       expect(email.send).not.toHaveBeenCalled();
     });
 
-    it('queues a burst of claims without occupying the API email sender', async () => {
+    it('keeps recipients and queued emails matched through a bulk upgrade without occupying the API email sender', async () => {
       const id = await create();
       const recipients = Array.from({ length: 52 }, (_, index) => ({
         id: crypto.randomUUID(),
@@ -472,6 +639,17 @@ describe('Billing entitlements (e2e)', () => {
       );
       expect(results.every((result) => result.status === 'claimed')).toBe(true);
       expect(email.send).not.toHaveBeenCalled();
+      await edit(id, { freeGigabytes: 500, expectedClaimCount: links.length, upgradeCount: links.length });
+      const upgraded = await db
+        .selectFrom('storageOfferClaims as c')
+        .innerJoin('billingEntitlements as g', 'g.id', 'c.entitlementId')
+        .where('c.offerId', '=', id)
+        .whereRef('c.userId', '=', 'g.userId')
+        .where('g.revokedAt', 'is', null)
+        .where('g.freeGigabytes', '=', 500)
+        .select('c.id')
+        .execute();
+      expect(upgraded).toHaveLength(links.length);
       await grant(grantPath(), {
         reason: 'separate manual grant',
         freeGigabytes: 50,

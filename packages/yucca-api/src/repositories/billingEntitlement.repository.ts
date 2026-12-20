@@ -68,11 +68,19 @@ export class BillingEntitlementRepository {
   }
 
   list() {
-    return this.select().orderBy('billingEntitlements.createdAt', 'desc').execute();
+    return this.select()
+      .leftJoin('storageOfferGrantHistory as previous', 'previous.entitlementId', 'billingEntitlements.id')
+      .where('previous.entitlementId', 'is', null)
+      .leftJoin('storageOfferClaims as claim', 'claim.entitlementId', 'billingEntitlements.id')
+      .where('claim.entitlementId', 'is', null)
+      .orderBy('billingEntitlements.createdAt', 'desc')
+      .execute();
   }
 
   getForUser(userId: string) {
     return this.forUsers([userId])
+      .leftJoin('storageOfferGrantHistory as previous', 'previous.entitlementId', 'billingEntitlements.id')
+      .where('previous.entitlementId', 'is', null)
       .selectAll('billingEntitlements')
       .select((eb) =>
         eb

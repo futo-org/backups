@@ -9,28 +9,38 @@
   import { confirmRevokeEntitlement } from '$lib/billing/revoke';
   import CopyButton from '$lib/components/CopyButton.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
-  import PageHeader from '$lib/components/PageHeader.svelte';
+  import StorageTable from '../StorageTable.svelte';
   import { formatDateTime } from '$lib/utils/format';
   import { handleError } from '$lib/utils/handle-error';
-  import {
-    Badge,
-    Button,
-    Link,
-    modalManager,
-    Table,
-    TableBody,
-    TableCell,
-    TableHeader,
-    TableHeading,
-    TableRow,
-    toastManager,
-  } from '@immich/ui';
+  import { Button, Link, Modal, ModalBody, ModalFooter, modalManager, toastManager } from '@immich/ui';
+  import { mdiPencilOutline } from '@mdi/js';
   import { onMount } from 'svelte';
-  import { audience, offerStatus } from './offer';
+  import { allowance, audience, expiry, labels, offerStatus, subscriptionLabel } from './offer';
 
   type Claim = StorageOfferClaimsDto['claims'][number];
-  const { offer, onChange }: { offer: StorageOfferDto; onChange: () => Promise<void> } = $props();
+  const {
+    offer,
+    onChange,
+    onEdit,
+    onClose,
+  }: { offer: StorageOfferDto; onChange: () => Promise<void>; onEdit: () => void; onClose: () => void } = $props();
+  let history = $state<StorageOfferClaimsDto['history']>([]);
+  let showHistory = $state(false);
+  let query = $state('');
   let claims = $state<Claim[]>([]);
+  const visible = $derived(
+    claims.filter((c) =>
+      [c.email ?? 'Deleted account', c.discordUserId].some((s) => s.toLowerCase().includes(query.trim().toLowerCase())),
+    ),
+  );
+  const grantState = (claim: Claim) =>
+    !claim.entitlementId
+      ? 'Removed'
+      : claim.revokedAt
+        ? 'Revoked'
+        : claim.endsAt && Date.parse(claim.endsAt) <= Date.now()
+          ? 'Expired'
+          : 'Current';
   let loading = $state(true);
   let failed = $state(false);
   let closing = $state(false);
@@ -44,7 +54,7 @@
     loading = true;
     failed = false;
     try {
-      ({ claims } = await getStorageOfferClaims(offer.id));
+      ({ claims, history } = await getStorageOfferClaims(offer.id));
     } catch (error) {
       failed = true;
       handleError(error, 'Failed to load claims');
@@ -85,107 +95,127 @@
   };
 </script>
 
-<PageHeader
-  title={offer.name}
-  description={describeFreeStorage(offer)}
-  back={{ href: '/billing/free-storage/offers', label: 'Discord offers' }}
->
-  {#snippet actions()}
-    {#if status === 'Open'}
-      <Button variant="outline" color="danger" disabled={closing} onclick={close}>Close offer</Button>
-    {/if}
-  {/snippet}
-</PageHeader>
-
-<div class="mb-7 grid gap-5 rounded-xl border p-5 text-sm lg:grid-cols-2">
-  <div class="min-w-0 space-y-2">
-    <div class="flex flex-wrap items-center gap-2">
-      <Badge size="small" color={status === 'Open' ? 'success' : 'secondary'}>{status}</Badge>
-      <span class="font-medium">{audience(offer)}</span>
-      <span class="text-slate-500">·</span>
-      <span>{email}{offer.emailTemplate ? ' email' : ''}</span>
-    </div>
-    <p class="wrap-anywhere text-slate-600 dark:text-slate-300">
-      Created by {offer.createdBy} on {formatDateTime(offer.createdAt)}
-    </p>
-    {#if offer.closedAt}<p>Closed by {offer.closedBy} on {formatDateTime(offer.closedAt)}</p>{/if}
-    <details>
-      <summary class="cursor-pointer font-medium text-primary">View eligible Discord IDs</summary>
-      <div class="mt-2 max-h-40 space-y-1 overflow-auto break-words">
-        {#if offer.roleIds.length}<p>Roles · {offer.roleIds.join(', ')}</p>{/if}
-        {#if offer.discordUserIds.length}<p>People · {offer.discordUserIds.join(', ')}</p>{/if}
-      </div>
-    </details>
-  </div>
-  {#if status === 'Open'}
-    <div class="min-w-0 space-y-2">
-      <h2 class="font-semibold">Post the claim button</h2>
-      <p>
-        In the Discord text channel where you want to post, run <code>/storage-offer</code> and paste this ID into the
-        <code>offer</code> field.
-      </p>
-      <div class="flex items-center gap-2">
-        <code class="min-w-0 rounded bg-slate-100 px-2 py-1 break-all dark:bg-slate-800">{offer.id}</code>
-        <CopyButton value={offer.id} label="Copy offer ID" />
-      </div>
-    </div>
-  {:else}
-    <p>No new claims are accepted. Existing allowances keep their original terms.</p>
-  {/if}
-</div>
-
-<h2 class="mb-1 text-lg font-semibold">
-  {failed || loading ? 'Claims' : `Claims (${claims.length})`}
-</h2>
-<p class="mb-4 text-sm text-slate-600 dark:text-slate-300">
-  For family owners, storage includes all family members. Revoking a grant won’t let either account claim again.
-</p>
-{#if !claims.length}
-  <EmptyState {loading} {failed} onRetry={load} message="No one has claimed this offer yet." />
-{:else}
-  <div class="overflow-x-auto">
-    <Table
-      striped
-      spacing="small"
-      class="min-w-[57rem] [&_th]:px-1 [&_tr]:grid [&_tr]:grid-cols-[1fr_12rem_8rem_12rem_6rem_7rem]"
-    >
-      <TableHeader>
-        <TableHeading>Account</TableHeading><TableHeading>Discord user ID</TableHeading><TableHeading
-          >Stored now</TableHeading
+<Modal title={offer.name} size="giant" icon={false} {onClose} closeOnEsc={!closing}>
+  <ModalBody>
+    <p class="text-sm">{status === 'Open' ? 'New claims' : 'Last terms'} · {describeFreeStorage(offer)}</p>
+    <div class="my-4 flex gap-6 border-b text-sm font-medium">
+      {#each [false, true] as log (log)}
+        <button
+          aria-pressed={showHistory === log}
+          class="cursor-pointer border-b-2 border-transparent pb-3 aria-pressed:border-primary aria-pressed:text-primary"
+          onclick={() => (showHistory = log)}
         >
-        <TableHeading>Claimed</TableHeading><TableHeading>Grant</TableHeading><TableHeading
-          ><span class="sr-only">Actions</span></TableHeading
-        >
-      </TableHeader>
-      <TableBody>
-        {#each claims as claim (claim.discordUserId)}
-          {@const ended = !!offer.endsAt && new Date(offer.endsAt).getTime() <= Date.now()}
-          <TableRow>
-            <TableCell class="break-normal wrap-anywhere">
-              {#if claim.userId}
-                <Link href="/users/{claim.userId}">{claim.email}</Link>
-              {:else}
-                Deleted account
-              {/if}
-            </TableCell>
-            <TableCell class="break-normal">{claim.discordUserId}</TableCell>
-            <TableCell class="break-normal"
-              >{claim.storedBytes === null ? '—' : `${gb.format(claim.storedBytes / 1_000_000_000)} GB`}</TableCell
-            >
-            <TableCell class="break-normal">{formatDateTime(claim.claimedAt)}</TableCell>
-            <TableCell
-              ><Badge size="small" color={!claim.entitlementId || claim.revokedAt || ended ? 'secondary' : 'success'}
-                >{!claim.entitlementId ? 'Removed' : claim.revokedAt ? 'Revoked' : ended ? 'Expired' : 'Granted'}</Badge
-              ></TableCell
-            >
-            <TableCell>
-              {#if claim.entitlementId && !claim.revokedAt && !ended}
-                <Button size="small" variant="ghost" color="danger" onclick={() => revoke(claim)}>Revoke</Button>
-              {/if}
-            </TableCell>
-          </TableRow>
+          {log ? 'Change history' : 'Claims (' + (loading ? offer.claimCount : claims.length) + ')'}
+        </button>
+      {/each}
+    </div>
+    {#if failed || loading}
+      <EmptyState {loading} {failed} onRetry={load} message="No claims yet" />
+    {:else if showHistory}
+      <div class="divide-y text-sm">
+        {#if offer.closedAt}<div class="py-4">Closed by {offer.closedBy} · {formatDateTime(offer.closedAt)}</div>{/if}
+        {#each history.toReversed() as edit, i (i)}
+          {@const next = history[history.length - i] ?? offer}
+          <div class="space-y-1 py-4">
+            <h3 class="font-semibold">
+              Version {history.length + 1 - i} · {edit.upgraded ? edit.upgraded + ' upgraded' : 'New claims only'}
+            </h3>
+            <p>{formatDateTime(edit.changedAt)} · {edit.changedBy}</p>
+            <p>Changed {Array.from(new Set(edit.changedFields.map((k) => labels[k] ?? k))).join(', ')}</p>
+            {#if edit.name !== next.name}<p class="wrap-anywhere">{edit.name} → {next.name}</p>{/if}
+            {#if describeFreeStorage(edit) !== describeFreeStorage(next)}
+              <p>{describeFreeStorage(edit)} → {describeFreeStorage(next)}</p>
+            {/if}
+          </div>
         {/each}
-      </TableBody>
-    </Table>
-  </div>
-{/if}
+        <div class="space-y-1 py-4">
+          <h3 class="font-semibold">Offer created</h3>
+          <p>{formatDateTime(offer.createdAt)} · {offer.createdBy}</p>
+          <p>{describeFreeStorage(history[0] ?? offer)}</p>
+        </div>
+      </div>
+    {:else}
+      <div class="mb-4 space-y-3 text-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p>{status} · {audience(offer)} · {email}{offer.emailTemplate ? ' email' : ''}</p>
+          <span>{claims.filter((c) => grantState(c) === 'Current').length} current grants</span>
+        </div>
+        <details class="rounded-lg border p-3" open={!claims.length && status === 'Open'}>
+          <summary class="cursor-pointer font-medium text-primary"
+            >{status === 'Open' ? 'Post in Discord and view eligibility' : 'View eligibility'}</summary
+          >
+          <div class="mt-3 max-h-44 space-y-2 overflow-auto wrap-anywhere">
+            {#if status === 'Open'}
+              <p>
+                Run <code>/storage-offer</code> in the intended Discord channel and paste this offer ID. Everyone who can
+                read the channel can see the button. Eligible people review the terms privately.
+              </p>
+              <div class="flex items-center gap-2">
+                <code class="min-w-0 break-all">{offer.id}</code><CopyButton value={offer.id} label="Copy offer ID" />
+              </div>
+            {/if}
+            {#if offer.roleIds.length}<p>Roles · {offer.roleIds.join(', ')}</p>{/if}
+            {#if offer.discordUserIds.length}<p>People · {offer.discordUserIds.join(', ')}</p>{/if}
+          </div>
+        </details>
+        {#if claims.length}
+          <input
+            type="search"
+            class="h-10 w-full max-w-xs rounded-lg border px-3"
+            aria-label="Find an account"
+            placeholder="Search by email or Discord ID"
+            bind:value={query}
+          />
+        {/if}
+      </div>
+      {#if !visible.length}
+        <EmptyState message={claims.length ? 'No matching accounts.' : 'No one has claimed this offer yet.'} />
+      {:else}
+        <StorageTable
+          headings={['Account', 'Claimed', 'Allowance', 'Subscription', 'Expires', 'Grant status', 'Actions']}
+        >
+          {#each visible as claim (claim.discordUserId)}
+            {@const state = grantState(claim)}
+            <tr>
+              <td>
+                {#if claim.userId}<Link href="/users/{claim.userId}">{claim.email}</Link>{:else}Deleted account{/if}
+                <div class="mt-1 text-xs opacity-70">{claim.discordUserId}</div>
+              </td>
+              <td data-label="Claimed" title={formatDateTime(claim.claimedAt)}>{expiry(claim.claimedAt)}</td>
+              <td data-label="Allowance"
+                >{claim.freeGigabytes ? allowance(claim.freeGigabytes) : '—'}
+                {#if claim.storedBytes !== null}<div class="mt-1 text-xs opacity-70">
+                    {gb.format(claim.storedBytes / 1_000_000_000)} GB stored
+                  </div>{/if}
+              </td>
+              <td data-label="Subscription">{claim.entitlementId ? subscriptionLabel(claim) : '—'}</td>
+              <td data-label="Expires">{claim.entitlementId ? expiry(claim.endsAt) : '—'}</td>
+              <td data-label="Grant status"
+                ><span class={state === 'Current' ? 'text-emerald-700 dark:text-emerald-300' : 'opacity-70'}
+                  >{state}</span
+                ></td
+              >
+              <td
+                >{#if state === 'Current'}<button
+                    class="cursor-pointer text-red-700 hover:underline dark:text-red-300"
+                    onclick={() => revoke(claim)}>Revoke</button
+                  >{/if}</td
+              >
+            </tr>
+          {/each}
+        </StorageTable>
+        <p class="mt-3 text-xs opacity-75">
+          Family owners’ storage includes all members. Revoking a grant won’t allow a second claim.
+        </p>
+      {/if}
+    {/if}
+  </ModalBody>
+  <ModalFooter>
+    <div class="flex w-full justify-between gap-2">
+      {#if status === 'Open'}
+        <Button color="danger" variant="ghost" disabled={closing} onclick={close}>Close offer</Button>
+        <Button leadingIcon={mdiPencilOutline} disabled={closing} onclick={onEdit}>Edit offer</Button>
+      {:else}<Button variant="outline" onclick={onClose}>Done</Button>{/if}
+    </div>
+  </ModalFooter>
+</Modal>
