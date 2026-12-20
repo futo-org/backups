@@ -58,19 +58,27 @@
     globalThis.location.assign(logoutUrl);
   };
 
-  const openAccountMenu = (event: Event) =>
-    void menuManager.show({
-      target: event.currentTarget as HTMLElement,
-      position: "bottom-left",
-      items: [
-        {
-          title: $t`Manage account`,
-          icon: mdiShieldAccountOutline,
-          onAction: openAccount,
-        },
-        { title: $t`Logout`, icon: mdiLogout, onAction: logout },
-      ],
-    });
+  let accountMenuOpen = $state(false);
+
+  const openAccountMenu = async (event: Event) => {
+    accountMenuOpen = true;
+    try {
+      await menuManager.show({
+        target: event.currentTarget as HTMLElement,
+        position: "bottom-left",
+        items: [
+          {
+            title: $t`Manage account`,
+            icon: mdiShieldAccountOutline,
+            onAction: openAccount,
+          },
+          { title: $t`Logout`, icon: mdiLogout, onAction: logout },
+        ],
+      });
+    } finally {
+      accountMenuOpen = false;
+    }
+  };
 
   beforeNavigate(() => sidebarStore.reset());
 </script>
@@ -106,6 +114,7 @@
           type="button"
           class="rounded-full"
           aria-haspopup="menu"
+          aria-expanded={accountMenuOpen}
           aria-label={data.user!.name}
           onclick={openAccountMenu}
         >
