@@ -19,6 +19,8 @@ public sealed record Throttle(
         var quiet = from == until || (from < until ? minute >= from && minute < until : minute >= from || minute < until);
         return quiet ? null : BytesPerSec;
     }
+
+    public long? AllDayLimit() => BytesPerSec > 0 && State.QuietHours.ParseRange(QuietHours) is null ? BytesPerSec : null;
 }
 
 public enum UploadLimitError

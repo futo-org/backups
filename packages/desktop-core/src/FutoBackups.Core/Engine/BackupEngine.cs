@@ -13,8 +13,10 @@ namespace FutoBackups.Core.Engine;
 
 public sealed partial class BackupEngine : IBackupEngine
 {
-    internal sealed record Session(IResticProxyHandle Proxy, ResticContext Context, IDisposable NetworkWatch) : IAsyncDisposable
+    internal sealed record Session(IResticProxyHandle Proxy, Func<ResticContext> CurrentContext, IDisposable NetworkWatch) : IAsyncDisposable
     {
+        public ResticContext Context => CurrentContext();
+
         public async ValueTask DisposeAsync()
         {
             NetworkWatch.Dispose();
@@ -23,6 +25,10 @@ public sealed partial class BackupEngine : IBackupEngine
     }
 
     private const string CacheDirectoryTagSignature = "Signature: 8a477f597d28d172789f06886806bc55";
+
+    private const int LimitedUploadSecondsPerPack = 8;
+
+    private const int MinLimitedConnections = 2;
 
     internal static readonly TimeSpan ServerInfoLifetime = TimeSpan.FromMinutes(5);
 
@@ -104,6 +110,14 @@ public sealed partial class BackupEngine : IBackupEngine
 
             await SendThrottleAsync(proxy, latest).WaitAsync(cancellation);
             applied = latest;
+        }
+    }
+
+    private Throttle LatestThrottle()
+    {
+        lock (gate)
+        {
+            return liveThrottle;
         }
     }
 
@@ -1287,7 +1301,7 @@ public sealed partial class BackupEngine : IBackupEngine
                 isFutoRestic ? 64 : null,
                 config.ReadConcurrency is { } read ? Math.Max(1, read) : null);
             var watch = Environment.WatchNetworkChanges(() => _ = proxy.NetworkChangedAsync());
-            return new Session(proxy, context, watch);
+            return new Session(proxy, () => context with { BackupConnections = BackupConnections(config with { Throttle = LatestThrottle() }, context) }, watch);
         }
         catch
         {
@@ -1300,6 +1314,15 @@ public sealed partial class BackupEngine : IBackupEngine
         config.UploadConnections is { } chosen ? Math.Max(1, chosen)
         : ConnectionsMath.TryEvaluate(server.ConnectionsMath, processorCount, out var connections) ? connections
         : Math.Max(1, processorCount);
+
+    // A stopped backup keeps only finished packs, so connections sharing a slow link must be few enough to finish them steadily.
+    // restic's connection count is fixed for the run, so a limit that quiet hours lift for part of the day does not lower it.
+    public static int BackupConnections(AppConfig config, ResticContext context)
+    {
+        if (config.UploadConnections is not null || config.Throttle.AllDayLimit() is not { } bytesPerSecond || context.PackSizeMiB is not { } packSizeMiB) return context.Connections;
+        var sustained = Math.Ceiling((decimal)bytesPerSecond * LimitedUploadSecondsPerPack / (packSizeMiB * 1024 * 1024));
+        return (int)Math.Min(context.Connections, Math.Max(MinLimitedConnections, sustained));
+    }
 
     private async Task<ServerConfig> RepositoryConfigAsync(ServerInfo server, string repositoryId, string token, CancellationToken cancellation)
     {

@@ -117,6 +117,32 @@ public sealed class DiskSnapshotBackupTests : IDisposable
     }
 
     [Fact]
+    public async Task AnUploadLimitLowersTheConnectionsOfABackupReadFromDiskSnapshots()
+    {
+        var fixture = Fixture();
+
+        await fixture.Engine.BackupAsync(Config with { Throttle = new Throttle(1024 * 1024) }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Contains("rest.connections=2", Assert.Single(snapshots.Requests).Arguments);
+    }
+
+    [Fact]
+    public async Task AnUploadLimitSetWhileTheHelperIsTriedLowersTheConnectionsOfTheDirectBackup()
+    {
+        var fixture = Fixture();
+        snapshots.Backup = async (_, _) =>
+        {
+            await fixture.Engine.UpdateThrottleAsync(new Throttle(1024 * 1024));
+            throw new DiskSnapshotsUnavailableException("unsupported", "the kernel is too old");
+        };
+
+        await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Contains("rest.connections=8", Assert.Single(snapshots.Requests).Arguments);
+        Assert.Contains("rest.connections=2", fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup").Arguments);
+    }
+
+    [Fact]
     public async Task PendingCleanupAddsAWarningOnlyToTheRunThatReportsIt()
     {
         var fixture = Fixture();
