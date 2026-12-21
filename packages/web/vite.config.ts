@@ -7,6 +7,12 @@ import path from 'node:path';
 export default defineConfig({
   plugins: [tailwindcss(), sveltekit()],
 
+  // The orchestration-ui catalog is activated on its copy of svelte-i18n-lingui; a second copy
+  // loaded later re-activates an empty catalog and every interpolated message renders as `{0}`.
+  resolve: {
+    dedupe: ['svelte-i18n-lingui'],
+  },
+
   ssr: {
     noExternal: ['orchestration-ui'],
   },
