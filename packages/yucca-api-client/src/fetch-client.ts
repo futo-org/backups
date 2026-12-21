@@ -665,6 +665,13 @@ export type ApiTokenCreateResponseDto = {
     /** Shown once; send it as "Authorization: Bearer <secret>" */
     secret: string;
 };
+export type ApiTokenUpdateRequestDto = {
+    name: string;
+};
+export type ApiTokenRotateRequestDto = {
+    /** Null for a token that never expires */
+    expiresAt: string | null;
+};
 export function getAuth(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
@@ -1311,9 +1318,29 @@ export function createApiToken(apiTokenCreateRequestDto: ApiTokenCreateRequestDt
         body: apiTokenCreateRequestDto
     })));
 }
+export function updateApiToken(id: string, apiTokenUpdateRequestDto: ApiTokenUpdateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ApiTokenDto;
+    }>(`/api/api-tokens/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PATCH",
+        body: apiTokenUpdateRequestDto
+    })));
+}
 export function revokeApiToken(id: string, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchText(`/api/api-tokens/${encodeURIComponent(id)}`, {
         ...opts,
         method: "DELETE"
     }));
+}
+export function rotateApiToken(id: string, apiTokenRotateRequestDto: ApiTokenRotateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ApiTokenCreateResponseDto;
+    }>(`/api/api-tokens/${encodeURIComponent(id)}/rotate`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: apiTokenRotateRequestDto
+    })));
 }

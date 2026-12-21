@@ -105,6 +105,17 @@ public class YuccaApiClientTests
     }
 
     [Fact]
+    public void ANeverExpiringApiTokenRotationSendsAnExplicitNullExpiry()
+    {
+        using var http = new HttpClient();
+        var options = new ClientOptions(http).Json;
+
+        var json = JsonSerializer.Serialize(new ApiTokenRotateRequestDto { ExpiresAt = null }, options);
+
+        Assert.Contains("\"expiresAt\":null", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void OtherNullPropertiesAreStillLeftOut()
     {
         using var http = new HttpClient();

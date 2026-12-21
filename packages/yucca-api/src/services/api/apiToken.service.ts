@@ -6,6 +6,8 @@ import {
   ApiTokenCreateResponseDto,
   ApiTokenDto,
   ApiTokenListResponseDto,
+  ApiTokenRotateRequestDto,
+  ApiTokenUpdateRequestDto,
 } from 'src/dto/api/apiToken.dto.js';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
 import { ApiTokenScope } from 'src/enum.js';
@@ -29,6 +31,12 @@ const toDto = ({ scopes, ...token }: ApiTokenRow): ApiTokenDto => ({
 
 const isExpired = (expiresAt: Date | null) => expiresAt !== null && expiresAt.getTime() <= Date.now();
 
+const assertFutureExpiry = (expiresAt: Date | null) => {
+  if (isExpired(expiresAt)) {
+    throw new BadRequestException('The expiration date must be in the future');
+  }
+};
+
 export const isApiToken = (value: string) => value.startsWith(API_TOKEN_PREFIX);
 
 @Injectable()
@@ -46,17 +54,15 @@ export class ApiTokenService {
   }
 
   async create(auth: AuthDto, dto: ApiTokenCreateRequestDto): Promise<ApiTokenCreateResponseDto> {
-    if (dto.expiresAt && isExpired(dto.expiresAt)) {
-      throw new BadRequestException('The expiration date must be in the future');
-    }
+    assertFutureExpiry(dto.expiresAt);
 
-    const secret = `${API_TOKEN_PREFIX}${this.crypto.randomHex(32)}`;
+    const { secret, tokenHash, prefix } = this.generateSecret();
     const token = await this.apiTokens.createWithinLimit(
       {
         userId: auth.id,
         name: dto.name,
-        tokenHash: this.crypto.sha256Hex(secret),
-        prefix: secret.slice(0, DISPLAYED_PREFIX_LENGTH),
+        tokenHash,
+        prefix,
         scopes: normalizeScopes(dto.scopes),
         expiresAt: dto.expiresAt,
       },
@@ -67,6 +73,27 @@ export class ApiTokenService {
     }
 
     return { token: toDto(token), secret };
+  }
+
+  async update(auth: AuthDto, id: string, dto: ApiTokenUpdateRequestDto): Promise<ApiTokenDto> {
+    const token = await this.apiTokens.renameOwned(auth.id, id, dto.name);
+    if (!token) {
+      throw new NotFoundException(`No API token with id ${id}`);
+    }
+    return toDto(token);
+  }
+
+  async rotate(auth: AuthDto, id: string, dto: ApiTokenRotateRequestDto): Promise<ApiTokenCreateResponseDto> {
+    assertFutureExpiry(dto.expiresAt);
+
+    const { secret, tokenHash, prefix } = this.generateSecret();
+    const rotated = await this.apiTokens.rotateOwned(auth.id, id, { tokenHash, prefix, expiresAt: dto.expiresAt });
+    if (!rotated) {
+      throw new NotFoundException(`No API token with id ${id}`);
+    }
+    this.cache.delete(rotated.previousTokenHash);
+
+    return { token: toDto(rotated.token), secret };
   }
 
   async revoke(auth: AuthDto, id: string): Promise<void> {
@@ -95,6 +122,11 @@ export class ApiTokenService {
     await this.recordUse(token, ip);
 
     return token.auth;
+  }
+
+  private generateSecret() {
+    const secret = `${API_TOKEN_PREFIX}${this.crypto.randomHex(32)}`;
+    return { secret, tokenHash: this.crypto.sha256Hex(secret), prefix: secret.slice(0, DISPLAYED_PREFIX_LENGTH) };
   }
 
   private async load(tokenHash: string): Promise<CachedApiToken | undefined> {

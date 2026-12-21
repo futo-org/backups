@@ -22,13 +22,22 @@ const ApiTokenListResponseSchema = z
   .object({ tokens: z.array(ApiTokenSchema) })
   .meta({ id: 'ApiTokenListResponseDto' });
 
+const ApiTokenNameSchema = singleLineText.min(1).max(100);
+const ApiTokenExpiresAtSchema = isoDatetimeToDate.nullable().describe('Null for a token that never expires');
+
 const ApiTokenCreateRequestSchema = z
   .object({
-    name: singleLineText.min(1).max(100),
+    name: ApiTokenNameSchema,
     scopes: z.array(ApiTokenScopeSchema).min(1),
-    expiresAt: isoDatetimeToDate.nullable().describe('Null for a token that never expires'),
+    expiresAt: ApiTokenExpiresAtSchema,
   })
   .meta({ id: 'ApiTokenCreateRequestDto' });
+
+const ApiTokenUpdateRequestSchema = z.object({ name: ApiTokenNameSchema }).meta({ id: 'ApiTokenUpdateRequestDto' });
+
+const ApiTokenRotateRequestSchema = z
+  .object({ expiresAt: ApiTokenExpiresAtSchema })
+  .meta({ id: 'ApiTokenRotateRequestDto' });
 
 const ApiTokenCreateResponseSchema = z
   .object({
@@ -40,4 +49,6 @@ const ApiTokenCreateResponseSchema = z
 export class ApiTokenDto extends createZodDto(ApiTokenSchema, { codec: true }) {}
 export class ApiTokenListResponseDto extends createZodDto(ApiTokenListResponseSchema, { codec: true }) {}
 export class ApiTokenCreateRequestDto extends createZodDto(ApiTokenCreateRequestSchema) {}
+export class ApiTokenUpdateRequestDto extends createZodDto(ApiTokenUpdateRequestSchema) {}
+export class ApiTokenRotateRequestDto extends createZodDto(ApiTokenRotateRequestSchema) {}
 export class ApiTokenCreateResponseDto extends createZodDto(ApiTokenCreateResponseSchema, { codec: true }) {}

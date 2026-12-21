@@ -1,9 +1,12 @@
+import { invalidateAll } from '$app/navigation';
 import { revokeApiToken, type ApiTokenDto } from '@futo-org/backups-api-client';
 import { formatShortDate } from '@futo-org/backups-orchestrator-ui';
 import { modalManager } from '@immich/ui';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import ApiTokenSecretModal from '$lib/components/api-tokens/ApiTokenSecretModal.svelte';
+import RotateApiTokenModal from '$lib/components/api-tokens/RotateApiTokenModal.svelte';
 import ApiTokensPage from './page.test.svelte';
 
 vi.mock('$app/navigation', async (importOriginal) => ({
@@ -34,6 +37,30 @@ const data = (tokens: ApiTokenDto[]) => ({
   showBilling: false,
   tokens,
 });
+
+const regenerateTo = (secret: string) => {
+  const show = modalManager.show.bind(modalManager);
+  return vi.spyOn(modalManager, 'show').mockImplementation(((
+    component: unknown,
+    props: unknown,
+  ) => {
+    if (component === RotateApiTokenModal) {
+      return Promise.resolve({
+        token: token({ scopes: ['billing:read'] }),
+        secret,
+      });
+    }
+    if (component === ApiTokenSecretModal) {
+      return Promise.resolve();
+    }
+    return show(component as never, props as never);
+  }) as never);
+};
+
+const regenerate = async (name: string) => {
+  await page.getByRole('button', { name: `Options for ${name}` }).click();
+  await page.getByRole('menuitem', { name: 'Regenerate' }).click();
+};
 
 describe('API tokens page', () => {
   beforeEach(() => {
@@ -117,6 +144,41 @@ describe('API tokens page', () => {
       secret: 'fbt_secret',
       scopes: ['connections:read'],
     });
+  });
+
+  it('shows the new secret after regenerating a token', async () => {
+    const shown = regenerateTo('fbt_rotated');
+    await render(ApiTokensPage, { data: data([token({ id: 'grafana' })]) });
+
+    await regenerate('grafana');
+
+    await vi.waitFor(() =>
+      expect(shown).toHaveBeenCalledWith(ApiTokenSecretModal, {
+        secret: 'fbt_rotated',
+        scopes: ['billing:read'],
+      }),
+    );
+    expect(shown).toHaveBeenCalledWith(RotateApiTokenModal, {
+      token: expect.objectContaining({ id: 'grafana' }),
+    });
+  });
+
+  it('still shows the new secret when refreshing the list fails', async () => {
+    vi.mocked(invalidateAll).mockRejectedValueOnce(new Error('offline'));
+    const shown = regenerateTo('fbt_rotated');
+    await render(ApiTokensPage, { data: data([token({ id: 'grafana' })]) });
+
+    await regenerate('grafana');
+
+    await vi.waitFor(() =>
+      expect(shown).toHaveBeenCalledWith(ApiTokenSecretModal, {
+        secret: 'fbt_rotated',
+        scopes: ['billing:read'],
+      }),
+    );
+    await expect
+      .element(page.getByText('Unable to refresh the API tokens.'))
+      .toBeVisible();
   });
 
   it('revokes a token after confirmation', async () => {
