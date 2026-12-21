@@ -455,6 +455,40 @@ describe(ScheduleService.name, () => {
       expect(await getQueuedBackups(repositoryId)).toEqual([{ data: { repositoryId } }]);
     });
 
+    it('fires the saved timer after restart', async () => {
+      const repositoryId = await createRepositoryWithBackups({ status: JobStatus.Failed, ranFor: minutesToMs(14) });
+      const { schedule } = await resumer.createSchedule({
+        name: 'Daily',
+        paused: false,
+        cron: '@daily',
+        repositories: [repositoryId],
+      });
+      const retryAt = new Date(Date.now() + 120_000).toISOString();
+      await db
+        .updateTable('futo_backups_jobs')
+        .set({ data: { repositoryId, scheduleId: schedule.id, retryAt } })
+        .where('repositoryId', '=', repositoryId)
+        .execute();
+      const queued = Promise.withResolvers<void>();
+      const restarted = createService(db, registry, {
+        publish: (event) => {
+          if (event.type === 'JobCreate') {
+            queued.resolve();
+          }
+        },
+      });
+      try {
+        await restarted.resumeInterruptedBackups();
+        await jest.advanceTimersByTimeAsync(120_000);
+        await queued.promise;
+        expect(await getQueuedBackups(repositoryId)).toEqual([
+          { data: { repositoryId, scheduleId: schedule.id, retryAttempt: 1 } },
+        ]);
+      } finally {
+        restarted.beforeApplicationShutdown();
+      }
+    });
+
     it('queues at most one retry of a scheduled failure', async () => {
       const repositoryId = await createRepositoryWithBackups({ status: JobStatus.Failed, ranFor: minutesToMs(14) });
       const { schedule } = await resumer.createSchedule({

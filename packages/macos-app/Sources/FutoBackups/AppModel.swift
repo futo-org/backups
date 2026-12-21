@@ -717,6 +717,7 @@ final class AppModel {
   }
 
   func logout() {
+    config.nextRegularBackup = nil
     config.pendingRetry = nil
     saveConfig()
     let serverURL = config.serverURL
@@ -843,6 +844,7 @@ final class AppModel {
 
   func setSchedule(_ schedule: Schedule) {
     let previous = config.schedule
+    config.nextRegularBackup = nil
     config.pendingRetry = nil
     config.schedule = schedule
     config.scheduleAnchor = Date()
@@ -933,7 +935,8 @@ final class AppModel {
     }
     guard let engine else { return }
     let configSnapshot = config
-    if config.pendingRetry != nil {
+    if config.pendingRetry != nil || config.nextRegularBackup != nil {
+      config.nextRegularBackup = nil
       config.pendingRetry = nil
       saveConfig()
     }
@@ -968,6 +971,9 @@ final class AppModel {
           self.config.repositoryId == configSnapshot.repositoryId
         {
           self.config.pendingRetry = BackupRetry.after(record, config: configSnapshot, calendar: .current)
+          if self.config.pendingRetry == nil, let retry = configSnapshot.retry(at: record.startedAt) {
+            self.config.nextRegularBackup = retry.deadline
+          }
         }
         self.config.lastRun = record
         self.saveConfig()

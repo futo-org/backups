@@ -35,6 +35,6 @@ extension AppConfig {
     if let retry = pendingRetry, retry.repository == repositoryId, retry.schedule == schedule {
       return now < retry.deadline ? retry.at : retry.deadline
     }
-    return schedule.nextRun(after: scheduleReference, now: now, calendar: calendar)
+    return nextRegularBackup ?? schedule.nextRun(after: scheduleReference, now: now, calendar: calendar)
   }
 }

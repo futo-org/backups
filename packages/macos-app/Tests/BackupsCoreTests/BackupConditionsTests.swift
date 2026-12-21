@@ -185,6 +185,10 @@ func firstDueCheckWaits(schedule: Schedule, lastRun: Date, now: Date, days: Int)
   #expect(config.nextBackup(now: now, calendar: calendar) == now.addingTimeInterval(120))
   #expect(config.scheduledRunDecision(now: now, calendar: calendar, machine: { desk }) == .notDue)
   #expect(config.scheduledRunDecision(now: now.addingTimeInterval(120), calendar: calendar, machine: { desk }) == .run)
+  config.conditions = BackupConditions(power: true)
+  #expect(
+    config.scheduledRunDecision(now: now.addingTimeInterval(120), calendar: calendar, machine: { couch })
+      == .wait(unmet: [.power]))
   #expect(config.retry(at: now.addingTimeInterval(3600)) == nil)
   run.message = "Permission denied"
   #expect(BackupRetry.after(run, config: config, calendar: calendar) == nil)

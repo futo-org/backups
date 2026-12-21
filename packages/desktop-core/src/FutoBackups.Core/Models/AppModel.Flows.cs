@@ -1276,7 +1276,11 @@ public sealed partial class AppModel
 
         backupDeletion?.Cancel();
         storedKeyChecks?.Cancel();
-        await AbandonRetryAsync();
+        if (Retry is { } pending && Config.Runs?.Any(run => run.Kind == RunKind.Backup && run.FinishedAt == pending.Failure.FinishedAt) != true)
+        {
+            UpdateConfig(config => config with { Runs = RunHistory.Adding(config.Runs, BackupEntry(pending.Failure, retryLog)) });
+        }
+        await CloseRetryLogAsync();
         await StopRunningWorkAsync();
         await Task.WhenAll(finishingSupportLogs);
         try

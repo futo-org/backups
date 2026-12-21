@@ -21,7 +21,7 @@ public sealed class ProfileTests
             "scheduleAnchor", "alphaAcknowledgedAt", "onboardingCompletedAt", "repositoriesByServer", "retention",
             "failureNotifiedAt", "failureNotificationsEnabled", "failureNotificationHintDismissedAt", "fileSecretsNoticeDismissedAt",
             "automaticUpdateChecks", "supportModeRunsRemaining", "supportModeShareWithFuto", "supportModeIncludesPaths",
-            "activeRunStartedAt", "runs", "conditions", "keepAwake", "writeOnce", "usesDiskSnapshots",
+            "pendingRetry", "activeRunStartedAt", "runs", "conditions", "keepAwake", "writeOnce", "usesDiskSnapshots",
             "diskSnapshotsWorked", "lastDiskSnapshotFallback", "diskSnapshotsNoticeAcknowledgedAt",
             "waitingForConditionsSince", "dismissedAnnouncements",
         ];

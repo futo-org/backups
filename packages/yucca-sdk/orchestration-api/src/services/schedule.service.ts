@@ -67,7 +67,13 @@ export class ScheduleService implements BeforeApplicationShutdown {
     private readonly config: ConfigRepository,
     private readonly repository: RepositoryRepository,
     private readonly backend: BackendRepository,
-  ) {}
+  ) {
+    this.jobs.onUploadRetry = (repositoryId) => {
+      this.planUploadRetries(repositoryId).catch((error: unknown) =>
+        this.telemetry.submitStructuredLog('Could not schedule retry', { repositoryId, error }),
+      );
+    };
+  }
 
   private readonly cronJobs = new Set<string>();
   private cronSync: Promise<void> = Promise.resolve();
@@ -79,6 +85,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
   private scheduleReports: Promise<void> = Promise.resolve();
 
   beforeApplicationShutdown() {
+    this.jobs.onUploadRetry = undefined;
     for (const timer of this.pendingResumes.values()) {
       clearTimeout(timer);
     }

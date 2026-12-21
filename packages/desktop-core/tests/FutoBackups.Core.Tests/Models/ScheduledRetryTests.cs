@@ -502,7 +502,7 @@ public class ScheduledRetryTests
     }
 
     [Fact]
-    public async Task ClosingTheAppWhileWaitingToTryAgainKeepsTheFailureInTheHistoryAndCatchesUpAtTheNextStart()
+    public async Task ClosingTheAppPreservesTheScheduledRetryWithoutRunningEarly()
     {
         var world = new AppWorld();
         var attempts = 0;
@@ -518,9 +518,10 @@ public class ScheduledRetryTests
         var next = await world.SignedInAsync();
         next.Tick();
 
-        Assert.Equal(BackupStatus.Failed, Assert.Single(model.Config.Runs!).Status);
+        Assert.NotNull(next.Retry);
+        Assert.Equal(model.Config.PendingRetry?.At, next.Retry.At);
         Assert.Null(model.Config.LastRun);
-        Assert.Equal(2, attempts);
+        Assert.Equal(1, attempts);
     }
 
     [Fact]

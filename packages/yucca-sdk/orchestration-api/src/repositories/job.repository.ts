@@ -85,6 +85,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
     ctx?: JobContext;
     lastProgressTick?: JobProgressDto;
   };
+  onUploadRetry?: (repositoryId: string) => void;
   private stopped = false;
   private activeJobs = new Map<string, PromiseWithResolvers<Job>>();
   private remoteProgress = new Map<string, JobProgressDto>();
@@ -857,6 +858,9 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       job: { name: job.name, status: job.status, outcome: ctx.outcome, end: job.end?.toISOString() },
     });
 
+    if (job.status === JobStatus.Failed && 'retryAt' in job.data && job.data.retryAt) {
+      this.onUploadRetry?.(job.repositoryId);
+    }
     this.settle(job, error);
   }
 
