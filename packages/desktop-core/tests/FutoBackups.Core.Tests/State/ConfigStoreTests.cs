@@ -48,6 +48,31 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void AnUpgradeRecoversCompleteBackupHistoryOnceForTheOriginalRepository()
+    {
+        var store = new ConfigStore(FilePath);
+        var finished = DateTimeOffset.Now.AddDays(-2);
+        var failed = new RunRecord { Status = BackupStatus.Failed, StartedAt = finished.AddDays(1), FinishedAt = finished.AddDays(1) };
+        var config = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with
+        {
+            RepositoryId = "original",
+            LastRun = failed,
+            Runs = [RunEntry.FromBackup(failed, null, null), new RunEntry(RunKind.Backup, BackupStatus.Complete, finished.AddHours(-1), finished)],
+        };
+        var previous = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(config, ConfigStore.JsonOptions))!.AsObject();
+        previous.Remove("lastSuccessfulBackup");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(FilePath, previous.ToJsonString());
+
+        var loaded = store.Load("pc", Home, DesktopPlatform.Windows);
+        Assert.Equal(finished, loaded.LastComplete);
+        store.Save(loaded with { Runs = null });
+        Assert.Equal(finished, store.Load("pc", Home, DesktopPlatform.Windows).LastComplete);
+        store.Save(config with { RepositoryId = "new" });
+        Assert.Null(store.Load("pc", Home, DesktopPlatform.Windows).LastComplete);
+    }
+
+    [Fact]
     public void ASavedConfigLoadsBackTheSame()
     {
         var store = new ConfigStore(FilePath);

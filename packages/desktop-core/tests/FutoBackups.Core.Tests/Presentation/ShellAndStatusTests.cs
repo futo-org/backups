@@ -73,6 +73,17 @@ public class ShellAndStatusTests
     }
 
     [Fact]
+    public async Task MaintenanceWarningKeepsTheCompleteTimeVisible()
+    {
+        var model = await new AppWorld().SignedInAsync();
+        var finished = DateTimeOffset.Now.AddHours(-2);
+        model.UpdateConfig(config => config with { LastRun = new RunRecord { StartedAt = finished.AddMinutes(-5), FinishedAt = finished, Status = BackupStatus.Complete, Message = "Cleanup failed" } });
+        using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
+        Assert.Contains("Cleanup failed", status.StatusSubtitle, StringComparison.Ordinal);
+        Assert.Contains(Format.Relative(finished), status.StatusSubtitle, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TheAbsoluteTimeIsOfferedOnlyWhileTheSubtitleNamesATime()
     {
         var world = new AppWorld();

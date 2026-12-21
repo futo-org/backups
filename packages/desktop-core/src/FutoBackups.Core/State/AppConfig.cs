@@ -124,7 +124,7 @@ public sealed record AppConfig
     [JsonPropertyName("repositoryId")] public string? RepositoryId { get; init; }
     [JsonPropertyName("accountId")] public string? AccountId { get; init; }
     [JsonPropertyName("lastRun")] public RunRecord? LastRun { get; init; }
-    [JsonPropertyName("lastSuccessfulBackup")] public DateTimeOffset? LastSuccessfulBackup { get; init; }
+    [JsonPropertyName("lastSuccessfulBackup"), JsonIgnore(Condition = JsonIgnoreCondition.Never)] public DateTimeOffset? LastSuccessfulBackup { get; init; }
     [JsonIgnore] public DateTimeOffset? LastComplete => LastRun is { Status: BackupStatus.Complete } complete ? complete.FinishedAt : LastSuccessfulBackup;
     [JsonPropertyName("scheduleAnchor")] public DateTimeOffset? ScheduleAnchor { get; init; }
     [JsonPropertyName("recoveryKeyConfirmedAt")] public DateTimeOffset? RecoveryKeyConfirmedAt { get; init; }

@@ -160,6 +160,7 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
         summary,
       });
 
+      let cleanupFailed = false;
       if (databaseHooks?.cleanup && dumpDatabase) {
         try {
           await databaseHooks.cleanup();
@@ -169,11 +170,12 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
             error,
           });
 
-          warnings.push(new Error(`Database backup cleanup failed: ${error}`, { cause: error }));
+          cleanupFailed = true;
+          ctx.log({ message_type: 'error', error: { message: `Database backup cleanup failed: ${error}` } });
         }
       }
 
-      if (retentionPolicy && warnings.length === 0) {
+      if (retentionPolicy && !cleanupFailed && warnings.length === 0) {
         await this.jobs.queue({ name: JobName.RepositoryPrune, data: { repositoryId } });
         pruneQueued = true;
       }

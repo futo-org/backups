@@ -44,6 +44,7 @@ export type OverdueCause =
   | { kind: 'silent'; lastSeen: Date | null }
   | { kind: 'running'; startedAt: Date }
   | { kind: 'failing'; failures: number }
+  | { kind: 'warning' }
   | { kind: 'cancelled' }
   | { kind: 'skipped'; skips: number };
 
@@ -83,6 +84,9 @@ export const overdueCause = (
 
   if (lastBackupStatus === BackupStatus.Incomplete && lastStarted) {
     return { kind: 'running', startedAt: lastStarted };
+  }
+  if (lastBackupStatus === BackupStatus.Warn && lastBackup && lastBackup > reference) {
+    return { kind: 'warning' };
   }
   if (lastBackupStatus === BackupStatus.Failed && lastBackup && lastBackup > reference) {
     return { kind: 'failing', failures: attemptsSinceReference.failed };

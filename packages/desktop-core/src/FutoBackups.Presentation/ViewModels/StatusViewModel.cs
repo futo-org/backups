@@ -77,7 +77,7 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
     {
         get
         {
-            if (!SignedIn || Model.Config.RepositoryId is null || (Model.Activity is null && Model.Retry is null && Model.Config.LastRun?.Status == BackupStatus.Complete)) return Summary.Subtitle;
+            if (!SignedIn || Model.Config.RepositoryId is null || (Model.Activity is null && Model.Retry is null && Model.Config.LastRun is { Status: BackupStatus.Complete, Message: null or "" })) return Summary.Subtitle;
             var history = Model.Config.LastComplete is { } time
                 ? string.Format(System.Globalization.CultureInfo.CurrentCulture, Text.StatusLastComplete, Format.Relative(time))
                 : Text.StatusNoComplete;
