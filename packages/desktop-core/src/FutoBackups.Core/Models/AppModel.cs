@@ -207,6 +207,10 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         }
 
         Config = loaded;
+        if (!loaded.SchedulePaused && loaded.RepositoryId is not null && loaded.Schedule.Kind != ScheduleKind.Manual)
+        {
+            Retry = loaded.PendingRetry;
+        }
         if (changed)
         {
             SaveConfig();

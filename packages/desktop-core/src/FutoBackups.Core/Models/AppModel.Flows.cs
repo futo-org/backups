@@ -919,7 +919,7 @@ public sealed partial class AppModel
         Activity = ActivityPhase.Preparing;
         var previousError = LastError;
         LastError = null;
-        UpdateConfig(config => config with { ActiveRunStartedAt = DateTimeOffset.Now });
+        UpdateConfig(config => config with { ActiveRunStartedAt = DateTimeOffset.Now, PendingRetry = null });
         if (scheduled)
         {
             Report("Running schedule for 1 repositories", new() { ["lastRun"] = DateTimeOffset.Now, ["repositories"] = new[] { snapshot.RepositoryId } });
@@ -1146,7 +1146,7 @@ public sealed partial class AppModel
     {
         retryLog = log;
         Retry = retry;
-        UpdateConfig(config => config with { ActiveRunStartedAt = null });
+        UpdateConfig(config => config with { ActiveRunStartedAt = null, PendingRetry = retry });
         Report("Retrying scheduled backup", new() { ["repositoryId"] = Config.RepositoryId, ["attempt"] = retry.Attempt, ["retryAt"] = retry.At, ["error"] = retry.Failure.Message });
     }
 
@@ -1157,7 +1157,7 @@ public sealed partial class AppModel
         retryLog = null;
         Retry = null;
         var failure = retry.Failure;
-        UpdateConfig(config => config with { LastRun = failure, Runs = RunHistory.Adding(config.Runs, BackupEntry(failure, log)) });
+        UpdateConfig(config => config with { PendingRetry = null, LastRun = failure, Runs = RunHistory.Adding(config.Runs, BackupEntry(failure, log)) });
         RecomputeNextRun();
         if (notifies)
         {
@@ -1185,6 +1185,7 @@ public sealed partial class AppModel
     {
         var failure = Retry?.Failure;
         Retry = null;
+        if (Config.PendingRetry is not null) UpdateConfig(config => config with { PendingRetry = null });
         await CloseRetryLogAsync(failure);
     }
 

@@ -554,6 +554,18 @@ private final class FailureLog: @unchecked Sendable {
   #expect(failures.entries.isEmpty)
 }
 
+@Test func checkpointTransportFailureIsNotAUserStop() async throws {
+  let fixture = makeFixture()
+  let stderr =
+    "Save(<index/123>) failed: unexpected HTTP response (502): 502 Bad Gateway\n"
+    + #"{"message_type":"exit_error","code":130,"message":"Fatal: unable to save snapshot: context canceled"}"#
+  fixture.restic.set(ResticScript(exitCode: 130, stderr: stderr), for: "backup")
+  let engine = BackupEngine(environment: fixture.environment)
+  let record = try await engine.backup(config: testConfig()) { _ in }
+  #expect(record.status == .failed)
+  #expect(record.message == ConnectionFailure.unreachable.message(server: "server.test"))
+}
+
 @Test func backupThatResticCannotGetThroughTheProxyRecordsAFriendlyMessageAndReportsTheDetail() async throws {
   let fixture = makeFixture()
   let detail = "Fatal: unable to open config file: unexpected HTTP response (502): 502 Bad Gateway"

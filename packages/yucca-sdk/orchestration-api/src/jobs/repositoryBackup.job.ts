@@ -20,6 +20,9 @@ import { JobContext } from './jobContext.js';
 type RepositoryBackupData = {
   repositoryId: string;
   resumed?: boolean;
+  scheduleId?: string;
+  retryAttempt?: number;
+  retryAt?: string;
 };
 
 @Job({ name: JobName.RepositoryBackup })

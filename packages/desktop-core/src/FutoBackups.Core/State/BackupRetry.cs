@@ -5,8 +5,8 @@ public sealed record BackupRetry(RunRecord Failure, int Attempt, DateTimeOffset 
     public static readonly IReadOnlyList<TimeSpan> Delays = [TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(20)];
 
     public static bool IsWorthRetrying(RunRecord record) =>
-        record is { Status: BackupStatus.Failed, FailedBeforeReading: true, Message: { } message }
-        && (ConnectionFailures.IsOffline(message) || ConnectionFailure.Unavailable.IsProducedBy(message) || ConnectionFailures.AsksToTryLater(message));
+        record is { Status: BackupStatus.Failed, Message: { } message }
+        && (ConnectionFailures.IsOffline(message) || ConnectionFailure.Unavailable.IsProducedBy(message) || (record.FailedBeforeReading && ConnectionFailures.AsksToTryLater(message)));
 
     public static BackupRetry? After(BackupRetry? previous, RunRecord failure, DateTimeOffset startedAt, Schedule schedule, DateTimeOffset now, TimeZoneInfo zone, IReadOnlyList<TimeSpan> delays)
     {

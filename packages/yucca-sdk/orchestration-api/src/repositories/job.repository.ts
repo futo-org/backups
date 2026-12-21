@@ -15,6 +15,7 @@ import { DB } from '../schema/index.js';
 import { JobTable } from '../schema/tables/job.table.js';
 import { SupportModeService } from '../services/supportMode.service.js';
 import { TelemetryService } from '../services/telemetry.service.js';
+import { nextUploadRetry } from '../utils/backupResume.js';
 import type { BackupJobs } from '../utils/backupState.js';
 import { explainConnectivityFailure } from '../utils/connectivity.js';
 import {
@@ -440,6 +441,67 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
     return jobs.map((job) => toJobDto(job));
   }
 
+  async pendingUploadRetries(repositoryId?: string) {
+    const latest = await this.db
+      .selectFrom('futo_backups_jobs')
+      .distinctOn('repositoryId')
+      .select(['id', 'repositoryId', 'status', 'data'])
+      .where('name', '=', JobName.RepositoryBackup)
+      .$if(!!repositoryId, (q) => q.where('repositoryId', '=', repositoryId!))
+      .orderBy('repositoryId')
+      .orderBy('queuedAt', 'desc')
+      .orderBy('sequence', 'desc')
+      .execute();
+    return latest.flatMap(({ id, repositoryId, status, data }) =>
+      status === JobStatus.Failed && 'scheduleId' in data && data.scheduleId && data.retryAt
+        ? [
+            {
+              id,
+              repositoryId,
+              scheduleId: data.scheduleId,
+              retryAt: data.retryAt,
+              retryAttempt: (data.retryAttempt ?? 0) + 1,
+            },
+          ]
+        : [],
+    );
+  }
+
+  async queueUploadRetry({
+    id,
+    repositoryId,
+    scheduleId,
+    retryAttempt,
+  }: {
+    id: string;
+    repositoryId: string;
+    scheduleId: string;
+    retryAttempt: number;
+  }) {
+    const job = await this.db.transaction().execute(async (trx) => {
+      await trx.selectFrom('futo_backups_jobs').select('id').where('id', '=', id).forUpdate().executeTakeFirst();
+      const latest = await trx
+        .selectFrom('futo_backups_jobs')
+        .select(['id', 'status'])
+        .where('repositoryId', '=', repositoryId)
+        .where('name', '=', JobName.RepositoryBackup)
+        .orderBy('queuedAt', 'desc')
+        .orderBy('sequence', 'desc')
+        .executeTakeFirst();
+      if (latest?.id !== id || latest.status !== JobStatus.Failed) {
+        return;
+      }
+      return trx
+        .insertInto('futo_backups_jobs')
+        .values(toQueuedJob({ name: JobName.RepositoryBackup, data: { repositoryId, scheduleId, retryAttempt } }))
+        .returningAll()
+        .executeTakeFirstOrThrow();
+    });
+    if (job) {
+      this.onQueued([job]);
+    }
+  }
+
   async getInterruptedRepositoryIds(name: JobName) {
     const latest = await this.db
       .selectFrom('futo_backups_jobs')
@@ -741,6 +803,20 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
         await this.explainConnectivity(ctx, error);
       }
 
+      if (
+        job.name === JobName.RepositoryBackup &&
+        'scheduleId' in job.data &&
+        job.data.scheduleId &&
+        !ctx.signal.aborted &&
+        getJobStatus(error) === JobStatus.Failed
+      ) {
+        const retryAt = nextUploadRetry(ctx.outcome.errors, job.data.retryAttempt ?? 0, Date.now());
+        if (retryAt) {
+          job = { ...job, data: { ...job.data, retryAt } };
+          ctx.log({ message_type: 'error', error: { message: `Next scheduled retry at ${retryAt}` } });
+        }
+      }
+
       if (support) {
         ctx.outcome.support = await support.finish();
       }
@@ -748,6 +824,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       await new Promise<void>((done) => ctx.logWriter.end(done));
 
       const updateSet = {
+        data: job.data,
         status: getJobStatus(error),
         outcome: ctx.outcome,
         end: new Date(),

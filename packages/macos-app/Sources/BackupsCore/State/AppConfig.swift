@@ -43,6 +43,7 @@ public struct RememberedRepository: Codable, Equatable, Sendable {
 }
 
 public struct AppConfig: Codable, Equatable, Sendable {
+  public var pendingRetry: BackupRetry?
   public var serverURL: URL
   public var folders: [String]
   public var excludes: [String]
@@ -154,6 +155,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     }
     let restored = remembered[url.absoluteString]
     serverURL = url
+    pendingRetry = nil
     repositoryId = restored?.id
     lastRun = restored?.lastRun
     scheduleAnchor = restored?.scheduleAnchor
@@ -187,6 +189,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
 
   public mutating func forgetRepository(unlessListedIn repositories: [RemoteRepository]) -> Bool {
     guard let repositoryId, !repositories.contains(where: { $0.id == repositoryId }) else { return false }
+    pendingRetry = nil
     self.repositoryId = nil
     recoveryKeyConfirmedAt = nil
     lastRun = nil
