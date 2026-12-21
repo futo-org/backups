@@ -1,5 +1,6 @@
 <script lang="ts">
   import BackupNotificationPreferencesForm from "$lib/components/notifications/BackupNotificationPreferencesForm.svelte";
+  import WebhookEndpoints from "$lib/components/webhooks/WebhookEndpoints.svelte";
   import { CONNECTION_TYPES } from "$lib/components/connections/connection-types";
   import { handleError } from "$lib/utils/handle-error";
   import {
@@ -168,4 +169,11 @@
       {/each}
     </Stack>
   {/if}
+
+  <Stack gap={2}>
+    <Text size="small" color="muted" class="px-1"
+      >{$t`Webhooks send the same backup events to your own URL as signed JSON, for automation and monitoring tools.`}</Text
+    >
+    <WebhookEndpoints endpoints={data.webhooks} />
+  </Stack>
 </Stack>

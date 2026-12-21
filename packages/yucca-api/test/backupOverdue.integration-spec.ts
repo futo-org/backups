@@ -3,8 +3,10 @@ import { MetricService } from '@common/server/otel';
 import { jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { WebhookEventType } from 'src/enum.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
+import { WebhookRepository } from 'src/repositories/webhook.repository.js';
 import { BackupStatus } from 'src/schema/enum.js';
 import { BackupOverdueService } from 'src/services/worker/backupOverdue.service.js';
 import { BetaInvitesService } from 'src/services/worker/betaInvites.service.js';
@@ -109,6 +111,59 @@ describe('Missed backups (e2e)', () => {
     for (const repository of [photos, documents]) {
       await expect(testUtils.getRepositorySchedule(repository.id)).resolves.toMatchObject({ overdueSince: deadline });
     }
+  });
+
+  it('queues one backup.overdue webhook per repository and episode, even with email off', async () => {
+    const endpoint = await testUtils.createWebhookEndpoint(owner.user.id, [WebhookEventType.BackupOverdue]);
+    await testUtils.setBackupNotificationDefaults(owner.user.id, { onOverdue: false, overdueGraceHours: 24 });
+    await scheduleDaily(photos.id);
+    await succeededAt(photos.id);
+
+    await markOverdue(deadline);
+    await markOverdue(new Date(deadline.getTime() + 3_600_000));
+
+    expect(email.send).not.toHaveBeenCalled();
+    const deliveries = await testUtils.getWebhookDeliveries(endpoint.id);
+    expect(deliveries).toEqual([
+      expect.objectContaining({
+        eventType: WebhookEventType.BackupOverdue,
+        status: 'pending',
+        payload: {
+          type: WebhookEventType.BackupOverdue,
+          timestamp: deadline.toISOString(),
+          data: {
+            repository: { id: photos.id, name: 'Photos' },
+            connection: { id: owner.connection.id, name: 'Immich', type: 'immich' },
+            overdueSince: deadline.toISOString(),
+            lastSuccessfulBackup: lastSuccess.toISOString(),
+            cause: { kind: 'silent', lastSeen: lastSuccess.toISOString() },
+          },
+        },
+      }),
+    ]);
+  });
+
+  it('keeps a repository unmarked until its overdue webhook can be queued', async () => {
+    const endpoint = await testUtils.createWebhookEndpoint(owner.user.id, [WebhookEventType.BackupOverdue]);
+    await testUtils.setBackupNotificationDefaults(owner.user.id, { onOverdue: false, overdueGraceHours: 24 });
+    await scheduleDaily(photos.id);
+    await succeededAt(photos.id);
+    const enqueue = jest
+      .spyOn(WebhookRepository.prototype, 'enqueue')
+      .mockRejectedValueOnce(new Error('database unavailable'));
+
+    await markOverdue(deadline);
+    await expect(testUtils.getRepositorySchedule(photos.id)).resolves.toMatchObject({ overdueSince: null });
+    expect(await testUtils.getWebhookDeliveries(endpoint.id)).toEqual([]);
+
+    await markOverdue(new Date(deadline.getTime() + 600_000));
+    await markOverdue(new Date(deadline.getTime() + 1_200_000));
+    enqueue.mockRestore();
+
+    await expect(testUtils.getRepositorySchedule(photos.id)).resolves.toMatchObject({ overdueSince: deadline });
+    const deliveries = await testUtils.getWebhookDeliveries(endpoint.id);
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries[0]!.payload).toMatchObject({ data: { overdueSince: deadline.toISOString() } });
   });
 
   it('retries a missed backup email that could not be sent', async () => {

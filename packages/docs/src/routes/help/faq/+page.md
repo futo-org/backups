@@ -100,7 +100,7 @@ Not yet. In the standalone app a backup covers everything under the paths you ch
 
 ### Will I be told when a backup fails?
 
-Not yet. Failure notifications are not built. Until they are, check the backups page in Immich or the app, or your dashboard at [backups.futo.cloud](https://backups.futo.cloud), from time to time.
+Yes. Under **Notifications** on your dashboard at [backups.futo.cloud](https://backups.futo.cloud), choose which results are emailed to you: failures, warnings, successes and missed backups. To send the same events to your own automation or monitoring, add a [webhook](/guides/webhooks).
 
 ### If backups are incremental, how can old snapshots be deleted?
 

@@ -31,6 +31,7 @@ import { SessionController } from 'src/controllers/api/session.controller.js';
 import { SupportLogController } from 'src/controllers/api/supportLog.controller.js';
 import { SupportLogInternalController } from 'src/controllers/api/supportLogInternal.controller.js';
 import { TestingGroupController } from 'src/controllers/api/testingGroup.controller.js';
+import { WebhookController } from 'src/controllers/api/webhook.controller.js';
 import { apiEnv } from 'src/env.api.js';
 import { AuthGuard } from 'src/middleware/auth.guard.js';
 import { AnnouncementRepository } from 'src/repositories/announcement.repository.js';
@@ -67,6 +68,8 @@ import { TicketRepository } from 'src/repositories/ticket.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
+import { WebhookRepository } from 'src/repositories/webhook.repository.js';
+import { WebhookSenderRepository } from 'src/repositories/webhookSender.repository.js';
 import { AnnouncementService } from 'src/services/api/announcement.service.js';
 import { ApiTokenService } from 'src/services/api/apiToken.service.js';
 import { AuthService } from 'src/services/api/auth.service.js';
@@ -82,12 +85,14 @@ import { RepositoryService } from 'src/services/api/repository.service.js';
 import { SessionService } from 'src/services/api/session.service.js';
 import { SupportLogService } from 'src/services/api/supportLog.service.js';
 import { TestingGroupService } from 'src/services/api/testingGroup.service.js';
+import { WebhookEndpointService } from 'src/services/api/webhookEndpoint.service.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
 import { DatabaseService } from 'src/services/database.service.js';
 import { StorageOfferService } from 'src/services/storageOffer.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
+import { WebhookService } from 'src/services/webhook.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 
 export const imports = [KyselyModule.forRoot(getKyselyConfig()), ScheduleModule.forRoot()];
@@ -112,6 +117,7 @@ export const controllers = [
   ResendWebhookController,
   SessionController,
   ApiTokenController,
+  WebhookController,
 ];
 
 export const providers: Provider[] = [
@@ -150,6 +156,8 @@ export const providers: Provider[] = [
   SessionRepository,
   ApiTokenRepository,
   ApiTokenCacheRepository,
+  WebhookRepository,
+  WebhookSenderRepository,
   SupportLogSessionRepository,
   TestingGroupRepository,
   AnnouncementRepository,
@@ -171,6 +179,8 @@ export const providers: Provider[] = [
   ConnectionService,
   SessionService,
   ApiTokenService,
+  WebhookService,
+  WebhookEndpointService,
   FamilyService,
   DiscordService,
   SupportLogService,

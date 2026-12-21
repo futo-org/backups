@@ -7,7 +7,7 @@ import { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
-import { BackupNotificationFrequency, BackupStatus, TicketAction } from 'src/schema/enum.js';
+import { BackupNotificationFrequency, BackupStatus, TicketAction, WebhookDeliveryStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { AnnouncementTable } from 'src/schema/tables/announcement.table.js';
 import { getKyselyConfig } from 'src/utils/database.js';
@@ -514,6 +514,77 @@ export const testUtils = {
 
   addBackupHistory: async (repositoryId: string, backupStatus: BackupStatus, createdAt: Date) => {
     await getDb().insertInto('repositoryMetricsHistory').values({ repositoryId, backupStatus, createdAt }).execute();
+  },
+
+  createWebhookEndpoint: (userId: string, eventTypes: string[], url = 'https://hooks.example.com/backups') => {
+    return getDb()
+      .insertInto('webhookEndpoints')
+      .values({ userId, url, eventTypes, secret: 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+  },
+
+  getWebhookDeliveries: (endpointId: string) => {
+    return getDb()
+      .selectFrom('webhookDeliveries')
+      .selectAll()
+      .where('endpointId', '=', endpointId)
+      .orderBy('createdAt')
+      .execute();
+  },
+
+  scheduleWebhookDeliveries: (endpointId: string, nextAttemptAt: Date, deliveryId?: string) => {
+    return getDb()
+      .updateTable('webhookDeliveries')
+      .set({ nextAttemptAt })
+      .where('endpointId', '=', endpointId)
+      .where('status', '=', WebhookDeliveryStatus.Pending)
+      .$if(deliveryId !== undefined, (qb) => qb.where('id', '=', deliveryId!))
+      .execute();
+  },
+
+  setWebhookPreviousSecretExpiresAt: (endpointId: string, previousSecretExpiresAt: Date) => {
+    return getDb()
+      .updateTable('webhookEndpoints')
+      .set({ previousSecretExpiresAt })
+      .where('id', '=', endpointId)
+      .execute();
+  },
+
+  createWebhookDeliveries: async (endpointId: string, createdAt: string[]) => {
+    const rows = await getDb()
+      .insertInto('webhookDeliveries')
+      .values(
+        createdAt.map((timestamp, index) => ({
+          endpointId,
+          messageId: `msg_seeded_${index}`,
+          eventType: 'webhook.test',
+          payload: { type: 'webhook.test' },
+          status: WebhookDeliveryStatus.Succeeded,
+          createdAt: sql<Date>`${timestamp}::timestamptz`,
+        })),
+      )
+      .returning('id')
+      .execute();
+    return rows.map(({ id }) => id);
+  },
+
+  waitFor: async (condition: () => boolean, timeoutMs = 5000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (!condition()) {
+      if (Date.now() > deadline) {
+        throw new Error('Timed out waiting for condition');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  },
+
+  setWebhookFailingSince: (endpointId: string, failingSince: Date, lastFailedAt = new Date()) => {
+    return getDb()
+      .updateTable('webhookEndpoints')
+      .set({ failingSince, lastFailedAt })
+      .where('id', '=', endpointId)
+      .execute();
   },
 
   createRepository: async (userId: string, name = 'My Repository', worm = false) => {

@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
+import { inTransaction } from 'src/repositories/transaction.js';
+import { WebhookRepository } from 'src/repositories/webhook.repository.js';
 import { BackupStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { BackupSchedule } from 'src/schema/tables/repositorySchedule.table.js';
@@ -16,6 +18,12 @@ const toMilliseconds = (column: string) => sql<Date>`date_trunc('milliseconds', 
 @Injectable()
 export class RepositoryScheduleRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
+
+  withWebhooks<T>(operation: (schedules: RepositoryScheduleRepository, webhooks: WebhookRepository) => Promise<T>) {
+    return inTransaction(this.db, (transaction) =>
+      operation(new RepositoryScheduleRepository(transaction), new WebhookRepository(transaction)),
+    );
+  }
 
   async save(repositoryId: string, { schedules, paused, graceSeconds }: ReportedSchedule) {
     await this.db
@@ -138,21 +146,20 @@ export class RepositoryScheduleRepository {
       .execute();
   }
 
-  async clearOverdue(repositoryId: string): Promise<boolean> {
-    const row = await this.db
+  clearOverdue(repositoryId: string) {
+    return this.db
       .updateTable('repositorySchedules')
       .from(
         this.db
           .selectFrom('repositorySchedules')
-          .select(['repositoryId', 'overdueNotifiedAt'])
+          .select(['repositoryId', 'overdueSince', 'overdueNotifiedAt'])
           .where('repositoryId', '=', repositoryId)
           .as('previous'),
       )
       .set({ overdueSince: null, overdueNotifiedAt: null })
       .whereRef('repositorySchedules.repositoryId', '=', 'previous.repositoryId')
       .where('repositorySchedules.overdueSince', 'is not', null)
-      .returning('previous.overdueNotifiedAt')
+      .returning(['previous.overdueSince', 'previous.overdueNotifiedAt'])
       .executeTakeFirst();
-    return Boolean(row?.overdueNotifiedAt);
   }
 }

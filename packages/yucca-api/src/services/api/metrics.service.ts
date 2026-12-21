@@ -8,17 +8,25 @@ import {
   SubmitUpdateSizeRequestDto,
 } from 'src/dto/api/metrics.dto.js';
 import { CursorPaginationDto } from 'src/dto/api/pagination.dto.js';
+import { WebhookEventType } from 'src/enum.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { RepositoryMetricsRepository } from 'src/repositories/repositoryMetrics.repository.js';
 import { RepositoryMetricsHistoryRepository } from 'src/repositories/repositoryMetricsHistory.repository.js';
 import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { BackupStatus } from 'src/schema/enum.js';
 import { BackupNotificationService } from 'src/services/api/backupNotification.service.js';
+import { WebhookService } from 'src/services/webhook.service.js';
 import { SUCCESSFUL_BACKUP_STATUSES } from 'src/utils/backupSchedule.js';
 import { resolveLimit } from 'src/utils/pagination.js';
 import { ensureOwned } from 'src/utils/repository.js';
 
 const toUnixSeconds = (date: Date) => Math.floor(date.getTime() / 1000);
+
+const BACKUP_END_EVENTS: Partial<Record<BackupStatus, WebhookEventType>> = {
+  [BackupStatus.Complete]: WebhookEventType.BackupSucceeded,
+  [BackupStatus.Warn]: WebhookEventType.BackupWarning,
+  [BackupStatus.Failed]: WebhookEventType.BackupFailed,
+};
 
 @Injectable()
 export class MetricsService {
@@ -36,6 +44,7 @@ export class MetricsService {
     private readonly history: RepositoryMetricsHistoryRepository,
     private readonly schedules: RepositoryScheduleRepository,
     private readonly notifications: BackupNotificationService,
+    private readonly webhooks: WebhookService,
     metricService: MetricService,
   ) {
     this.userRepositorySize = metricService.getGauge('user_repository_size', {
@@ -74,6 +83,8 @@ export class MetricsService {
     });
 
     this.userLastStarted.record(toUnixSeconds(now), { user_id: auth.id, repository_id: repositoryId });
+
+    await this.webhooks.publishRepositoryEvent(repositoryId, WebhookEventType.BackupStarted, now, { startedAt: now });
   }
 
   async submitBackupEnd(auth: AuthDto, repositoryId: string, { durationMs, status }: SubmitBackupEndRequestDto) {
@@ -93,7 +104,7 @@ export class MetricsService {
       lastBackupStatus: status,
       ...(succeeded && { lastSuccessfulBackup: now }),
     });
-    const missedBackupAnnounced = succeeded && (await this.schedules.clearOverdue(repositoryId));
+    const clearedOverdue = succeeded ? await this.schedules.clearOverdue(repositoryId) : undefined;
 
     const previousStatus = await this.history.recordOutcome({
       repositoryId,
@@ -114,10 +125,26 @@ export class MetricsService {
       repositoryId,
       status,
       previousStatus,
-      missedBackupAnnounced,
+      missedBackupAnnounced: Boolean(clearedOverdue?.overdueNotifiedAt),
       finishedAt: now,
       durationMs,
     });
+
+    const endEvent = BACKUP_END_EVENTS[status];
+    if (endEvent) {
+      await this.webhooks.publishRepositoryEvent(repositoryId, endEvent, now, {
+        status,
+        previousStatus: previousStatus ?? null,
+        finishedAt: now,
+        durationMs,
+      });
+    }
+    if (clearedOverdue?.overdueSince) {
+      await this.webhooks.publishRepositoryEvent(repositoryId, WebhookEventType.BackupRecovered, now, {
+        overdueSince: clearedOverdue.overdueSince,
+        recoveredAt: now,
+      });
+    }
   }
 
   async submitRepositorySize(auth: AuthDto, repositoryId: string, dto: SubmitUpdateSizeRequestDto) {

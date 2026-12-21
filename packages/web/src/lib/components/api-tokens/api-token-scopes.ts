@@ -44,7 +44,7 @@ export const API_TOKEN_RESOURCES = [
     levels: ['read', 'write'],
     examplePath: 'notifications/backups',
     title: msg`Notification settings`,
-    description: msg`Read shows which backup emails you get. Write also changes them.`,
+    description: msg`Read shows which backup emails you get and your webhooks. Write also changes them and sends test events.`,
   },
   {
     resource: 'billing',

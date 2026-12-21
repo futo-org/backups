@@ -5,11 +5,12 @@ import { Injectable } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { createHash } from 'node:crypto';
 import { DEFAULT_BACKUP_NOTIFICATIONS } from 'src/constants.js';
-import { DatabaseLock } from 'src/enum.js';
+import { DatabaseLock, WebhookEventType } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
+import { WebhookService } from 'src/services/webhook.service.js';
 import {
   OverdueCause,
   overdueCause,
@@ -70,6 +71,7 @@ export class BackupOverdueService {
     private readonly suppressions: EmailSuppressionRepository,
     private readonly database: DatabaseRepository,
     private readonly email: EmailRepository,
+    private readonly webhooks: WebhookService,
     private readonly logger: LoggerRepository,
   ) {}
 
@@ -82,8 +84,13 @@ export class BackupOverdueService {
     for (const candidate of await this.schedules.getOverdueCandidates()) {
       const repository = toScheduled(candidate);
       const since = overdueSince(repository, now);
-      if (since) {
-        await this.schedules.markOverdue(candidate.repositoryId, since, overdueReference(repository));
+      if (!since) {
+        continue;
+      }
+      try {
+        await this.startEpisode(candidate, repository, since);
+      } catch (error) {
+        this.logger.error(error, `Failed to mark repository ${candidate.repositoryId} overdue`);
       }
     }
 
@@ -100,6 +107,27 @@ export class BackupOverdueService {
         this.logger.error(error, 'Failed to send missed backup email');
       }
     }
+  }
+
+  private async startEpisode(candidate: Candidate, repository: ScheduledRepository, since: Date) {
+    const reference = overdueReference(repository);
+    const attempts = await this.schedules.countAttemptsSince(candidate.repositoryId, reference);
+    await this.schedules.withWebhooks(async (schedules, webhooks) => {
+      if (!(await schedules.markOverdue(candidate.repositoryId, since, reference))) {
+        return;
+      }
+      await this.webhooks.queueRepositoryEvent(
+        candidate.repositoryId,
+        WebhookEventType.BackupOverdue,
+        since,
+        {
+          overdueSince: since,
+          lastSuccessfulBackup: repository.lastSuccessfulBackup,
+          cause: overdueCause(repository, attempts),
+        },
+        webhooks,
+      );
+    });
   }
 
   private async sendOverdueEmail(repositories: Candidate[]): Promise<boolean> {

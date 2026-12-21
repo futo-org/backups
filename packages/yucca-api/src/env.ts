@@ -51,6 +51,12 @@ const schema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
 
+  // Lets webhooks use plain http and reach loopback/private addresses; only for local development and tests.
+  WEBHOOK_ALLOW_PRIVATE_NETWORKS: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+
   WEB_BASE_URL: z.url().default('http://localhost:5173'),
   // Marketing campaigns are refused while it is unset.
   EMAIL_UNSUBSCRIBE_SECRET: z.string().default(''),

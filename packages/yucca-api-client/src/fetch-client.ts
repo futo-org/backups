@@ -689,6 +689,63 @@ export type ApiTokenRotateRequestDto = {
     /** Null for a token that never expires */
     expiresAt: string | null;
 };
+export type WebhookEventType = "backup.started" | "backup.succeeded" | "backup.warning" | "backup.failed" | "backup.overdue" | "backup.recovered" | "webhook.test";
+export type WebhookDisabledReason = "user" | "failing";
+export type WebhookEndpointDto = {
+    id: string;
+    url: string;
+    description: string;
+    eventTypes: WebhookEventType[];
+    enabled: boolean;
+    disabledAt: string | null;
+    /** `failing`: disabled automatically after every delivery failed for 5 days */
+    disabledReason: (WebhookDisabledReason) | null;
+    /** Set while deliveries keep failing; cleared by a success */
+    failingSince: string | null;
+    createdAt: string;
+};
+export type WebhookEndpointListResponseDto = {
+    endpoints: WebhookEndpointDto[];
+};
+export type WebhookEndpointCreateRequestDto = {
+    url: string;
+    description?: string;
+    eventTypes: WebhookEventType[];
+};
+export type WebhookEndpointSecretResponseDto = {
+    endpoint: WebhookEndpointDto;
+    /** Shown once. Verify the webhook-signature header with it (Standard Webhooks). */
+    secret: string;
+};
+export type WebhookEndpointUpdateRequestDto = {
+    url?: string;
+    description?: string;
+    eventTypes?: WebhookEventType[];
+    /** Enabling clears an automatic disable */
+    enabled?: boolean;
+};
+export type WebhookDeliveryStatus = "pending" | "succeeded" | "failed";
+export type WebhookDeliveryDto = {
+    id: string;
+    /** Sent as the webhook-id header; identical across retries */
+    messageId: string;
+    eventType: WebhookEventType;
+    payload: {
+        [key: string]: any;
+    };
+    status: WebhookDeliveryStatus;
+    attempts: number;
+    nextAttemptAt: string | null;
+    lastAttemptAt: string | null;
+    responseStatus: number | null;
+    responseBody: string | null;
+    error: string | null;
+    createdAt: string;
+};
+export type WebhookDeliveryListResponseDto = {
+    items: WebhookDeliveryDto[];
+    nextCursor: string | null;
+};
 export function getAuth(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
@@ -1360,4 +1417,70 @@ export function rotateApiToken(id: string, apiTokenRotateRequestDto: ApiTokenRot
         method: "POST",
         body: apiTokenRotateRequestDto
     })));
+}
+export function listWebhookEndpoints(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: WebhookEndpointListResponseDto;
+    }>("/api/notifications/webhooks", {
+        ...opts
+    }));
+}
+export function createWebhookEndpoint(webhookEndpointCreateRequestDto: WebhookEndpointCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: WebhookEndpointSecretResponseDto;
+    }>("/api/notifications/webhooks", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: webhookEndpointCreateRequestDto
+    })));
+}
+export function updateWebhookEndpoint(id: string, webhookEndpointUpdateRequestDto: WebhookEndpointUpdateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: WebhookEndpointDto;
+    }>(`/api/notifications/webhooks/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PATCH",
+        body: webhookEndpointUpdateRequestDto
+    })));
+}
+export function deleteWebhookEndpoint(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/notifications/webhooks/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function rotateWebhookEndpointSecret(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: WebhookEndpointSecretResponseDto;
+    }>(`/api/notifications/webhooks/${encodeURIComponent(id)}/rotate-secret`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function sendWebhookTest(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: WebhookDeliveryDto;
+    }>(`/api/notifications/webhooks/${encodeURIComponent(id)}/test`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function listWebhookDeliveries(id: string, { cursor, limit }: {
+    cursor?: string;
+    limit?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: WebhookDeliveryListResponseDto;
+    }>(`/api/notifications/webhooks/${encodeURIComponent(id)}/deliveries${QS.query(QS.explode({
+        cursor,
+        limit
+    }))}`, {
+        ...opts
+    }));
 }

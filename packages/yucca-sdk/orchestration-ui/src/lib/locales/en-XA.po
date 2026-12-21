@@ -107,6 +107,10 @@ msgstr ""
 msgid "{0} used"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "{attempts, plural, one {# attempt} other {# attempts}}"
+msgstr ""
+
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
 #~ msgid "{count} changed"
 #~ msgstr ""
@@ -381,6 +385,14 @@ msgstr ""
 msgid "90 days"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/webhook-events.ts
+msgid "A backup began. Useful to measure how long backups take."
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/webhook-events.ts
+msgid "A backup succeeded after one was missed."
+msgstr ""
+
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 #~ msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
 #~ msgstr ""
@@ -451,9 +463,14 @@ msgstr ""
 msgid "Account"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookStatusBadge.svelte
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
 #: src/lib/components/backends/BackendItem.svelte
 msgid "Active"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpointModal.svelte
+msgid "Add"
 msgstr ""
 
 #: src/lib/components/schedules/RepositoryPicker.svelte
@@ -490,12 +507,21 @@ msgstr ""
 msgid "Add this folder"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpointModal.svelte
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "Add webhook"
+msgstr ""
+
 #: src/lib/components/backups/RetentionPolicyField.svelte
 msgid "After 15 days"
 msgstr ""
 
 #: src/lib/components/backups/RetentionPolicyField.svelte
 msgid "After 30 days"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "After 5 days of failures, the webhook is disabled."
 msgstr ""
 
 #: src/lib/components/backups/RetentionPolicyField.svelte
@@ -892,6 +918,7 @@ msgstr ""
 #~ msgstr ""
 
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+#: ../../web/src/lib/components/webhooks/webhook-events.ts
 msgid "Backups with warnings"
 msgstr ""
 
@@ -959,6 +986,7 @@ msgstr ""
 #~ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
 msgid "Breadcrumbs"
 msgstr ""
 
@@ -1284,6 +1312,7 @@ msgid "Continue to payment"
 msgstr ""
 
 #: ../../web/src/lib/components/api-tokens/ApiTokenSecretModal.svelte
+#: ../../web/src/lib/components/webhooks/WebhookSecretModal.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/utils/clipboard.ts
 msgid "Copied to clipboard"
@@ -1319,6 +1348,10 @@ msgstr ""
 
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
 msgid "Copy secret"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookSecretModal.svelte
+msgid "Copy signing secret"
 msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
@@ -1493,6 +1526,8 @@ msgstr ""
 #~ msgid "Default"
 #~ msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 #: src/lib/services/resticEndpoint.service.ts
 #: src/lib/services/resticEndpoint.service.ts
@@ -1505,6 +1540,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 msgid "Delete \"{name}\" from your account?"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "Delete \"{name}\"?"
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
@@ -1568,8 +1607,28 @@ msgstr ""
 msgid "Deleted snapshot"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "Deleted webhook \"{name}\""
+msgstr ""
+
 #: src/lib/services/snapshot.service.ts
 msgid "Deleting snapshot"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "Delivered"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "Deliveries"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "Deliveries have been failing since"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpointModal.svelte
+msgid "Description"
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
@@ -1579,6 +1638,10 @@ msgstr ""
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/integrations/immich/settings/ImmichSettingsStorage.svelte
 msgid "Disable write-only"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookStatusBadge.svelte
+msgid "Disabled after failures"
 msgstr ""
 
 #: ../../web/src/routes/link/discord/+page.svelte
@@ -1602,6 +1665,7 @@ msgstr ""
 #: ../../web/src/lib/components/api-tokens/ApiTokenSecretModal.svelte
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
+#: ../../web/src/lib/components/webhooks/WebhookSecretModal.svelte
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
 #: src/lib/components/settings/apiKeys/ApiKeySecretModal.svelte
 msgid "Done"
@@ -1635,6 +1699,10 @@ msgstr ""
 msgid "Duration: {duration}"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpointModal.svelte
+msgid "Each event covers every backup of every connection."
+msgstr ""
+
 #: ../../web/src/lib/components/landing/PublicPricing.svelte
 msgid "Each extra TB"
 msgstr ""
@@ -1643,8 +1711,16 @@ msgstr ""
 msgid "Each month with billable storage uses at least 500 GB-months. Storing more uses credits faster."
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "Edit"
+msgstr ""
+
 #: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
 msgid "Edit {name}"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpointModal.svelte
+msgid "Edit webhook"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -1691,6 +1767,10 @@ msgstr ""
 
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
 msgid "Endpoint name"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpointModal.svelte
+msgid "Endpoint URL"
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsStorage.svelte
@@ -1748,8 +1828,20 @@ msgstr ""
 msgid "Event"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpointModal.svelte
+msgid "Events"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/webhook-events.ts
+msgid "Every file was saved."
+msgstr ""
+
 #: ../../web/src/lib/components/landing/PublicPricing.svelte
 msgid "every megabyte"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookSecretModal.svelte
+msgid "Every request carries webhook-id, webhook-timestamp and webhook-signature headers. Verify them with this secret using any Standard Webhooks library."
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
@@ -1799,6 +1891,7 @@ msgstr ""
 msgid "External libraries"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
 #: src/lib/components/backups/BackupStateBadge.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
@@ -1810,6 +1903,7 @@ msgid "Failed {noun}"
 msgstr ""
 
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+#: ../../web/src/lib/components/webhooks/webhook-events.ts
 msgid "Failed backups"
 msgstr ""
 
@@ -1996,6 +2090,10 @@ msgstr ""
 msgid "Failed to update schedule"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookStatusBadge.svelte
+msgid "Failing"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Family"
@@ -2053,6 +2151,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/PricingCard.svelte
 msgid "For the {0} you store now"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookSecretModal.svelte
+msgid "For the next 24 hours, requests are signed with both the old and the new secret, so you can update your receiver without missing events."
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
@@ -2250,6 +2352,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/landing/PublicFooter.svelte
 msgid "Hall of Fame"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpointModal.svelte
+msgid "Home Assistant"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
@@ -2657,6 +2763,10 @@ msgstr ""
 msgid "Load more"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "Load older deliveries"
+msgstr ""
+
 #: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
 msgid "Local directory to store backups."
 msgstr ""
@@ -2833,6 +2943,7 @@ msgid "Minimum {0}/month with {1} included"
 msgstr ""
 
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+#: ../../web/src/lib/components/webhooks/webhook-events.ts
 msgid "Missed backups"
 msgstr ""
 
@@ -2930,6 +3041,10 @@ msgstr ""
 msgid "Newest first"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "Next attempt"
+msgstr ""
+
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "Next Billing Date"
 msgstr ""
@@ -2963,6 +3078,7 @@ msgid "No API tokens yet."
 msgstr ""
 
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+#: ../../web/src/lib/components/webhooks/webhook-events.ts
 msgid "No backup succeeded by the time the app's schedule expected one."
 msgstr ""
 
@@ -3000,6 +3116,10 @@ msgstr ""
 msgid "No changes were made to your existing backups."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "No deliveries yet. Send a test event to try the webhook."
+msgstr ""
+
 #: ../../web/src/lib/components/api-tokens/ApiTokenExpiryField.svelte
 msgid "No expiration"
 msgstr ""
@@ -3022,6 +3142,10 @@ msgstr ""
 
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "No metrics history yet."
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "No more events are sent to it, and its delivery log is deleted."
 msgstr ""
 
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
@@ -3076,6 +3200,10 @@ msgstr ""
 msgid "No usage recorded yet."
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "No webhooks yet. Add one to send backup events to your own automation or monitoring."
+msgstr ""
+
 #: ../../web/src/routes/pricing/+page.svelte
 msgid "No. You pay only for the storage you use."
 msgstr ""
@@ -3122,6 +3250,7 @@ msgid "Nothing added yet. Press + next to a folder to add it."
 msgstr ""
 
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+#: ../../web/src/lib/components/webhooks/webhook-events.ts
 msgid "Nothing new was saved."
 msgstr ""
 
@@ -3131,6 +3260,7 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/notifications/+page.svelte
 #: ../../web/src/routes/dashboard/notifications/+page.svelte
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
 #: src/lib/components/settings/SettingsNotifications.svelte
 msgid "Notifications"
 msgstr ""
@@ -3248,6 +3378,10 @@ msgstr ""
 msgid "Open the Backups page on your Immich server to enable FUTO Backups."
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpointModal.svelte
+msgid "Optional. Helps you tell webhooks apart."
+msgstr ""
+
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
 #: src/lib/components/ui/StackListItem.svelte
 msgid "Options"
@@ -3277,10 +3411,12 @@ msgstr ""
 msgid "Path"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
 #: src/lib/services/schedule.service.ts
 msgid "Pause"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookStatusBadge.svelte
 #: src/lib/components/schedules/ScheduleItem.svelte
 msgid "Paused"
 msgstr ""
@@ -3471,8 +3607,12 @@ msgid "Read lists connections. Write also adds, renames and removes them."
 msgstr ""
 
 #: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
-msgid "Read shows which backup emails you get. Write also changes them."
+msgid "Read shows which backup emails you get and your webhooks. Write also changes them and sends test events."
 msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
+#~ msgid "Read shows which backup emails you get. Write also changes them."
+#~ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 msgid "Read the docs or ask for help in the FUTO Backups channels on the Immich Discord."
@@ -3492,6 +3632,10 @@ msgstr ""
 
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "Record detailed logs to help FUTO support look into a problem."
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/webhook-events.ts
+msgid "Recovered backups"
 msgstr ""
 
 #: src/lib/components/onboarding/dialogs/BackupsRecoveryKeyModal.svelte
@@ -3631,6 +3775,10 @@ msgstr ""
 #: src/lib/components/settings/SettingsBandwidth.svelte
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "Reset"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "Response"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
@@ -3783,6 +3931,7 @@ msgstr ""
 msgid "Resubscribe"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
 #: src/lib/services/schedule.service.ts
 msgid "Resume"
 msgstr ""
@@ -3794,6 +3943,10 @@ msgstr ""
 
 #: src/lib/services/schedule.service.ts
 msgid "Resumed schedule \"{name}\""
+msgstr ""
+
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "Retrying"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
@@ -3857,10 +4010,12 @@ msgstr ""
 #~ msgid "Rollback to this snapshot?"
 #~ msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
 #: src/lib/services/resticEndpoint.service.ts
 msgid "Rotate"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
 #: src/lib/services/resticEndpoint.service.ts
 #: src/lib/services/resticEndpoint.service.ts
 msgid "Rotate secret"
@@ -3869,6 +4024,10 @@ msgstr ""
 #: src/lib/services/resticEndpoint.service.ts
 #~ msgid "Rotate Secret"
 #~ msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "Rotate the signing secret?"
+msgstr ""
 
 #: src/lib/services/resticEndpoint.service.ts
 msgid "Rotated the secret of \"{name}\""
@@ -3928,6 +4087,7 @@ msgstr ""
 msgid "Saturday"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpointModal.svelte
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 #: src/lib/components/integrations/immich/settings/ImmichSettingsSchedule.svelte
 #: src/lib/components/integrations/immich/settings/ImmichSettingsStorage.svelte
@@ -4068,6 +4228,10 @@ msgstr ""
 msgid "Send logs to FUTO"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/SendTestEventButton.svelte
+msgid "Send test event"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
 msgid "Sessions"
@@ -4194,6 +4358,10 @@ msgstr ""
 msgid "Some files could not be backed up. Check the backup log for details."
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/webhook-events.ts
+msgid "Some files were skipped."
+msgstr ""
+
 #: src/lib/components/onboarding/OnboardingBootstrapError.svelte
 msgid "Something went wrong"
 msgstr ""
@@ -4243,6 +4411,10 @@ msgstr ""
 #: src/lib/services/repository.service.ts
 #~ msgid "Started backup"
 #~ msgstr ""
+
+#: ../../web/src/lib/components/webhooks/webhook-events.ts
+msgid "Started backups"
+msgstr ""
 
 #: src/lib/utils/cron.ts
 msgid "starts between {start} and {end}, {days}"
@@ -4376,6 +4548,7 @@ msgid "Successful {noun}"
 msgstr ""
 
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+#: ../../web/src/lib/components/webhooks/webhook-events.ts
 msgid "Successful backups"
 msgstr ""
 
@@ -4431,6 +4604,18 @@ msgstr ""
 msgid "Terms"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "Test event"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/SendTestEventButton.svelte
+msgid "Test event delivered (HTTP {status})"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/SendTestEventButton.svelte
+msgid "Test event failed: {error}"
+msgstr ""
+
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "Thank you. You can back up now."
 msgstr ""
@@ -4474,6 +4659,10 @@ msgstr ""
 #: src/lib/components/billing/BillingSubscribe.svelte
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "The country of your billing address."
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "The current secret keeps working for 24 hours, then only the new one does."
 msgstr ""
 
 #: ../../web/src/lib/components/api-tokens/RotateApiTokenModal.svelte
@@ -4673,6 +4862,10 @@ msgstr ""
 msgid "This schedule will be removed."
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookSecretModal.svelte
+msgid "This secret is shown only once. Copy it now; if it is lost, rotate it to get a new one."
+msgstr ""
+
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
 msgid "This secret is shown only once. Copy it now; you can rotate it later if it is lost."
 msgstr ""
@@ -4711,6 +4904,10 @@ msgstr ""
 
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "This unsubscribe link is invalid. Use the link from a recent FUTO Backups email."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "This webhook was disabled because every delivery failed for 5 days. Fix the receiver, then resume it from the notifications page."
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
@@ -4794,6 +4991,10 @@ msgstr ""
 msgid "Unable to copy to clipboard"
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookSecretModal.svelte
+msgid "Unable to copy to clipboard. Select the secret and copy it manually."
+msgstr ""
+
 #: src/lib/utils/clipboard.ts
 msgid "Unable to copy to clipboard. Select the text and copy it manually."
 msgstr ""
@@ -4809,6 +5010,10 @@ msgstr ""
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 msgid "Unable to delete this connection."
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "Unable to delete this webhook."
 msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte
@@ -4827,8 +5032,20 @@ msgstr ""
 msgid "Unable to link your Discord account."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/notifications/webhooks/[id]/+page.svelte
+msgid "Unable to load more deliveries."
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "Unable to pause this webhook."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/api-tokens/+page.svelte
 msgid "Unable to refresh the API tokens."
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "Unable to refresh your webhooks."
 msgstr ""
 
 #: ../../web/src/lib/components/api-tokens/RotateApiTokenModal.svelte
@@ -4847,6 +5064,10 @@ msgstr ""
 msgid "Unable to rename this connection."
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "Unable to resume this webhook."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/api-tokens/+page.svelte
 msgid "Unable to revoke this API token."
 msgstr ""
@@ -4855,8 +5076,20 @@ msgstr ""
 msgid "Unable to revoke this invite."
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "Unable to rotate the signing secret."
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpointModal.svelte
+msgid "Unable to save the webhook."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/notifications/+page.svelte
 msgid "Unable to save your notification settings."
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/SendTestEventButton.svelte
+msgid "Unable to send a test event."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -5092,6 +5325,10 @@ msgstr ""
 msgid "We ran into an error setting up backups..."
 msgstr ""
 
+#: ../../web/src/lib/components/webhooks/WebhookEndpointModal.svelte
+msgid "We send an HTTPS POST here, signed following the Standard Webhooks specification."
+msgstr ""
+
 #: ../../web/src/routes/+page.svelte
 msgid "We store only encrypted data. We cannot look inside it. So we cannot use it or sell it."
 msgstr ""
@@ -5099,6 +5336,18 @@ msgstr ""
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "We will never wipe your backups, including when the beta ends."
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookSecretModal.svelte
+msgid "Webhook signing secret"
+msgstr ""
+
+#: ../../web/src/lib/components/webhooks/WebhookEndpoints.svelte
+msgid "Webhooks"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/notifications/+page.svelte
+msgid "Webhooks send the same backup events to your own URL as signed JSON, for automation and monitoring tools."
 msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte

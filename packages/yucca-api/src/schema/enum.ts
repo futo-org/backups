@@ -10,6 +10,17 @@ export enum BackupNotificationFrequency {
   StatusChange = 'change',
 }
 
+export enum WebhookDeliveryStatus {
+  Pending = 'pending',
+  Succeeded = 'succeeded',
+  Failed = 'failed',
+}
+
+export enum WebhookDisabledReason {
+  User = 'user',
+  Failing = 'failing',
+}
+
 export enum BackupStatus {
   Incomplete = 'incomplete',
   Complete = 'complete',

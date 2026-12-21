@@ -45,6 +45,16 @@ export enum ApiTokenScope {
   BillingRead = 'billing:read',
 }
 
+export enum WebhookEventType {
+  BackupStarted = 'backup.started',
+  BackupSucceeded = 'backup.succeeded',
+  BackupWarning = 'backup.warning',
+  BackupFailed = 'backup.failed',
+  BackupOverdue = 'backup.overdue',
+  BackupRecovered = 'backup.recovered',
+  Test = 'webhook.test',
+}
+
 export enum DeviceFlowEventType {
   Start = 'START',
   Success = 'SUCCESS',
