@@ -137,7 +137,7 @@ extension AppConfig {
   public func scheduledRunDecision(
     now: Date, calendar: Calendar, machine: () -> MachineState
   ) -> ScheduledRunDecision {
-    guard schedule.isDue(lastRun: scheduleReference, now: now, calendar: calendar) else { return .notDue }
+    guard let due = nextBackup(now: now, calendar: calendar), due <= now else { return .notDue }
     let conditions = backupConditions
     guard !conditions.required.isEmpty else { return .run }
     let unmet = conditions.unmet(in: machine())

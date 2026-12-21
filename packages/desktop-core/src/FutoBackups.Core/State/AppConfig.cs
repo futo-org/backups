@@ -127,6 +127,7 @@ public sealed record AppConfig
     [JsonPropertyName("folders")] public IReadOnlyList<string> Folders { get; init; } = [];
     [JsonPropertyName("excludes")] public IReadOnlyList<string> Excludes { get; init; } = [];
     [JsonPropertyName("schedule")] public Schedule Schedule { get; init; } = Schedule.Daily(12, 0);
+    [JsonPropertyName("pendingRetry")] public BackupRetry? PendingRetry { get; init; }
     [JsonPropertyName("schedulePaused")] public bool SchedulePaused { get; init; }
     [JsonPropertyName("throttle")] public Throttle Throttle { get; init; } = Throttle.Unthrottled;
     [JsonPropertyName("host")] public string Host { get; init; } = string.Empty;
@@ -219,6 +220,7 @@ public sealed record AppConfig
             ServerUrl = url,
             RepositoryId = restored?.Id,
             AccountId = restored?.AccountId,
+            PendingRetry = null,
             LastRun = restored?.LastRun,
             ScheduleAnchor = restored?.ScheduleAnchor,
             FailureNotifiedAt = restored?.FailureNotifiedAt,

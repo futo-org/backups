@@ -184,7 +184,7 @@ final class AppModel {
     }
     config = loaded
     lastError = loadFailure
-    nextRun = loaded.schedule.nextRun(after: loaded.scheduleReference, now: .now, calendar: .current)
+    nextRun = loaded.nextBackup(now: .now, calendar: .current)
     if loadFailure == nil, config.treatExistingFoldersAsOnboarded(at: Date()) {
       saveConfig()
     }
@@ -717,6 +717,9 @@ final class AppModel {
   }
 
   func logout() {
+    config.nextRegularBackup = nil
+    config.pendingRetry = nil
+    saveConfig()
     let serverURL = config.serverURL
     let token = sessionToken
     sessionToken = nil
@@ -841,6 +844,8 @@ final class AppModel {
 
   func setSchedule(_ schedule: Schedule) {
     let previous = config.schedule
+    config.nextRegularBackup = nil
+    config.pendingRetry = nil
     config.schedule = schedule
     config.scheduleAnchor = Date()
     saveConfig()
@@ -930,6 +935,11 @@ final class AppModel {
     }
     guard let engine else { return }
     let configSnapshot = config
+    if config.pendingRetry != nil || config.nextRegularBackup != nil {
+      config.nextRegularBackup = nil
+      config.pendingRetry = nil
+      saveConfig()
+    }
     let generation = sessionGeneration
     activity = .preparing
     operationTask = Task {
@@ -956,6 +966,14 @@ final class AppModel {
         guard generation == self.sessionGeneration else {
           self.finishOperation()
           return
+        }
+        if scheduled, self.config.schedule == configSnapshot.schedule,
+          self.config.repositoryId == configSnapshot.repositoryId
+        {
+          self.config.pendingRetry = BackupRetry.after(record, config: configSnapshot, calendar: .current)
+          if self.config.pendingRetry == nil, let retry = configSnapshot.retry(at: record.startedAt) {
+            self.config.nextRegularBackup = retry.deadline
+          }
         }
         self.config.lastRun = record
         self.saveConfig()
@@ -1434,7 +1452,7 @@ final class AppModel {
   }
 
   private func recomputeNextRun() {
-    nextRun = config.schedule.nextRun(after: config.scheduleReference, now: .now, calendar: .current)
+    nextRun = config.nextBackup(now: .now, calendar: .current)
   }
 
   private func message(for error: Error) -> String? {

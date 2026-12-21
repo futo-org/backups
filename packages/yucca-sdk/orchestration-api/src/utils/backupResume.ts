@@ -1,5 +1,24 @@
 import type { JobDto } from '../dto/job.dto.js';
 import { JobStatus } from '../enum.js';
+import { isConnectivityError } from './connectivity.js';
+
+const retryMinutes = [2, 5, 10, 15, 20];
+
+export const nextUploadRetry = (errors: string[], attempt: number, now: number) => {
+  const minutes = retryMinutes[attempt];
+  if (
+    !minutes ||
+    !isConnectivityError(errors) ||
+    errors.some((message) =>
+      /permission denied|not permitted|unauthori[sz]ed|forbidden|quota|no space|bad password|authentication|certificate|\b(401|403|507)\b/i.test(
+        message,
+      ),
+    )
+  ) {
+    return;
+  }
+  return new Date(now + minutes * 60_000).toISOString();
+};
 
 export const RESUME_BASE_DELAY_MS = 60_000;
 export const RESUME_MAX_DELAY_MS = 60 * 60_000;

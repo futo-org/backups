@@ -212,23 +212,21 @@ public class ScheduledRetryTests
     }
 
     [Fact]
-    public async Task ABackupThatLostTheNetworkAfterResticStartedReadingIsNotTriedAgain()
+    public async Task ALostConnectionAfterReadingRetriesAndCompletesOnce()
     {
         var world = new AppWorld();
         var attempts = 0;
-        world.Engine.Backup = _ =>
-        {
-            attempts++;
-            return Task.FromResult(Unreachable(beforeReading: false));
-        };
+        world.Engine.Backup = _ => Task.FromResult(++attempts == 1 ? Unreachable(beforeReading: false) : Complete());
         var model = await DueAsync(world, NoWait);
 
         model.Tick();
+        Assert.NotNull(model.Config.PendingRetry);
         model.Tick();
 
-        Assert.Equal(1, attempts);
-        Assert.Equal(BackupStatus.Failed, Assert.Single(model.Config.Runs!).Status);
-        Assert.Single(world.Platform.Notices);
+        Assert.Equal(2, attempts);
+        Assert.Equal(BackupStatus.Complete, Assert.Single(model.Config.Runs!).Status);
+        Assert.Empty(world.Platform.Notices);
+        Assert.Null(model.Config.PendingRetry);
         Assert.Null(model.Retry);
     }
 
@@ -504,7 +502,7 @@ public class ScheduledRetryTests
     }
 
     [Fact]
-    public async Task ClosingTheAppWhileWaitingToTryAgainKeepsTheFailureInTheHistoryAndCatchesUpAtTheNextStart()
+    public async Task ClosingTheAppPreservesTheScheduledRetryWithoutRunningEarly()
     {
         var world = new AppWorld();
         var attempts = 0;
@@ -520,9 +518,10 @@ public class ScheduledRetryTests
         var next = await world.SignedInAsync();
         next.Tick();
 
-        Assert.Equal(BackupStatus.Failed, Assert.Single(model.Config.Runs!).Status);
+        Assert.NotNull(next.Retry);
+        Assert.Equal(model.Config.PendingRetry?.At, next.Retry.At);
         Assert.Null(model.Config.LastRun);
-        Assert.Equal(2, attempts);
+        Assert.Equal(1, attempts);
     }
 
     [Fact]

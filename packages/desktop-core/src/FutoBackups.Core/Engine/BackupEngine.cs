@@ -395,6 +395,14 @@ public sealed partial class BackupEngine : IBackupEngine
                 warnings = new BackupWarnings([.. skippedWarnings.Concat(unread.Items).Take(BackupWarnings.ItemLimit)], skippedWarnings.Count + unread.Total, DiskSnapshotPlan.SkippedEveryRun(skipped));
                 message = warnings.Summary ?? ResticOutput.LastItemError(result.Stderr) ?? output.LastError ?? ResticCommand.FailureMessage(result);
             }
+            else if (!cancellation.IsCancellationRequested && result.Stderr.Contains("context canceled", StringComparison.OrdinalIgnoreCase)
+                && result.Stderr.Split('\n').LastOrDefault(line => line.StartsWith("Save(", StringComparison.Ordinal) && line.Contains(") failed:", StringComparison.Ordinal)) is { } failedSave
+                && ConnectionFailures.FromRestic(failedSave) is { } connection)
+            {
+                status = BackupStatus.Failed;
+                message = connection.Message(config.ServerDisplayName);
+                failureDetail = failedSave;
+            }
             else if (result.ExitCode == ResticExitCode.Interrupted)
             {
                 status = BackupStatus.Incomplete;

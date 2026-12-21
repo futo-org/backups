@@ -77,10 +77,10 @@ public class BackupRetryTests
     }
 
     [Fact]
-    public void AnOutageAfterResticStartedReadingIsNotTriedAgain()
+    public void AnOutageBeforeOrAfterReadingIsRetriedUnlessCancelled()
     {
         Assert.True(BackupRetry.IsWorthRetrying(Failure(Unreachable)));
-        Assert.False(BackupRetry.IsWorthRetrying(Failure(Unreachable, beforeReading: false)));
+        Assert.True(BackupRetry.IsWorthRetrying(Failure(Unreachable, beforeReading: false)));
         Assert.False(BackupRetry.IsWorthRetrying(Failure(Unreachable) with { Status = BackupStatus.Cancelled }));
     }
 

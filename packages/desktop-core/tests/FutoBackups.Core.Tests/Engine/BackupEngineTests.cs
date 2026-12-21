@@ -587,6 +587,20 @@ public class BackupEngineTests
     }
 
     [Fact]
+    public async Task TransportFailureDuringACheckpointIsNotAUserStop()
+    {
+        var fixture = new EngineFixture();
+        fixture.Restic.Handler = (invocation, _, _) => invocation.Arguments[0] == "backup"
+            ? Result(ResticExitCode.Interrupted, stderr: "Save(<index/123>) failed: unexpected HTTP response (502): 502 Bad Gateway\nFatal: unable to save snapshot: context canceled\n")
+            : Result(0);
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.True(BackupRetry.IsWorthRetrying(record));
+        Assert.DoesNotContain("forget", fixture.Restic.Commands);
+    }
+
+    [Fact]
     public async Task ResticStoppedByTheSystemsSignalIsRecordedAsInterruptedAndDoesNotPrune()
     {
         var fixture = new EngineFixture();

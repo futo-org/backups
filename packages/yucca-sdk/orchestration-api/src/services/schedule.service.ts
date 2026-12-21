@@ -67,10 +67,17 @@ export class ScheduleService implements BeforeApplicationShutdown {
     private readonly config: ConfigRepository,
     private readonly repository: RepositoryRepository,
     private readonly backend: BackendRepository,
-  ) {}
+  ) {
+    this.jobs.onUploadRetry = (repositoryId) => {
+      this.planUploadRetries(repositoryId).catch((error: unknown) =>
+        this.telemetry.submitStructuredLog('Could not schedule retry', { repositoryId, error }),
+      );
+    };
+  }
 
   private readonly cronJobs = new Set<string>();
   private cronSync: Promise<void> = Promise.resolve();
+  private readonly uploadRetries = new Map<string, NodeJS.Timeout>();
   private readonly pendingResumes = new Map<string, NodeJS.Timeout>();
   private readonly reportedSchedules = new Map<string, string>();
   private readonly schedulesToClear = new Set<string>();
@@ -78,11 +85,16 @@ export class ScheduleService implements BeforeApplicationShutdown {
   private scheduleReports: Promise<void> = Promise.resolve();
 
   beforeApplicationShutdown() {
+    this.jobs.onUploadRetry = undefined;
     for (const timer of this.pendingResumes.values()) {
       clearTimeout(timer);
     }
 
     this.pendingResumes.clear();
+    for (const timer of this.uploadRetries.values()) {
+      clearTimeout(timer);
+    }
+    this.uploadRetries.clear();
     clearTimeout(this.reportRetry);
     this.reportRetry = undefined;
   }
@@ -93,6 +105,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
     }
 
     try {
+      await this.planUploadRetries();
       for (const repositoryId of await this.jobs.getInterruptedRepositoryIds(JobName.RepositoryBackup)) {
         if (!this.pendingResumes.has(repositoryId)) {
           await this.scheduleResume(repositoryId);
@@ -101,6 +114,41 @@ export class ScheduleService implements BeforeApplicationShutdown {
     } catch (error) {
       this.telemetry.submitStructuredLog('Failed to look for interrupted backups', { error });
     }
+  }
+
+  private async planUploadRetries(repositoryId?: string) {
+    if (!this.moduleConfig.hasLock()) {
+      return;
+    }
+    for (const retry of await this.jobs.pendingUploadRetries(repositoryId)) {
+      clearTimeout(this.uploadRetries.get(retry.repositoryId));
+      const timer = setTimeout(
+        () => {
+          this.uploadRetries.delete(retry.repositoryId);
+          this.retryUpload(retry).catch((error: unknown) =>
+            this.telemetry.submitStructuredLog('Failed to retry scheduled backup', {
+              repositoryId: retry.repositoryId,
+              error,
+            }),
+          );
+        },
+        Math.max(0, Date.parse(retry.retryAt) - Date.now()),
+      );
+      timer.unref();
+      this.uploadRetries.set(retry.repositoryId, timer);
+    }
+  }
+
+  private async retryUpload(retry: Awaited<ReturnType<JobRepository['pendingUploadRetries']>>[number]) {
+    const schedule = await this.schedule.get(retry.scheduleId);
+    if (!schedule || schedule.paused || !schedule.repositories.includes(retry.repositoryId)) {
+      return;
+    }
+    const repository = await this.repository.get(retry.repositoryId);
+    if (!repository || repository.restoreOnly || !this.moduleConfig.hasLock()) {
+      return;
+    }
+    await this.jobs.queueUploadRetry(retry);
   }
 
   private async scheduleResume(repositoryId: string) {
@@ -280,6 +328,15 @@ export class ScheduleService implements BeforeApplicationShutdown {
   }
 
   async onEvent(event: GatewayEvent) {
+    if (
+      event.type === 'JobUpdate' &&
+      event.job.name === JobName.RepositoryBackup &&
+      event.job.status === JobStatus.Failed
+    ) {
+      await this.planUploadRetries(event.repositoryId);
+      return;
+    }
+
     if (event.type === 'ScheduleCreate') {
       await this.syncCronJob(event.schedule.id);
       return;
@@ -430,7 +487,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
     const toQueue = writable.filter((repositoryId) => !active.includes(repositoryId));
 
     const jobIds = await this.jobs.queueAll(
-      toQueue.map((repositoryId) => ({ name: JobName.RepositoryBackup, data: { repositoryId } })),
+      toQueue.map((repositoryId) => ({ name: JobName.RepositoryBackup, data: { repositoryId, scheduleId: id } })),
     );
 
     for (const repositoryId of skipped) {

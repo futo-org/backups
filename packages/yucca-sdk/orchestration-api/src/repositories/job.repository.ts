@@ -15,6 +15,7 @@ import { DB } from '../schema/index.js';
 import { JobTable } from '../schema/tables/job.table.js';
 import { SupportModeService } from '../services/supportMode.service.js';
 import { TelemetryService } from '../services/telemetry.service.js';
+import { nextUploadRetry } from '../utils/backupResume.js';
 import type { BackupJobs } from '../utils/backupState.js';
 import { explainConnectivityFailure } from '../utils/connectivity.js';
 import {
@@ -59,6 +60,7 @@ const finishedStatuses = new Set([
   JobStatus.Incomplete,
 ]);
 const activeStatuses = [JobStatus.Queued, JobStatus.Running];
+const backupQueueLock = `futo_backups_jobs:${JobName.RepositoryBackup}`;
 
 const toQueuedJob = ({ name, data }: JobItem) => {
   const id = randomUUID();
@@ -84,6 +86,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
     ctx?: JobContext;
     lastProgressTick?: JobProgressDto;
   };
+  onUploadRetry?: (repositoryId: string) => void;
   private stopped = false;
   private activeJobs = new Map<string, PromiseWithResolvers<Job>>();
   private remoteProgress = new Map<string, JobProgressDto>();
@@ -219,15 +222,41 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       return [];
     }
 
-    const jobs = await this.db
-      .insertInto('futo_backups_jobs')
-      .values(items.map((item) => toQueuedJob(item)))
-      .returningAll()
-      .execute();
+    const rows = items.map((item) => toQueuedJob(item));
+    const backups = rows.filter((row) => row.name === JobName.RepositoryBackup);
+    if (backups.length === 0) {
+      const jobs = await this.db.insertInto('futo_backups_jobs').values(rows).returningAll().execute();
+      this.onQueued(jobs);
+      return jobs.map((job) => job.id);
+    }
 
+    const { jobs, ids } = await this.database.withLock(backupQueueLock, async (trx) => {
+      const active = await trx
+        .selectFrom('futo_backups_jobs')
+        .select(['repositoryId', 'id', 'data'])
+        .where('name', '=', JobName.RepositoryBackup)
+        .where(
+          'repositoryId',
+          'in',
+          backups.map((row) => row.repositoryId),
+        )
+        .where('status', 'in', activeStatuses)
+        .execute();
+      const retries = new Map(
+        active
+          .filter(({ data }) => 'retryAttempt' in data && data.retryAttempt)
+          .map(({ repositoryId, id }) => [repositoryId, id]),
+      );
+      const ids = rows.map((row) =>
+        row.name === JobName.RepositoryBackup ? (retries.get(row.repositoryId) ?? row.id) : row.id,
+      );
+      const pending = rows.filter((row, i) => row.id === ids[i]);
+      const jobs =
+        pending.length > 0 ? await trx.insertInto('futo_backups_jobs').values(pending).returningAll().execute() : [];
+      return { jobs, ids };
+    });
     this.onQueued(jobs);
-
-    return jobs.map((job) => job.id);
+    return ids;
   }
 
   async queueUnlessActive(item: JobItem) {
@@ -438,6 +467,66 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       .execute();
 
     return jobs.map((job) => toJobDto(job));
+  }
+
+  async pendingUploadRetries(repositoryId?: string) {
+    const latest = await this.db
+      .selectFrom('futo_backups_jobs')
+      .distinctOn('repositoryId')
+      .select(['id', 'repositoryId', 'status', 'data'])
+      .where('name', '=', JobName.RepositoryBackup)
+      .$if(!!repositoryId, (q) => q.where('repositoryId', '=', repositoryId!))
+      .orderBy('repositoryId')
+      .orderBy('queuedAt', 'desc')
+      .orderBy('sequence', 'desc')
+      .execute();
+    return latest.flatMap(({ id, repositoryId, status, data }) =>
+      status === JobStatus.Failed && 'scheduleId' in data && data.scheduleId && data.retryAt
+        ? [
+            {
+              id,
+              repositoryId,
+              scheduleId: data.scheduleId,
+              retryAt: data.retryAt,
+              retryAttempt: (data.retryAttempt ?? 0) + 1,
+            },
+          ]
+        : [],
+    );
+  }
+
+  async queueUploadRetry({
+    id,
+    repositoryId,
+    scheduleId,
+    retryAttempt,
+  }: {
+    id: string;
+    repositoryId: string;
+    scheduleId: string;
+    retryAttempt: number;
+  }) {
+    const job = await this.database.withLock(backupQueueLock, async (trx) => {
+      const latest = await trx
+        .selectFrom('futo_backups_jobs')
+        .select(['id', 'status'])
+        .where('repositoryId', '=', repositoryId)
+        .where('name', '=', JobName.RepositoryBackup)
+        .orderBy('queuedAt', 'desc')
+        .orderBy('sequence', 'desc')
+        .executeTakeFirst();
+      if (latest?.id !== id || latest.status !== JobStatus.Failed) {
+        return;
+      }
+      return trx
+        .insertInto('futo_backups_jobs')
+        .values(toQueuedJob({ name: JobName.RepositoryBackup, data: { repositoryId, scheduleId, retryAttempt } }))
+        .returningAll()
+        .executeTakeFirstOrThrow();
+    });
+    if (job) {
+      this.onQueued([job]);
+    }
   }
 
   async getInterruptedRepositoryIds(name: JobName) {
@@ -741,6 +830,20 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
         await this.explainConnectivity(ctx, error);
       }
 
+      if (
+        job.name === JobName.RepositoryBackup &&
+        'scheduleId' in job.data &&
+        job.data.scheduleId &&
+        !ctx.signal.aborted &&
+        getJobStatus(error) === JobStatus.Failed
+      ) {
+        const retryAt = nextUploadRetry(ctx.outcome.errors, job.data.retryAttempt ?? 0, Date.now());
+        if (retryAt) {
+          job = { ...job, data: { ...job.data, retryAt } };
+          ctx.log({ message_type: 'error', error: { message: `Next scheduled retry at ${retryAt}` } });
+        }
+      }
+
       if (support) {
         ctx.outcome.support = await support.finish();
       }
@@ -748,6 +851,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       await new Promise<void>((done) => ctx.logWriter.end(done));
 
       const updateSet = {
+        data: job.data,
         status: getJobStatus(error),
         outcome: ctx.outcome,
         end: new Date(),
@@ -780,6 +884,9 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       job: { name: job.name, status: job.status, outcome: ctx.outcome, end: job.end?.toISOString() },
     });
 
+    if (job.status === JobStatus.Failed && 'retryAt' in job.data && job.data.retryAt) {
+      this.onUploadRetry?.(job.repositoryId);
+    }
     this.settle(job, error);
   }
 

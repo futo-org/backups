@@ -171,3 +171,30 @@ func firstDueCheckWaits(schedule: Schedule, lastRun: Date, now: Date, days: Int)
   #expect(decoded.keepsAwake == false)
   #expect(decoded.waitingForConditionsSince == original.waitingForConditionsSince)
 }
+
+@Test func retrySurvivesRestartAndYieldsToScheduleAndConditions() throws {
+  var config = AppConfig.defaults(host: "test", home: "/home")
+  config.repositoryId = "repo"
+  config.schedule = .hourly
+  let now = date(1)
+  var run = RunRecord(
+    startedAt: now, finishedAt: now, status: .failed, message: ConnectionFailure.unreachable.message(server: "test"))
+  config.pendingRetry = BackupRetry.after(run, config: config, calendar: calendar)
+  config.lastRun = run
+  config = try JSONDecoder().decode(AppConfig.self, from: JSONEncoder().encode(config))
+  #expect(config.nextBackup(now: now, calendar: calendar) == now.addingTimeInterval(120))
+  #expect(config.scheduledRunDecision(now: now, calendar: calendar, machine: { desk }) == .notDue)
+  #expect(config.scheduledRunDecision(now: now.addingTimeInterval(120), calendar: calendar, machine: { desk }) == .run)
+  config.conditions = BackupConditions(power: true)
+  #expect(
+    config.scheduledRunDecision(now: now.addingTimeInterval(120), calendar: calendar, machine: { couch })
+      == .wait(unmet: [.power]))
+  #expect(config.retry(at: now.addingTimeInterval(3600)) == nil)
+  run.message = "Permission denied"
+  #expect(BackupRetry.after(run, config: config, calendar: calendar) == nil)
+  run.message = ConnectionFailure.offline.message(server: "test")
+  run.status = .cancelled
+  #expect(BackupRetry.after(run, config: config, calendar: calendar) == nil)
+  config.schedule = .manual
+  #expect(config.nextBackup(now: now, calendar: calendar) == nil)
+}

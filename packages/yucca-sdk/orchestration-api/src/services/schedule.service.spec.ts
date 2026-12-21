@@ -39,7 +39,7 @@ const createJobRepository = (db: Kysely<DB>, events = noEvents) =>
     {} as never,
     {} as never,
     {} as never,
-    {} as never,
+    new DatabaseRepository(db, new StorageRepository(), LoggingRepository.create()),
   );
 
 const createService = (
@@ -429,6 +429,87 @@ describe(ScheduleService.name, () => {
     afterEach(() => {
       resumer.beforeApplicationShutdown();
       jest.useRealTimers();
+    });
+
+    it('rebuilds the pending retry on restart and lets a newer manual backup supersede it', async () => {
+      const repositoryId = await createRepositoryWithBackups({ status: JobStatus.Failed, ranFor: minutesToMs(14) });
+      const { schedule } = await resumer.createSchedule({
+        name: 'Nightly',
+        paused: false,
+        cron: '@daily',
+        repositories: [repositoryId],
+      });
+      const retryAt = new Date(Date.now() + 120_000).toISOString();
+      await db
+        .updateTable('futo_backups_jobs')
+        .set({ data: { repositoryId, scheduleId: schedule.id, retryAt } })
+        .where('repositoryId', '=', repositoryId)
+        .execute();
+      await resumer.resumeInterruptedBackups();
+      await jest.advanceTimersByTimeAsync(119_999);
+      expect(await getQueuedBackups(repositoryId)).toEqual([]);
+      const jobs = createJobRepository(db);
+      const [retry] = await jobs.pendingUploadRetries(repositoryId);
+      await jobs.queue({ name: JobName.RepositoryBackup, data: { repositoryId } });
+      await jobs.queueUploadRetry(retry);
+      expect(await getQueuedBackups(repositoryId)).toEqual([{ data: { repositoryId } }]);
+    });
+
+    it('fires the saved timer after restart', async () => {
+      const repositoryId = await createRepositoryWithBackups({ status: JobStatus.Failed, ranFor: minutesToMs(14) });
+      const { schedule } = await resumer.createSchedule({
+        name: 'Daily',
+        paused: false,
+        cron: '@daily',
+        repositories: [repositoryId],
+      });
+      const retryAt = new Date(Date.now() + 120_000).toISOString();
+      await db
+        .updateTable('futo_backups_jobs')
+        .set({ data: { repositoryId, scheduleId: schedule.id, retryAt } })
+        .where('repositoryId', '=', repositoryId)
+        .execute();
+      const queued = Promise.withResolvers<void>();
+      const restarted = createService(db, registry, {
+        publish: (event) => {
+          if (event.type === 'JobCreate') {
+            queued.resolve();
+          }
+        },
+      });
+      try {
+        await restarted.resumeInterruptedBackups();
+        await jest.advanceTimersByTimeAsync(120_000);
+        await queued.promise;
+        expect(await getQueuedBackups(repositoryId)).toEqual([
+          { data: { repositoryId, scheduleId: schedule.id, retryAttempt: 1 } },
+        ]);
+      } finally {
+        restarted.beforeApplicationShutdown();
+      }
+    });
+
+    it('queues at most one retry of a scheduled failure', async () => {
+      const repositoryId = await createRepositoryWithBackups({ status: JobStatus.Failed, ranFor: minutesToMs(14) });
+      const { schedule } = await resumer.createSchedule({
+        name: 'Nightly',
+        paused: false,
+        cron: '@daily',
+        repositories: [repositoryId],
+      });
+      const retryAt = new Date().toISOString();
+      await db
+        .updateTable('futo_backups_jobs')
+        .set({ data: { repositoryId, scheduleId: schedule.id, retryAt } })
+        .where('repositoryId', '=', repositoryId)
+        .execute();
+      const jobs = createJobRepository(db);
+      const [retry] = await jobs.pendingUploadRetries(repositoryId);
+      await jobs.queueUploadRetry(retry);
+      await jobs.queueUploadRetry(retry);
+      expect(await getQueuedBackups(repositoryId)).toEqual([
+        { data: { repositoryId, scheduleId: schedule.id, retryAttempt: 1 } },
+      ]);
     });
 
     it('queues a resumed backup only for repositories whose latest backup was interrupted, after a short delay', async () => {

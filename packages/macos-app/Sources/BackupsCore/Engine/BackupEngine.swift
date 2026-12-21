@@ -383,8 +383,18 @@ public actor BackupEngine {
         } else {
           status = .failed
           let detail = ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode)
-          message = ErrorMessage.resticText(detail, server: config.serverDisplayName)
-          failureDetail = detail
+          if !Task.isCancelled, detail.contains("context canceled"),
+            let line = result.stderr.split(separator: "\n").last(where: {
+              $0.hasPrefix("Save(") && $0.contains(") failed:")
+            }),
+            let connection = ConnectionFailure(resticError: String(line))
+          {
+            message = connection.message(server: config.serverDisplayName)
+            failureDetail = String(line)
+          } else {
+            message = ErrorMessage.resticText(detail, server: config.serverDisplayName)
+            failureDetail = detail
+          }
         }
         var pruneInterrupted = false
         let retention = config.snapshotRetention
