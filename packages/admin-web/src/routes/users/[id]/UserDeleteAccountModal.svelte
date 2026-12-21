@@ -35,8 +35,9 @@
 >
   <div class="flex flex-col gap-4">
     <Text size="small">
-      {user.email} is disabled and signed out now, and any open subscription ends immediately. Every repository and backup
-      is permanently purged from storage within a day, then the account is removed. This cannot be undone.
+      {user.email} will be disabled and signed out, and any open subscription will end immediately. Every repository and backup
+      will be permanently purged once the deletion delay has passed (at least a day by default), then the account will be
+      removed. This cannot be undone.
     </Text>
     <Field
       label="Also delete from auth provider"

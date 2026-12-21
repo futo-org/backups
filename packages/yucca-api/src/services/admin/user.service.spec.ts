@@ -153,6 +153,27 @@ describe(UserService.name, () => {
       await sut.deleteAccount(auth, 'user-1', { reason: 'GDPR request', deleteFromAuthProvider: true });
 
       expect(clerk.deleteUser).toHaveBeenCalledWith('sub-1');
+      expect(clerk.deleteUser.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.user.requestDeletion.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('does not schedule the deletion when Clerk refuses', async () => {
+      clerk.deleteUser.mockRejectedValue(new Error('Clerk down') as never);
+
+      await expect(
+        sut.deleteAccount(auth, 'user-1', { reason: 'GDPR request', deleteFromAuthProvider: true }),
+      ).rejects.toThrow('Clerk down');
+      expect(mocks.user.requestDeletion).not.toHaveBeenCalled();
+    });
+
+    it('does not schedule the deletion when billing cannot be closed', async () => {
+      billingAdmin.closeForAccountDeletion.mockRejectedValue(new ConflictException() as never);
+
+      await expect(
+        sut.deleteAccount(auth, 'user-1', { reason: 'GDPR request', deleteFromAuthProvider: false }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(mocks.user.requestDeletion).not.toHaveBeenCalled();
     });
 
     it('refuses before changing anything when Clerk is not configured', async () => {

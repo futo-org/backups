@@ -48,9 +48,6 @@ export class AccountDeletionService {
       await rgw.purgeBucket(id);
     }
 
-    await this.users.deleteAccount(
-      userId,
-      repositories.map(({ id }) => id),
-    );
+    await this.users.deleteAccount(userId, [...new Set(repositories.map(({ id }) => id))]);
   }
 }
