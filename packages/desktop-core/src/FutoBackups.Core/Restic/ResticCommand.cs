@@ -15,6 +15,8 @@ public sealed record ResticContext(
     int? WalkConcurrency = null,
     int? ReadConcurrency = null)
 {
+    public int BackupConnections { get; init; } = Connections;
+
     public const int MinPackSizeMiB = 4;
     public const int MaxPackSizeMiB = 128;
 }
@@ -31,7 +33,7 @@ public static class ResticCommand
 
     public static ResticInvocation Backup(ResticContext context, IReadOnlyList<string> paths, IReadOnlyList<string> excludes, string host, DesktopPlatform platform, IReadOnlyList<string>? tags = null)
     {
-        var backup = ResticCli.Backup().In(context).Host(host).GroupBy("host").ExcludeCaches();
+        var backup = ResticCli.Backup().In(context with { Connections = context.BackupConnections }).Host(host).GroupBy("host").ExcludeCaches();
         if (platform.ExcludesCloudFiles)
         {
             backup.ExcludeCloudFiles();
