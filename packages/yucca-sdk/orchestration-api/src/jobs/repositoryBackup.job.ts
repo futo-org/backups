@@ -14,7 +14,7 @@ import { ResticRepository } from '../repositories/restic.repository.js';
 import { RepositoryService } from '../services/repository.service.js';
 import { TelemetryService } from '../services/telemetry.service.js';
 import { assertWritable, getTaskStatus, ScopedExcludesUnsupportedError, TaskWarningsError } from '../utils/errors.js';
-import { buildExcludeScopes, hasExclusions, isWithin } from '../utils/exclude.js';
+import { buildExcludeScopes, escapeGlob, hasExclusions, isWithin } from '../utils/exclude.js';
 import { getSelectedImmichLibraries } from '../utils/immich.js';
 import type { JobHandler } from '../utils/types.js';
 import { JobContext } from './jobContext.js';
@@ -115,7 +115,7 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
             statePath,
             repositoryId,
             before,
-            ...excludePaths.flatMap((path) => ['--exclude', path]),
+            ...excludePaths.flatMap((path) => ['--exclude', escapeGlob(path)]),
             ...paths,
           ],
           {
