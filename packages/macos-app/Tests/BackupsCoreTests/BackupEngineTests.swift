@@ -2615,6 +2615,83 @@ private let skippedFiles = CloudOnlySkip(
   #expect(!backupArgs.contains("--read-concurrency"))
 }
 
+struct BackupConnectionsCase: Sendable {
+  var session = 16
+  var bytesPerSec: Int
+  var quietHours = ""
+  var packSizeMiB = 16
+  var chosen: Int?
+  var expected: Int
+}
+
+private let mebibyte = 1024 * 1024
+private let maximumLimit = UploadLimit.maxKilobytesPerSecond * 1024
+
+@Test(
+  "backup connections follow a constant upload limit",
+  arguments: [
+    BackupConnectionsCase(bytesPerSec: 0, expected: 16),
+    BackupConnectionsCase(bytesPerSec: 1, expected: 2),
+    BackupConnectionsCase(bytesPerSec: mebibyte / 2, expected: 2),
+    BackupConnectionsCase(bytesPerSec: mebibyte, expected: 2),
+    BackupConnectionsCase(bytesPerSec: 4 * mebibyte, expected: 2),
+    BackupConnectionsCase(bytesPerSec: 4 * mebibyte + 1, expected: 3),
+    BackupConnectionsCase(bytesPerSec: 6 * mebibyte, expected: 3),
+    BackupConnectionsCase(bytesPerSec: 10 * mebibyte, expected: 5),
+    BackupConnectionsCase(bytesPerSec: 32 * mebibyte, expected: 16),
+    BackupConnectionsCase(bytesPerSec: 100 * mebibyte, expected: 16),
+    BackupConnectionsCase(session: 64, bytesPerSec: 100 * mebibyte, expected: 50),
+    BackupConnectionsCase(bytesPerSec: maximumLimit, expected: 16),
+    BackupConnectionsCase(bytesPerSec: .max, expected: 16),
+    BackupConnectionsCase(session: 4, bytesPerSec: 10 * mebibyte, expected: 4),
+    BackupConnectionsCase(session: 1, bytesPerSec: mebibyte, expected: 1),
+    BackupConnectionsCase(bytesPerSec: 10 * mebibyte, packSizeMiB: 64, expected: 2),
+    BackupConnectionsCase(bytesPerSec: 32 * mebibyte, packSizeMiB: 64, expected: 4),
+    BackupConnectionsCase(bytesPerSec: 4 * mebibyte, packSizeMiB: 4, expected: 8),
+    BackupConnectionsCase(bytesPerSec: mebibyte, quietHours: "22:00-06:00", expected: 16),
+    BackupConnectionsCase(bytesPerSec: mebibyte, quietHours: "00:00-00:00", expected: 16),
+    BackupConnectionsCase(bytesPerSec: mebibyte, quietHours: "22:00-25:00", expected: 2),
+    BackupConnectionsCase(bytesPerSec: mebibyte, quietHours: "garbage", expected: 2),
+    BackupConnectionsCase(session: 12, bytesPerSec: mebibyte, chosen: 12, expected: 12),
+  ])
+func backupConnectionsFollowAConstantUploadLimit(_ testCase: BackupConnectionsCase) {
+  let session = ResticContext(
+    repository: "rest:http://127.0.0.1:4000", password: "secret", cacheDirectory: URL(fileURLWithPath: "/cache"),
+    home: "/Users/test", connections: testCase.session, packSizeMiB: testCase.packSizeMiB)
+  var config = testConfig()
+  config.throttle = Throttle(bytesPerSec: testCase.bytesPerSec, quietHours: testCase.quietHours)
+  config.uploadConnections = testCase.chosen
+  var expected = session
+  expected.connections = testCase.expected
+  #expect(BackupEngine.backupContext(from: session, config: config) == expected)
+}
+
+@Test(arguments: [(Int?.none, 16, "2", "16"), (nil, 1, "2", "16"), (12, 16, "12", "12")])
+func uploadLimitReducesOnlyTheBackupCommandsConnections(
+  chosen: Int?, packSizeMiB: Int, backupConnections: String, otherConnections: String
+) async throws {
+  let fixture = makeFixture(connectionsMath: "16", packSizeMiB: packSizeMiB)
+  fixture.restic.set(ResticScript(lines: [summaryLine]), for: "backup")
+  fixture.restic.set(ResticScript(stdout: statsStdout), for: "stats")
+  let engine = BackupEngine(environment: fixture.environment)
+  var config = testConfig()
+  config.throttle = Throttle(bytesPerSec: mebibyte)
+  config.uploadConnections = chosen
+  _ = try await engine.backup(config: config) { _ in }
+  _ = try await engine.restore(config: config, snapshotId: "snap-1", items: restoreItems) { _ in }
+  let connections = fixture.restic.invocations().filter { $0.arguments.first != "version" }.map {
+    [$0.arguments[0], argumentAfter($0.arguments, "--option")]
+  }
+  #expect(
+    connections == [
+      ["unlock", "rest.connections=\(otherConnections)"],
+      ["backup", "rest.connections=\(backupConnections)"],
+      ["forget", "rest.connections=\(otherConnections)"],
+      ["stats", "rest.connections=\(otherConnections)"],
+      ["restore", "rest.connections=\(otherConnections)"],
+    ])
+}
+
 @Test func diskSnapshotBackupReportsRemovingTheSnapshotBeforeTidyingUp() async throws {
   let snapshots = FakeDiskSnapshots()
   let snapshot = makeSnapshotFixture(diskSnapshots: snapshots)
