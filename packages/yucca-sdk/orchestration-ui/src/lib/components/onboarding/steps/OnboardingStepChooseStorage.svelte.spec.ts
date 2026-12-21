@@ -4,8 +4,9 @@ import {
 } from '$lib/fetch-client';
 import { configureYucca } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import { billingKeys } from '$lib/services/billing.service';
 import { setLocale } from '@immich/ui';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import OnboardingStepChooseStorage from './OnboardingStepChooseStorage.svelte';
@@ -92,11 +93,17 @@ it('links to the pricing on the FUTO Backups web app', async () => {
 });
 
 it('keeps S3 storage free when the FUTO Cloud price cannot be read', async () => {
+  queryClient.setQueryDefaults(billingKeys.pricing, { retry: false });
+  onTestFinished(() => queryClient.setQueryDefaults(billingKeys.pricing, {}));
   vi.mocked(futoBackupsGetBillingPricing).mockRejectedValue(
     new Error('offline'),
   );
   await render(OnboardingStepChooseStorage, { onConfirm: () => {} });
 
+  expect(futoBackupsGetBillingPricing).toHaveBeenCalled();
+  await expect
+    .poll(() => queryClient.getQueryState(billingKeys.pricing)?.status)
+    .toBe('error');
   await expect
     .element(page.getByText('You only pay your storage provider.'))
     .toBeVisible();
