@@ -1,7 +1,8 @@
 import { FAMILY_REJOIN_WAIT_MS } from '@common/server';
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, NotImplementedException } from '@nestjs/common';
 import { UserFamilyLiftWaitRequestDto, UserFamilyResponseDto } from 'src/dto/admin/family.dto.js';
 import {
+  UserAccountDeletionRequestDto,
   UserDiscordLinkDto,
   UserDiscordLinkRequestDto,
   UserGetResponseDto,
@@ -12,10 +13,12 @@ import {
 } from 'src/dto/admin/user.dto.js';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
+import { ClerkRepository } from 'src/repositories/clerk.repository.js';
 import { DiscordLinkRepository } from 'src/repositories/discordLink.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { AuditAction } from 'src/schema/enum.js';
+import { BillingAdminService } from 'src/services/admin/billingAdmin.service.js';
 import { resolveLimit } from 'src/utils/pagination.js';
 
 @Injectable()
@@ -25,6 +28,8 @@ export class UserService {
     private readonly sessions: SessionRepository,
     private readonly discordLinks: DiscordLinkRepository,
     private readonly billingAccounts: BillingAccountRepository,
+    private readonly billingAdmin: BillingAdminService,
+    private readonly clerk: ClerkRepository,
   ) {}
 
   list(query: UserListQueryDto): Promise<UserListResponseDto> {
@@ -101,6 +106,12 @@ export class UserService {
   }
 
   async update(id: string, dto: UserUpdateRequestDto): Promise<UserUpdateResponseDto> {
+    if (dto.disabled === false) {
+      const { deletionRequestedAt } = await this.users.get(id);
+      if (deletionRequestedAt) {
+        throw new ConflictException('This account is being deleted');
+      }
+    }
     if (dto.disabled === true) {
       await this.sessions.deleteByUser(id);
     }
@@ -118,6 +129,29 @@ export class UserService {
     }
 
     await this.users.delete(id);
+  }
+
+  async deleteAccount(auth: AuthDto, id: string, { reason, deleteFromAuthProvider }: UserAccountDeletionRequestDto) {
+    if (deleteFromAuthProvider && !this.clerk.isConfigured()) {
+      throw new NotImplementedException('CLERK_SECRET_KEY is not configured');
+    }
+
+    const user = await this.users.get(id);
+    await this.billingAdmin.closeForAccountDeletion({ userId: id, staffSub: auth.sub, reason });
+    await this.users.requestDeletion(id, {
+      action: AuditAction.DeleteAccount,
+      userId: id,
+      detail: {
+        staffSub: auth.sub,
+        reason,
+        user: { id, sub: user.sub, email: user.email },
+        deleteFromAuthProvider,
+      },
+    });
+
+    if (deleteFromAuthProvider) {
+      await this.clerk.deleteUser(user.sub);
+    }
   }
 }
 

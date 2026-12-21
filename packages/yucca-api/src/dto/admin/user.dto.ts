@@ -1,5 +1,6 @@
 import { isoDatetimeToDate, singleLineText } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
+import { StaffReasonSchema } from 'src/dto/admin/billing.dto.js';
 import { CursorPaginationSchema, SortOrderSchema } from 'src/dto/pagination.dto.js';
 import { z } from 'zod';
 
@@ -11,6 +12,7 @@ const UserSchema = z
     email: z.string(),
     disabled: z.boolean(),
     createdAt: isoDatetimeToDate,
+    deletionRequestedAt: isoDatetimeToDate.nullable().describe('Set once staff asked to delete the account and its data'),
   })
   .meta({ id: 'UserDto' });
 
@@ -54,6 +56,13 @@ const UserDiscordLinkRequestSchema = z
 
 const UserUpdateRequestSchema = z.object({ disabled: z.boolean().optional() }).meta({ id: 'UserUpdateRequestDto' });
 
+const UserAccountDeletionRequestSchema = z
+  .object({
+    reason: StaffReasonSchema,
+    deleteFromAuthProvider: z.boolean().describe('Also delete the account at the identity provider (Clerk)'),
+  })
+  .meta({ id: 'UserAccountDeletionRequestDto' });
+
 const UserUpdateResponseSchema = z.object({ user: UserSchema }).meta({ id: 'UserUpdateResponseDto' });
 
 export class UserDto extends createZodDto(UserSchema) {}
@@ -63,4 +72,5 @@ export class UserDiscordLinkDto extends createZodDto(UserDiscordLinkSchema) {}
 export class UserGetResponseDto extends createZodDto(UserGetResponseSchema) {}
 export class UserDiscordLinkRequestDto extends createZodDto(UserDiscordLinkRequestSchema) {}
 export class UserUpdateRequestDto extends createZodDto(UserUpdateRequestSchema) {}
+export class UserAccountDeletionRequestDto extends createZodDto(UserAccountDeletionRequestSchema) {}
 export class UserUpdateResponseDto extends createZodDto(UserUpdateResponseSchema) {}

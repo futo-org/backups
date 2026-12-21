@@ -8,13 +8,17 @@ const MAX_ATTEMPTS = 5;
 const userSchema = z.object({ id: z.string(), external_id: z.string().nullable() });
 
 // api.clerk.com sits behind Cloudflare, which rejects some default client user agents (error 1010).
-const USER_AGENT = 'futo-backups-clerk-import';
+const USER_AGENT = 'futo-backups';
 
 export class ClerkRepository implements ClerkUserStore {
   constructor(
-    private readonly secretKey: string,
+    private readonly secretKey?: string,
     private readonly baseUrl = 'https://api.clerk.com/v1',
   ) {}
+
+  isConfigured(): boolean {
+    return !!this.secretKey;
+  }
 
   async listUsers(): Promise<ClerkUserRef[]> {
     const users: ClerkUserRef[] = [];
@@ -35,7 +39,20 @@ export class ClerkRepository implements ClerkUserStore {
     userSchema.parse(await this.request('PATCH', `/users/${encodeURIComponent(clerkId)}`, input));
   }
 
+  async deleteUser(clerkId: string): Promise<void> {
+    const path = `/users/${encodeURIComponent(clerkId)}`;
+    const response = await this.send('DELETE', path);
+    if (response.status === 404) {
+      return;
+    }
+    await parse(response, 'DELETE', path);
+  }
+
   private async request(method: string, path: string, body?: unknown): Promise<unknown> {
+    return parse(await this.send(method, path, body), method, path);
+  }
+
+  private async send(method: string, path: string, body?: unknown): Promise<Response> {
     for (let attempt = 1; ; attempt++) {
       const response = await fetch(`${this.baseUrl}${path}`, {
         method,
@@ -53,12 +70,16 @@ export class ClerkRepository implements ClerkUserStore {
         continue;
       }
 
-      const text = await response.text();
-      if (!response.ok) {
-        throw new Error(`Clerk ${method} ${path.split('?')[0]} failed with ${response.status}: ${text}`);
-      }
-
-      return JSON.parse(text) as unknown;
+      return response;
     }
   }
 }
+
+const parse = async (response: Response, method: string, path: string): Promise<unknown> => {
+  const text = await response.text();
+  if (!response.ok) {
+    throw new Error(`Clerk ${method} ${path.split('?')[0]} failed with ${response.status}: ${text}`);
+  }
+
+  return JSON.parse(text) as unknown;
+};

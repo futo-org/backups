@@ -5,12 +5,19 @@
   import PageHeader from '$lib/components/PageHeader.svelte';
   import { handleError } from '$lib/utils/handle-error';
   import { Button, modalManager, toastManager } from '@immich/ui';
-  import { mdiAccountCancelOutline, mdiAccountCheckOutline, mdiDeleteOutline, mdiEmailOutline } from '@mdi/js';
+  import {
+    mdiAccountCancelOutline,
+    mdiAccountCheckOutline,
+    mdiDeleteForeverOutline,
+    mdiDeleteOutline,
+    mdiEmailOutline,
+  } from '@mdi/js';
   import { HttpError } from '@oazapfts/runtime';
   import type { PageProps } from './$types';
   import UserFreeStorageSection from './UserFreeStorageSection.svelte';
   import UserBillingSection from './UserBillingSection.svelte';
   import UserConnectionsSection from './UserConnectionsSection.svelte';
+  import UserDeleteAccountModal from './UserDeleteAccountModal.svelte';
   import UserDiscordSection from './UserDiscordSection.svelte';
   import UserFamilySection from './UserFamilySection.svelte';
   import UserFeaturesSection from './UserFeaturesSection.svelte';
@@ -111,6 +118,16 @@
       busy = false;
     }
   };
+
+  const removeAccount = async (user: UserDto) => {
+    const isDone = await modalManager.show(UserDeleteAccountModal, { user });
+    if (!isDone) {
+      return;
+    }
+    toastManager.success('Account scheduled for deletion');
+    sessionsVersion++;
+    await load(user.id);
+  };
 </script>
 
 {#if detail}
@@ -126,14 +143,14 @@
         variant="outline"
         href="/email/compose?userIds={encodeURIComponent(user.id)}">Send email</Button
       >
-      {#if user.disabled}
+      {#if user.disabled && !user.deletionRequestedAt}
         <Button
           leadingIcon={mdiAccountCheckOutline}
           variant="outline"
           disabled={busy}
           onclick={() => setDisabled(user, false)}>Enable</Button
         >
-      {:else}
+      {:else if !user.disabled}
         <Button
           leadingIcon={mdiAccountCancelOutline}
           variant="outline"
@@ -143,6 +160,9 @@
         >
       {/if}
       <Button leadingIcon={mdiDeleteOutline} color="danger" disabled={busy} onclick={() => remove(user)}>Delete</Button>
+      <Button leadingIcon={mdiDeleteForeverOutline} color="danger" disabled={busy} onclick={() => removeAccount(user)}
+        >Delete account & data</Button
+      >
     {/snippet}
   </PageHeader>
 
