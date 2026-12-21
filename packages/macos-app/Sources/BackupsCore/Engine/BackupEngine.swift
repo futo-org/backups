@@ -219,7 +219,8 @@ public actor BackupEngine {
           throw CloudOnlyError.everyFolderIsCloudOnly
         }
         let sourceGuard = environment.sourceGuard
-        let before = try await sourceGuard?.check(repositoryID: repositoryId, folders: config.folders, excludes: config.excludes, before: "-")
+        let before = try await sourceGuard?.check(
+          repositoryID: repositoryId, folders: config.folders, excludes: config.excludes, before: "-")
         let relatives = folders.map { environment.dataVolumePath($0) }
         let snapshotMode = config.usesDiskSnapshots && relatives.contains { $0 != nil }
         var createdSnapshot: DiskSnapshot?
@@ -392,9 +393,12 @@ public actor BackupEngine {
         let retention = config.snapshotRetention
         let forgetInvocation = ResticCommand.forget(session.context, host: config.host, retention: retention)
         if status == .complete, let sourceGuard, let before {
-          _ = try await sourceGuard.check(repositoryID: repositoryId, folders: config.folders, excludes: config.excludes, before: before)
+          _ = try await sourceGuard.check(
+            repositoryID: repositoryId, folders: config.folders, excludes: config.excludes, before: before)
           try await sourceGuard.checkRetention(
-            repositoryID: repositoryId, folders: config.folders, excludes: config.excludes, context: session.context,
+            repositoryID: repositoryId, folders: config.folders, excludes: config.excludes,
+            snapshotPaths: Dictionary(zip(folders, backupPaths), uniquingKeysWith: { first, _ in first }),
+            context: session.context,
             summary: summary)
         }
         if status == .complete, case .policy = retention, forgetInvocation == nil {

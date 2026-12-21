@@ -11,7 +11,7 @@ public sealed class SourceGuard(IResticExecuting helper, string stateDirectory)
     {
         if (summary is null || snapshot is null) throw new PlainMessageException("Cannot verify the backup summary. Keeping previous snapshots.");
         var command = new ResticInvocation(
-            ["check-retention", stateDirectory, repositoryId, string.Concat(excludes.Order(StringComparer.Ordinal).Select(value => $"{value.Length}:{value}")), snapshot, context.CacheDirectory,
+            ["check-retention", stateDirectory, repositoryId, string.Concat(excludes.Select(value => $"{value.Length}:{value}")), snapshot, context.CacheDirectory,
                 summary.TotalFilesProcessed.ToString(CultureInfo.InvariantCulture), summary.TotalBytesProcessed.ToString(CultureInfo.InvariantCulture), .. folders],
             ResticCommand.Snapshots(context).Environment);
         var result = await helper.RunAsync(command, cancellation: cancellation);

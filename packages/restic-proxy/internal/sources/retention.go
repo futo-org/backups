@@ -9,10 +9,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -60,11 +62,8 @@ func snapshotPath(root string) string {
 	if runtime.GOOS == "windows" {
 		p = "/" + strings.TrimLeft(strings.Replace(p, ":", "", 1), "/")
 	}
-	if runtime.GOOS == "darwin" {
-		p = strings.TrimPrefix(p, "/System/Volumes/Data/")
-		if !strings.HasPrefix(p, "/") {
-			p = "/" + p
-		}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
 	}
 	return strings.TrimSuffix(p, "/")
 }
@@ -72,8 +71,18 @@ func snapshotPath(root string) string {
 func countListing(r io.Reader, counts map[string]totals) error {
 	decoder := json.NewDecoder(r)
 	roots := make(map[string]string)
+	aliases := map[string]string{}
+	if raw := os.Getenv("FUTO_SNAPSHOT_PATHS"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &aliases); err != nil {
+			return err
+		}
+	}
 	for root := range counts {
-		roots[root] = snapshotPath(root)
+		name := root
+		if path, ok := aliases[root]; ok {
+			name = path
+		}
+		roots[root] = snapshotPath(name)
 	}
 	var header struct{ Tree string }
 	if err := decoder.Decode(&header); err != nil || header.Tree == "" {
@@ -115,7 +124,9 @@ func listSnapshot(id, cache string, counts map[string]totals) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	parent, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(parent, 30*time.Minute)
 	defer cancel()
 	args := []string{"ls", "--json", "--no-lock"}
 	if cache != "" {

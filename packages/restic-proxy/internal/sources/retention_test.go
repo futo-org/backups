@@ -46,3 +46,20 @@ func TestSnapshotListing(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveAndMountedDataPaths(t *testing.T) {
+	if filepath.Separator != '/' {
+		t.Skip("macOS paths")
+	}
+	root := "/System/Volumes/Data/Users/test"
+	for _, test := range []struct {
+		aliases string
+		name    string
+	}{{"{}", root}, {`{"/System/Volumes/Data/Users/test":"Users/test"}`, "/Users/test"}} {
+		t.Setenv("FUTO_SNAPSHOT_PATHS", test.aliases)
+		counts := map[string]totals{root: {}}
+		if err := countListing(strings.NewReader(`{"tree":"abc"}{"type":"file","path":"`+test.name+`/file","size":5}`), counts); err != nil || counts[root].Files != 1 {
+			t.Fatal(err, counts)
+		}
+	}
+}

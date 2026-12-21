@@ -210,7 +210,7 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
             'check-retention',
             statePath,
             repositoryId,
-            JSON.stringify([excludePaths.toSorted(), excludePatterns.toSorted(), libraries]),
+            JSON.stringify([excludePaths, excludePatterns, libraries]),
             summary.snapshot_id,
             cachePath ?? '',
             String(summary.total_files_processed),
