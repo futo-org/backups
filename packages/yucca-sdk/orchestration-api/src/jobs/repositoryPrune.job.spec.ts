@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import type { WriteStream } from 'node:fs';
 import { newResticRepositoryMock } from '../../test/mocks.js';
-import { JobName } from '../enum.js';
+import { JobName, JobStatus } from '../enum.js';
 import { JobContext } from './jobContext.js';
 import { RepositoryPruneJob } from './repositoryPrune.job.js';
 
@@ -23,7 +23,7 @@ describe(RepositoryPruneJob.name, () => {
         .mockResolvedValue({ id: 'repository-1', retentionPolicy: policy }),
     };
     const restic = newResticRepositoryMock();
-    const jobs = { queue: jest.fn() };
+    const jobs = { queue: jest.fn(), getLatest: jest.fn<() => Promise<object>>() };
     const telemetry = { submitStructuredLog: jest.fn() };
     const lines: string[] = [];
     const logWriter = { write: (line: string) => lines.push(line) } as unknown as WriteStream;
@@ -43,6 +43,25 @@ describe(RepositoryPruneJob.name, () => {
       context,
     };
   };
+
+  it('runs automatic retention for the latest accepted snapshot', async () => {
+    const { job, jobs, restic, context } = makeJob();
+    jobs.getLatest.mockResolvedValue({
+      status: JobStatus.Complete,
+      outcome: { summary: { type: 'backup', snapshotId: 'accepted' } },
+    });
+    await job.run({ repositoryId: 'repository-1', afterSnapshot: 'accepted' }, context);
+    expect(restic.forgetByPolicy).toHaveBeenCalledTimes(1);
+    expect(restic.prune).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not run an old automatic prune after a later unsafe backup', async () => {
+    const { job, restic, context, jobs } = makeJob();
+    jobs.getLatest.mockResolvedValue({ status: JobStatus.Failed });
+    await job.run({ repositoryId: 'repository-1', afterSnapshot: 'earlier' }, context);
+    expect(restic.forgetByPolicy).not.toHaveBeenCalled();
+    expect(restic.prune).not.toHaveBeenCalled();
+  });
 
   it('forgets by the retention policy, then prunes', async () => {
     const { job, restic, context } = makeJob();

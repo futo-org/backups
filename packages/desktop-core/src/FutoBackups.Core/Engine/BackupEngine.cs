@@ -412,10 +412,11 @@ public sealed partial class BackupEngine : IBackupEngine
             if (status == BackupStatus.Complete && guard is not null && before is not null)
             {
                 await guard.CheckAsync(repositoryId, folders, excludes, before, cancellation);
+                await guard.CheckRetentionAsync(repositoryId, folders, config.Excludes, session.Context, (correction as TagCorrection.Corrected)?.NewId ?? summary?.SnapshotId, summary, cancellation);
             }
 
             var pruneInterrupted = false;
-            var prunes = result.ExitCode == ResticExitCode.Success && skipped.Count == 0;
+            var prunes = status == BackupStatus.Complete && skipped.Count == 0;
             var retention = config.SnapshotRetention;
             ResticInvocation? forget = null;
             if (prunes && !retention.IsKeepAll)

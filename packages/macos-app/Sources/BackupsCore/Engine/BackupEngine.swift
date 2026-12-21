@@ -395,6 +395,11 @@ public actor BackupEngine {
         if status == .complete, let sourceGuard, let before {
           _ = try await sourceGuard.check(
             repositoryID: repositoryId, folders: config.folders, excludes: config.excludes, before: before)
+          try await sourceGuard.checkRetention(
+            repositoryID: repositoryId, folders: config.folders, excludes: config.excludes,
+            snapshotPaths: Dictionary(zip(folders, backupPaths), uniquingKeysWith: { first, _ in first }),
+            context: session.context,
+            summary: summary)
         }
         if status == .complete, case .policy = retention, forgetInvocation == nil {
           message = "FUTO Backups kept the old snapshots because the snapshot retention setting is not valid"

@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Job } from '../decorators.js';
-import { JobName } from '../enum.js';
+import { JobName, JobStatus } from '../enum.js';
 import { JobRepository } from '../repositories/job.repository.js';
 import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { ResticRepository } from '../repositories/restic.repository.js';
@@ -12,6 +12,7 @@ import { JobContext } from './jobContext.js';
 
 type RepositoryPruneData = {
   repositoryId: string;
+  afterSnapshot?: string;
 };
 
 @Job({ name: JobName.RepositoryPrune })
@@ -24,13 +25,22 @@ export class RepositoryPruneJob implements JobHandler<RepositoryPruneData> {
     private readonly telemetry: TelemetryService,
   ) {}
 
-  async run({ repositoryId }: RepositoryPruneData, ctx: JobContext): Promise<void> {
+  async run({ repositoryId, afterSnapshot }: RepositoryPruneData, ctx: JobContext): Promise<void> {
     const repository = await this.repository.get(repositoryId);
     if (!repository) {
       throw new NotFoundException('Repository not found locally');
     }
 
     assertWritable(repository);
+
+    if (afterSnapshot) {
+      const latest = await this.jobs.getLatest(repositoryId, JobName.RepositoryBackup);
+      const summary = latest?.outcome?.summary;
+      if (latest?.status !== JobStatus.Complete || summary?.type !== 'backup' || summary.snapshotId !== afterSnapshot) {
+        ctx.note('Keeping snapshots because a newer backup superseded this retention check');
+        return;
+      }
+    }
 
     const { retentionPolicy } = repository;
     if (!retentionPolicy) {
