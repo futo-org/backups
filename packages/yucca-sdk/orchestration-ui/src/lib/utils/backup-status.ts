@@ -10,7 +10,13 @@ import { getLocale } from '@immich/ui';
 import { gt } from 'svelte-i18n-lingui';
 
 export type BackupOutcome =
-  'never' | 'complete' | 'warn' | 'incomplete' | 'failed' | 'cancelled';
+  | 'never'
+  | 'unknown'
+  | 'complete'
+  | 'warn'
+  | 'incomplete'
+  | 'failed'
+  | 'cancelled';
 
 export const getBackupOutcome = (
   metrics: RepositoryMetricsDto | undefined,
@@ -23,20 +29,7 @@ export const getBackupOutcome = (
     return 'never';
   }
 
-  switch (metrics.lastBackupStatus) {
-    case 'failed': {
-      return 'failed';
-    }
-    case 'cancelled': {
-      return 'cancelled';
-    }
-    case 'warn': {
-      return 'warn';
-    }
-    default: {
-      return 'complete';
-    }
-  }
+  return metrics.lastBackupStatus ?? 'unknown';
 };
 
 export const getBackupState = ({
@@ -58,7 +51,7 @@ export const getBackupState = ({
       (lastBackupStatus === 'complete' ? (lastBackup ?? undefined) : undefined),
     last: lastBackup
       ? {
-          status: lastBackupStatus ?? 'complete',
+          status: lastBackupStatus ?? 'unknown',
           at: lastBackup,
           duration: lastBackupDuration ?? undefined,
         }

@@ -3228,6 +3228,14 @@ msgstr "Options"
 msgid "Options for {title}"
 msgstr "Options for {title}"
 
+#: src/lib/components/backups/BackupStateBadge.svelte
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
+#: src/lib/components/dashboard/DashboardRecentBackups.svelte
+#: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
+#: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
+msgid "Outcome unknown"
+msgstr "Outcome unknown"
+
 #: src/lib/components/dashboard/DashboardPage.svelte
 msgid "Overview"
 msgstr "Overview"

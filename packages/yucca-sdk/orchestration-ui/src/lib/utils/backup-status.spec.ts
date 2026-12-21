@@ -70,6 +70,14 @@ describe('getBackupState', () => {
     });
   });
 
+  it('keeps a legacy timestamp without claiming the attempt succeeded', () => {
+    const lastBackup = '2026-12-02T12:00:00.000Z';
+    expect(getBackupState({ metrics: { sizeBytes: 0, lastBackup } })).toEqual({
+      state: 'unknown',
+      last: { status: 'unknown', at: lastBackup },
+    });
+  });
+
   it('reports never backed up without a recorded backup', () => {
     expect(getBackupState({ metrics: { sizeBytes: 0 } })).toEqual({
       state: 'never',

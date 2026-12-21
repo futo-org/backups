@@ -48,6 +48,11 @@
       {$t`Interrupted`}
       {#if backupState.last}<RelativeTime time={backupState.last.at} />{/if}
     </Badge>
+  {:else if backupState.state === "unknown"}
+    <Badge size="tiny" color="warning">
+      {$t`Outcome unknown`}
+      {#if backupState.last}<RelativeTime time={backupState.last.at} />{/if}
+    </Badge>
   {:else if backupState.state === "complete"}
     <Badge size="tiny" color="success">
       {$t`Successful`}

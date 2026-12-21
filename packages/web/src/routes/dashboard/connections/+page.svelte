@@ -168,7 +168,7 @@
             {/snippet}
           </StackListItem>
 
-          {#if repositories.length > 1}
+          {#if repositories.length > 0}
             <div class="divide-y pl-9">
               {#each repositories as repository (repository.id)}
                 <StackListItem title={repository.name}>

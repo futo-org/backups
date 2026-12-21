@@ -58,7 +58,7 @@ const RepositoryWithMetricsSchema = RepositorySchema.extend({
 const BackupRunSchema = z
   .object({
     jobId: z.string().optional(),
-    status: BackupStatusSchema,
+    status: BackupStatusSchema.or(z.literal('unknown')),
     at: z.string(),
     duration: z.int().optional(),
   })
@@ -67,7 +67,7 @@ const BackupRunSchema = z
 const RepositoryBackupStateSchema = z
   .object({
     state: z
-      .enum(['running', 'queued', 'incomplete', 'complete', 'warn', 'failed', 'cancelled', 'never'])
+      .enum(['running', 'queued', 'incomplete', 'complete', 'warn', 'failed', 'cancelled', 'unknown', 'never'])
       .meta({ id: 'BackupStateKind' }),
     jobId: z.string().optional().describe('The queued or running backup job'),
     since: z.string().optional().describe('When the queued or running backup job was queued or started'),

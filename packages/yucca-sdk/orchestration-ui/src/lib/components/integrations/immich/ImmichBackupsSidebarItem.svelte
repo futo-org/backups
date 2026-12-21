@@ -53,6 +53,7 @@
       case "warn": {
         return { color: "warning", icon: mdiCloudCheckVariantOutline } as const;
       }
+      case "unknown":
       case "incomplete":
       case "cancelled": {
         return { color: "warning", icon: mdiCloudAlertOutline } as const;
@@ -122,6 +123,8 @@
       {$t`Backup failed`}
     {:else if status.kind === "warn"}
       {$t`Backed up with warnings`} <RelativeTime time={status.lastBackup} />
+    {:else if status.kind === "unknown"}
+      {$t`Outcome unknown`} <RelativeTime time={status.lastBackup} />
     {:else if status.kind === "incomplete"}
       {$t`Backup did not complete`} <RelativeTime time={status.lastBackup} />
     {:else if status.kind === "cancelled"}

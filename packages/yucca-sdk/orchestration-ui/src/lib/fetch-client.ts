@@ -407,7 +407,7 @@ export type RepositoryConfigurationDto = {
     /** Whether this server only restores from the repository and never backs up to it */
     restoreOnly: boolean;
 };
-export type BackupStateKind = "running" | "queued" | "incomplete" | "complete" | "warn" | "failed" | "cancelled" | "never";
+export type BackupStateKind = "running" | "queued" | "incomplete" | "complete" | "warn" | "failed" | "cancelled" | "unknown" | "never";
 export type JobProgressDto = {
     percentDone: number;
     scanning: boolean;
@@ -419,7 +419,7 @@ export type JobProgressDto = {
 };
 export type BackupRunDto = {
     jobId?: string;
-    status: BackupStatus;
+    status: BackupStatus | "unknown";
     at: string;
     duration?: number;
 };

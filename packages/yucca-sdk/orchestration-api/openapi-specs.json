@@ -3742,6 +3742,7 @@
           "warn",
           "failed",
           "cancelled",
+          "unknown",
           "never"
         ]
       },
@@ -3792,7 +3793,17 @@
             "type": "string"
           },
           "status": {
-            "$ref": "#/components/schemas/BackupStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupStatus"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unknown"
+                ]
+              }
+            ]
           },
           "at": {
             "type": "string"

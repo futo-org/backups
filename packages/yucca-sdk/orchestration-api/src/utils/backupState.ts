@@ -32,7 +32,7 @@ const toRunFromMetrics = ({
   lastBackupDuration,
 }: RepositoryMetricsDto): BackupRunDto | undefined =>
   lastBackup
-    ? { status: lastBackupStatus ?? 'complete', at: lastBackup, duration: lastBackupDuration ?? undefined }
+    ? { status: lastBackupStatus ?? 'unknown', at: lastBackup, duration: lastBackupDuration ?? undefined }
     : undefined;
 
 const newest = (a: BackupRunDto | undefined, b: BackupRunDto | undefined) =>

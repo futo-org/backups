@@ -118,9 +118,10 @@ describe(deriveBackupState.name, () => {
       end: '2026-11-01T12:01:00.000Z',
     });
 
-    expect(
-      deriveBackupState({ lastFinished: old }, { sizeBytes: 0, lastBackup: '2026-12-02T12:00:00.000Z' }),
-    ).toMatchObject({ state: 'complete', last: { status: 'complete', at: '2026-12-02T12:00:00.000Z' } });
+    expect(deriveBackupState({ lastFinished: old }, { sizeBytes: 0, lastBackup: '2026-12-02T12:00:00.000Z' })).toEqual({
+      state: 'unknown',
+      last: { status: 'unknown', at: '2026-12-02T12:00:00.000Z' },
+    });
   });
 
   it('ignores a backup that was cancelled before it ever started', () => {
