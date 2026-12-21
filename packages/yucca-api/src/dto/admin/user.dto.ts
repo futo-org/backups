@@ -12,7 +12,9 @@ const UserSchema = z
     email: z.string(),
     disabled: z.boolean(),
     createdAt: isoDatetimeToDate,
-    deletionRequestedAt: isoDatetimeToDate.nullable().describe('Set once staff asked to delete the account and its data'),
+    deletionRequestedAt: isoDatetimeToDate
+      .nullable()
+      .describe('Set once staff asked to delete the account and its data'),
   })
   .meta({ id: 'UserDto' });
 

@@ -58,22 +58,28 @@ export class BillingAdminService {
   }
 
   async closeForAccountDeletion(request: StaffRequest) {
-    if (!this.provider.isEnabled()) {
-      return;
-    }
-
     const customer = await this.customers.getCustomerByUser(request.userId);
-    if (!customer || customer.provider !== this.provider.name) {
+    if (!customer) {
       return;
     }
 
-    for (const checkout of await this.customers.getOpenCheckouts(customer.id)) {
+    const checkouts = await this.customers.getOpenCheckouts(customer.id);
+    const subscription = await this.subscriptions.getLatestSubscription(customer.id);
+    const openSubscription = isOpen(subscription) ? subscription : undefined;
+    if (checkouts.length === 0 && !openSubscription) {
+      return;
+    }
+
+    if (!this.provider.isEnabled() || customer.provider !== this.provider.name) {
+      throw new ConflictException('This user has open billing that cannot be closed from here');
+    }
+
+    for (const checkout of checkouts) {
       await this.provider.closeCheckout(checkout.providerCheckoutId);
       await this.customers.markCheckoutClosed(checkout.id);
     }
 
-    const subscription = await this.subscriptions.getLatestSubscription(customer.id);
-    if (!subscription || !isOpen(subscription)) {
+    if (!openSubscription) {
       return;
     }
 
@@ -82,8 +88,8 @@ export class BillingAdminService {
       reason: request.reason,
       billingAction: BillingStaffAction.CancelNow,
     });
-    await this.provider.cancelNowAndInvoice(subscription.providerSubscriptionId);
-    await this.sync.syncSubscription(subscription.providerSubscriptionId, 'staff billing operation');
+    await this.provider.cancelNowAndInvoice(openSubscription.providerSubscriptionId);
+    await this.sync.syncSubscription(openSubscription.providerSubscriptionId, 'staff billing operation');
   }
 
   async reactivate(request: StaffRequest) {

@@ -133,6 +133,12 @@ export class RepositoryRepository {
       .selectFrom('repositories')
       .select(['id', 'storageClusterCode'])
       .where('userId', '=', userId)
+      .union((eb) =>
+        eb
+          .selectFrom('repositoryMeterHistory')
+          .select(['repositoryId as id', 'storageClusterCode'])
+          .where('userId', '=', userId),
+      )
       .execute();
   }
 

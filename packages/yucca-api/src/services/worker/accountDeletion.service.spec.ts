@@ -23,12 +23,12 @@ describe(AccountDeletionService.name, () => {
     );
   });
 
-  it('only picks accounts whose deletion was requested a day ago or earlier', async () => {
+  it('only picks accounts whose deletion was requested 25 hours ago or earlier', async () => {
     users.getDueForDeletion.mockResolvedValue([]);
 
     await sut.deleteDue(now);
 
-    expect(users.getDueForDeletion).toHaveBeenCalledWith(new Date('2026-12-20T12:00:00.000Z'));
+    expect(users.getDueForDeletion).toHaveBeenCalledWith(new Date('2026-12-20T11:00:00.000Z'));
   });
 
   it('purges every bucket before deleting the account rows', async () => {
@@ -67,5 +67,18 @@ describe(AccountDeletionService.name, () => {
 
     expect(purgeBucket).not.toHaveBeenCalled();
     expect(users.deleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('purges a bucket once even when it is listed from both live and historical repositories', async () => {
+    users.getDueForDeletion.mockResolvedValue([{ id: 'user-1' }]);
+    repositories.getStorageByUser.mockResolvedValue([
+      { id: 'repository-1', storageClusterCode: 'luke-sietch' },
+      { id: 'repository-1', storageClusterCode: 'luke-sietch' },
+      { id: 'deleted-repository', storageClusterCode: 'luke-sietch' },
+    ]);
+
+    await sut.deleteDue(now);
+
+    expect(users.deleteAccount).toHaveBeenCalledWith('user-1', ['repository-1', 'deleted-repository']);
   });
 });

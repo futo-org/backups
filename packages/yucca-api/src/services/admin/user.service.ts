@@ -138,6 +138,11 @@ export class UserService {
 
     const user = await this.users.get(id);
     await this.billingAdmin.closeForAccountDeletion({ userId: id, staffSub: auth.sub, reason });
+
+    if (deleteFromAuthProvider) {
+      await this.clerk.deleteUser(user.sub);
+    }
+
     await this.users.requestDeletion(id, {
       action: AuditAction.DeleteAccount,
       userId: id,
@@ -148,10 +153,6 @@ export class UserService {
         deleteFromAuthProvider,
       },
     });
-
-    if (deleteFromAuthProvider) {
-      await this.clerk.deleteUser(user.sub);
-    }
   }
 }
 
