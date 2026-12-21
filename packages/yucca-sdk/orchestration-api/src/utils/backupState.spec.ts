@@ -80,6 +80,7 @@ describe(deriveBackupState.name, () => {
       ),
     ).toEqual({
       state: 'incomplete',
+      lastSuccessfulBackup: '2026-12-02T12:00:00.000Z',
       last: { jobId: 'job-2', status: 'incomplete', at: '2026-12-03T12:30:00.000Z', duration: 30 * 60_000 },
     });
   });
@@ -117,9 +118,10 @@ describe(deriveBackupState.name, () => {
       end: '2026-11-01T12:01:00.000Z',
     });
 
-    expect(
-      deriveBackupState({ lastFinished: old }, { sizeBytes: 0, lastBackup: '2026-12-02T12:00:00.000Z' }),
-    ).toMatchObject({ state: 'complete', last: { status: 'complete', at: '2026-12-02T12:00:00.000Z' } });
+    expect(deriveBackupState({ lastFinished: old }, { sizeBytes: 0, lastBackup: '2026-12-02T12:00:00.000Z' })).toEqual({
+      state: 'unknown',
+      last: { status: 'unknown', at: '2026-12-02T12:00:00.000Z' },
+    });
   });
 
   it('ignores a backup that was cancelled before it ever started', () => {
@@ -132,4 +134,19 @@ describe(deriveBackupState.name, () => {
       ),
     ).toMatchObject({ state: 'complete', last: { status: 'complete', at: '2026-12-02T12:00:00.000Z' } });
   });
+});
+
+it('keeps a recorded success through a partial attempt and an active retry', () => {
+  const lastSuccessfulBackup = '2026-12-01T10:00:00.000Z';
+  const lastFinished = backupJob('warning', JobStatus.Warn, {
+    start: '2026-12-02T10:00:00.000Z',
+    end: '2026-12-02T10:05:00.000Z',
+  });
+  const active = backupJob('retry', JobStatus.Running);
+  expect(deriveBackupState({ lastSuccessfulBackup, lastFinished, active }, { sizeBytes: 0 })).toMatchObject({
+    state: 'running',
+    last: { status: 'warn' },
+    lastSuccessfulBackup,
+  });
+  expect(deriveBackupState({ lastFinished }, { sizeBytes: 0 }).lastSuccessfulBackup).toBeUndefined();
 });

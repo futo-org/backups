@@ -87,6 +87,10 @@ msgstr "{0} to {1}"
 msgid "{0} to {1} (UTC)"
 msgstr "{0} to {1} (UTC)"
 
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
+msgid "{completed} of {total} have a recorded complete backup."
+msgstr "{completed} of {total} have a recorded complete backup."
+
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
 #~ msgid "{count} changed"
 #~ msgstr "{count} changed"
@@ -290,8 +294,12 @@ msgid "{speed} Mbps"
 msgstr "{speed} Mbps"
 
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
-msgid "{successful} of {total} successful"
-msgstr "{successful} of {total} successful"
+msgid "{successful} of {total} latest attempts successful"
+msgstr "{successful} of {total} latest attempts successful"
+
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
+#~ msgid "{successful} of {total} successful"
+#~ msgstr "{successful} of {total} successful"
 
 #: src/lib/utils/cron.ts
 msgid "{text} (server time zone unavailable)"
@@ -2494,6 +2502,9 @@ msgid "Large libraries can take a while."
 msgstr "Large libraries can take a while."
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
+msgid "Last attempt"
+msgstr "Last attempt"
+
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
 msgid "Last backup"
 msgstr "Last backup"
@@ -2522,13 +2533,19 @@ msgstr "Last backup was cancelled"
 msgid "Last backup: {date}"
 msgstr "Last backup: {date}"
 
+#: ../../web/src/routes/dashboard/connections/+page.svelte
+#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/dashboard/DashboardRecentBackups.svelte
+msgid "Last complete backup"
+msgstr "Last complete backup"
+
 #: src/lib/components/dashboard/DashboardDailyBackupTime.svelte
 msgid "Last runs combined"
 msgstr "Last runs combined"
 
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
-msgid "Latest status across all of your backups."
-msgstr "Latest status across all of your backups."
+#~ msgid "Latest status across all of your backups."
+#~ msgstr "Latest status across all of your backups."
 
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 msgid "Learn more"
@@ -2709,7 +2726,6 @@ msgstr "Mac"
 msgid "Main"
 msgstr "Main"
 
-#: ../../web/src/routes/dashboard/+layout.svelte
 #: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Manage account"
 msgstr "Manage account"
@@ -2948,6 +2964,16 @@ msgstr "No backups yet."
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "No changes were made to your existing backups."
 msgstr "No changes were made to your existing backups."
+
+#: ../../web/src/routes/dashboard/connections/+page.svelte
+#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/dashboard/DashboardRecentBackups.svelte
+msgid "No complete backup recorded"
+msgstr "No complete backup recorded"
+
+#: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
+msgid "No complete backup yet. Check the latest attempt in the app you connected and try again."
+msgstr "No complete backup yet. Check the latest attempt in the app you connected and try again."
 
 #: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
 msgid "No expiration"
@@ -3201,6 +3227,14 @@ msgstr "Options"
 #: src/lib/components/ui/StackListItem.svelte
 msgid "Options for {title}"
 msgstr "Options for {title}"
+
+#: src/lib/components/backups/BackupStateBadge.svelte
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
+#: src/lib/components/dashboard/DashboardRecentBackups.svelte
+#: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
+#: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
+msgid "Outcome unknown"
+msgstr "Outcome unknown"
 
 #: src/lib/components/dashboard/DashboardPage.svelte
 msgid "Overview"

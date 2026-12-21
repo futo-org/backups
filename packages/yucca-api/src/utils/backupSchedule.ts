@@ -6,10 +6,7 @@ import { BackupSchedule } from 'src/schema/tables/repositorySchedule.table.js';
 const MS_PER_HOUR = 3_600_000;
 export const RUNNING_BACKUP_PATIENCE_MS = 72 * MS_PER_HOUR;
 
-export const SUCCESSFUL_BACKUP_STATUSES: ReadonlySet<BackupStatus> = new Set([
-  BackupStatus.Complete,
-  BackupStatus.Warn,
-]);
+export const SUCCESSFUL_BACKUP_STATUSES: ReadonlySet<BackupStatus> = new Set([BackupStatus.Complete]);
 
 const nextRun = ({ cron, timezone }: BackupSchedule, after: Date) =>
   new CronTime(cron, timezone).getNextDateFrom(after, timezone).toJSDate();
@@ -47,6 +44,7 @@ export type OverdueCause =
   | { kind: 'silent'; lastSeen: Date | null }
   | { kind: 'running'; startedAt: Date }
   | { kind: 'failing'; failures: number }
+  | { kind: 'warning' }
   | { kind: 'cancelled' }
   | { kind: 'skipped'; skips: number };
 
@@ -86,6 +84,9 @@ export const overdueCause = (
 
   if (lastBackupStatus === BackupStatus.Incomplete && lastStarted) {
     return { kind: 'running', startedAt: lastStarted };
+  }
+  if (lastBackupStatus === BackupStatus.Warn && lastBackup && lastBackup > reference) {
+    return { kind: 'warning' };
   }
   if (lastBackupStatus === BackupStatus.Failed && lastBackup && lastBackup > reference) {
     return { kind: 'failing', failures: attemptsSinceReference.failed };

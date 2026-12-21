@@ -18,7 +18,7 @@ import { BadRequestException, GoneException, NotFoundException } from '@nestjs/c
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir } from 'node:fs/promises';
 import { LocalBackend } from '../src/backends/local.backend.js';
-import { BackendType, JobName, TaskStatus, TicketAction } from '../src/enum.js';
+import { BackendType, JobName, JobStatus, TaskStatus, TicketAction } from '../src/enum.js';
 import { ResticProxyPool } from '../src/proxy/resticProxyPool.js';
 import { BackendRepository } from '../src/repositories/backend.repository.js';
 import { ConfigRepository, toResticPassword } from '../src/repositories/config.repository.js';
@@ -82,7 +82,7 @@ const backupWithHooks = async (databaseHooks: Partial<ReturnType<typeof newDatab
 
   try {
     const { jobId } = await repositoryService.createBackup(repositoryId);
-    await ctx.module.get(JobRepository).wait(jobId);
+    return await ctx.module.get(JobRepository).wait(jobId);
   } finally {
     await teardown();
   }
@@ -375,25 +375,20 @@ describe('Repository', () => {
       );
     });
 
-    it('finishes with a warning when cleanup rejects', async () => {
-      await expect(
-        backupWithHooks({ cleanup: jest.fn().mockRejectedValue(new Error('locked')) }),
-      ).rejects.toMatchObject({
-        errors: [expect.objectContaining({ message: 'Database backup cleanup failed: Error: locked' })],
-      });
+    it('records the cleanup error without invalidating a complete backup', async () => {
+      const job = await backupWithHooks({ cleanup: jest.fn().mockRejectedValue(new Error('locked')) });
+      expect(job.status).toBe(JobStatus.Complete);
+      expect(job.outcome?.errors).toContain('Database backup cleanup failed: Error: locked');
     });
 
-    it('collects every hook failure into one warning', async () => {
+    it('keeps the dump failure as a source warning when cleanup also fails', async () => {
       await expect(
         backupWithHooks({
           dump: jest.fn().mockRejectedValue(new Error('pg_dump failed')),
           cleanup: jest.fn().mockRejectedValue(new Error('locked')),
         }),
       ).rejects.toMatchObject({
-        errors: [
-          expect.objectContaining({ message: 'Database dump failed: Error: pg_dump failed' }),
-          expect.objectContaining({ message: 'Database backup cleanup failed: Error: locked' }),
-        ],
+        errors: [expect.objectContaining({ message: 'Database dump failed: Error: pg_dump failed' })],
       });
     });
   });

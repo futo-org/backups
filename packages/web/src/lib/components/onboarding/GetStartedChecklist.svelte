@@ -164,6 +164,8 @@
       {$t`Backing up, started`}
       <RelativeTime time={progress.startedAt} />.
       {$t`Large libraries can take a while.`}
+    {:else if progress.firstBackup === "incomplete"}
+      {$t`No complete backup yet. Check the latest attempt in the app you connected and try again.`}
     {:else if connectedOutsideImmich}
       {$t`Start it from the app you connected. It shows up here as soon as it starts.`}
     {:else if progress.connected}

@@ -931,6 +931,8 @@
   <data name="StatusLookingForChanges" xml:space="preserve"><value>Looking for changes in your folders</value><comment>Subtitle while a backup is getting ready.</comment></data>
   <data name="StatusLookingForCloudOnly" xml:space="preserve"><value>Looking for files kept only in the cloud</value><comment>Subtitle while a backup is finishing.</comment></data>
   <data name="StatusNeedsAttention" xml:space="preserve"><value>Needs your attention</value><comment>Linux</comment></data>
+  <data name="StatusLastComplete" xml:space="preserve"><value>Last complete backup {0}</value><comment>{0} is the time of a backup without unreadable sources.</comment></data>
+  <data name="StatusNoComplete" xml:space="preserve"><value>No complete backup recorded</value><comment>Also used when earlier history is unavailable.</comment></data>
   <data name="StatusNever" xml:space="preserve"><value>Never</value><comment>Shown as the time of the last backup when there has not been one.</comment></data>
   <data name="StatusNewFiles" xml:space="preserve"><value>{0:N0} new files</value><comment>{0:N0} is the number of new files, 2 or more, with thousands separators.</comment></data>
   <data name="StatusNoBackupFinishedYet" xml:space="preserve"><value>No backup has finished yet.</value><comment>Sentence after the time a backup was cancelled, when the backup has no snapshots yet.</comment></data>
@@ -963,9 +965,9 @@
   <data name="StatusUploadingLastChanges" xml:space="preserve"><value>Uploading the last changes</value><comment>Subtitle while a backup is finishing.</comment></data>
   <data name="StatusRemovingDiskSnapshot" xml:space="preserve"><value>Removing the disk snapshot</value><comment>Linux</comment></data>
   <data name="TrayCheckForUpdates" xml:space="preserve"><value>Check for Updates</value><comment>Accessible name of the tray icon button that looks for a new version. Verb.</comment></data>
-  <data name="TrayFlyoutLastBackup" xml:space="preserve"><value>Last backup</value><comment>Label in the tray panel, beside when the last backup finished.</comment></data>
+  <data name="TrayFlyoutLastBackup" xml:space="preserve"><value>Last complete backup</value><comment>Label in the tray panel, beside when the last backup finished.</comment></data>
   <data name="TrayFlyoutNextBackup" xml:space="preserve"><value>Next backup</value><comment>Label in the tray panel, beside when the next backup is due.</comment></data>
-  <data name="TrayLastBackup" xml:space="preserve"><value>Last backup: {0}</value><comment>Tray menu line. {0} is when the last backup was, such as Today at 14:30, or Never.</comment></data>
+  <data name="TrayLastBackup" xml:space="preserve"><value>Last complete backup: {0}</value><comment>Tray menu line. {0} is when the last backup was, such as Today at 14:30, or Never.</comment></data>
   <data name="TrayNextBackup" xml:space="preserve"><value>Next backup: {0}</value><comment>Tray menu line. {0} is when the next backup is due, such as Tomorrow at 14:30, or a status such as Paused.</comment></data>
   <data name="TrayOpen" xml:space="preserve"><value>Open FUTO Backups</value><comment>Tray menu item that opens the app window.</comment></data>
   <data name="TrayQuit" xml:space="preserve"><value>Quit FUTO Backups</value><comment>Tray menu item that quits the app.</comment></data>

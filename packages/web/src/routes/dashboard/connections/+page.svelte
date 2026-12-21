@@ -168,7 +168,7 @@
             {/snippet}
           </StackListItem>
 
-          {#if repositories.length > 1}
+          {#if repositories.length > 0}
             <div class="divide-y pl-9">
               {#each repositories as repository (repository.id)}
                 <StackListItem title={repository.name}>
@@ -182,10 +182,20 @@
                   />
                   &middot;
                   {#if repository.metrics.lastBackup}
-                    {$t`Last backup`}
+                    {$t`Last attempt`}
                     <RelativeTime time={repository.metrics.lastBackup} />
                   {:else}
                     {$t`Never backed up`}
+                  {/if}
+
+                  &middot;
+                  {#if repository.metrics.lastSuccessfulBackup}
+                    {$t`Last complete backup`}
+                    <RelativeTime
+                      time={repository.metrics.lastSuccessfulBackup}
+                    />
+                  {:else}
+                    {$t`No complete backup recorded`}
                   {/if}
 
                   {#snippet trailing()}

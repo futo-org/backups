@@ -32,6 +32,9 @@
       case 'failing': {
         return cause.failures === 1 ? 'The last backup failed.' : `The last ${cause.failures} backups failed.`;
       }
+      case 'warning': {
+        return 'The last backup finished with warnings. Some files may be missing. Check the backup log and retry.';
+      }
       case 'cancelled': {
         return 'The last backup was cancelled.';
       }

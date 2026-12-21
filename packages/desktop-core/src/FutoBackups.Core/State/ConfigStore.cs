@@ -33,8 +33,16 @@ public sealed class ConfigStore(string filePath)
     public AppConfig Load(string defaultHost, string home, DesktopPlatform platform)
     {
         if (!File.Exists(FilePath)) return AppConfig.Defaults(defaultHost, home, platform);
-        return JsonSerializer.Deserialize(File.ReadAllText(FilePath), ConfigType)
-            ?? throw new JsonException(Text.ErrorConfigFileEmpty);
+        using var document = JsonDocument.Parse(File.ReadAllText(FilePath));
+        var config = document.RootElement.Deserialize(ConfigType) ?? throw new JsonException(Text.ErrorConfigFileEmpty);
+        // Older history didn't identify the repository, so a server switch makes it ambiguous.
+        if (!document.RootElement.TryGetProperty("lastSuccessfulBackup", out _)
+            && config is { RepositoryId: not null, LastRun: not null, RepositoriesByServer: null or { Count: 0 } })
+        {
+            return config with { LastSuccessfulBackup = config.LastComplete ?? RunHistory.LastSuccessfulBackup(config.Runs) };
+        }
+
+        return config;
     }
 
     public string? MoveAside(DateTimeOffset date)

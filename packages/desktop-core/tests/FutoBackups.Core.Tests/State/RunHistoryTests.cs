@@ -216,7 +216,7 @@ public class RunHistoryTests
         IReadOnlyList<RunEntry> runs = [restore, cancelled, made, earlier];
 
         Assert.Equal(made.FinishedAt, RunHistory.FinishOfBackupRunningAt(runs, Noon.AddMinutes(-29)));
-        Assert.Equal(earlier.FinishedAt, RunHistory.FinishOfBackupRunningAt(runs, Noon.AddHours(-5)));
+        Assert.Null(RunHistory.FinishOfBackupRunningAt(runs, Noon.AddHours(-5)));
         Assert.Null(RunHistory.FinishOfBackupRunningAt(runs, Noon.AddDays(-1)));
         Assert.Null(RunHistory.FinishOfBackupRunningAt(null, Noon));
     }
@@ -226,7 +226,7 @@ public class RunHistoryTests
     {
         IReadOnlyList<RunEntry> runs = [Run(1, BackupStatus.Failed), Run(2, BackupStatus.Complete, RunKind.Restore), Run(3, BackupStatus.Cancelled), Run(4, BackupStatus.Warn), Run(5, BackupStatus.Complete)];
 
-        Assert.Equal(Noon.AddMinutes(-4 + 3), RunHistory.LastSuccessfulBackup(runs));
+        Assert.Equal(Noon.AddMinutes(-5 + 3), RunHistory.LastSuccessfulBackup(runs));
         Assert.Null(RunHistory.LastSuccessfulBackup([Run(1, BackupStatus.Failed)]));
     }
 }

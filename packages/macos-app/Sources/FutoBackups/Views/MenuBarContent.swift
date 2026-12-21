@@ -26,7 +26,10 @@ struct MenuBarContent: View {
       }
       if model.signedIn {
         VStack(spacing: 8) {
-          InfoRow(label: "Last backup", value: model.config.lastRun.map { Format.relative($0.finishedAt) } ?? "Never")
+          InfoRow(
+            label: "Last complete backup",
+            value: model.config.lastComplete.map { Format.relative($0) } ?? "None recorded")
+          InfoRow(label: "Last attempt", value: model.config.lastRun.map { Format.relative($0.finishedAt) } ?? "Never")
           InfoRow(label: "Next backup", value: nextBackup)
         }
         .padding(10)

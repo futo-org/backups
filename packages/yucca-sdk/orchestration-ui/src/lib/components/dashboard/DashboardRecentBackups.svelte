@@ -81,6 +81,7 @@
     {@const active = isBackupActive(backupState)}
     {@const failed = backupState.state === "failed"}
     {@const warned =
+      backupState.state === "unknown" ||
       backupState.state === "warn" ||
       backupState.state === "incomplete" ||
       backupState.state === "cancelled"}
@@ -120,6 +121,8 @@
       {:else}
         {#if failed}
           {$t`Failed`}
+        {:else if backupState.state === "unknown"}
+          {$t`Outcome unknown`}
         {:else if backupState.state === "warn"}
           {$t`Backed up with warnings`}
         {:else if backupState.state === "cancelled"}
@@ -133,6 +136,14 @@
         <FormatBytes
           bytes={repository.meter?.sizeBytes ?? repository.metrics.sizeBytes}
         />
+      {/if}
+      {#if backupState.state !== "complete"}
+        &middot;
+        {#if backupState.lastSuccessfulBackup}
+          {$t`Last complete backup`} <RelativeTime time={backupState.lastSuccessfulBackup} />
+        {:else}
+          {$t`No complete backup recorded`}
+        {/if}
       {/if}
     </StackListItem>
   {/each}

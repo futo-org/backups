@@ -553,6 +553,7 @@ describe(JobRepository.name, () => {
         expect(backupJobs.get('backup-state-1')).toEqual({
           active: expect.objectContaining({ id: running.id, status: JobStatus.Running }),
           lastFinished: expect.objectContaining({ id: failed.id, status: JobStatus.Failed }),
+          lastSuccessfulBackup: '2100-01-01T01:00:00.000Z',
         });
       }));
 
@@ -597,6 +598,7 @@ describe(JobRepository.name, () => {
         });
         expect(backupJobs.get('backup-state-2')).toEqual({
           lastFinished: expect.objectContaining({ id: second.id, status: JobStatus.Complete }),
+          lastSuccessfulBackup: '2100-01-02T01:00:00.000Z',
         });
       }));
   });

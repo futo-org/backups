@@ -19,6 +19,9 @@
   const local = getProvider().api === "orchestrator";
 
   const total = $derived(repositories.length);
+  const completed = $derived(
+    repositories.filter((repository) => getBackupState(repository).lastSuccessfulBackup).length,
+  );
 
   const status = $derived(
     repositories.reduce(
@@ -54,7 +57,11 @@
             tally.cancelled++;
             break;
           }
-          default: {
+          case "unknown": {
+            tally.unknown++;
+            break;
+          }
+          case "complete": {
             tally.success++;
             break;
           }
@@ -70,6 +77,7 @@
         failed: 0,
         incomplete: 0,
         cancelled: 0,
+        unknown: 0,
         neverRun: 0,
       },
     ),
@@ -80,7 +88,7 @@
       ? "secondary"
       : status.failed > 0
         ? "danger"
-        : status.warned + status.offline + status.incomplete > 0
+        : status.warned + status.offline + status.incomplete + status.unknown > 0
           ? "warning"
           : "success",
   );
@@ -105,14 +113,17 @@
         <Icon icon={mdiProgressCheck} />
       {/snippet}
 
-      {$t`Latest status across all of your backups.`}
+      {$t({
+        message: "{completed} of {total} have a recorded complete backup.",
+        values: { completed, total },
+      })}
 
       {#snippet trailing()}
         <Badge size="small" color={badgeColor}>
           {total === 0
             ? $t`No backups yet`
             : $t({
-                message: "{successful} of {total} successful",
+                message: "{successful} of {total} latest attempts successful",
                 values: { successful: status.success, total },
               })}
         </Badge>
@@ -156,6 +167,11 @@
             value: status.cancelled,
             label: $t`Cancelled`,
             color: "var(--immich-ui-light-500)",
+          },
+          {
+            value: status.unknown,
+            label: $t`Outcome unknown`,
+            color: "var(--immich-ui-light-400)",
           },
           {
             value: status.neverRun,

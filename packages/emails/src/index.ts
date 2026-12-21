@@ -85,6 +85,7 @@ export type OverdueCause =
   | { kind: 'silent'; lastSeen: string | null }
   | { kind: 'running'; startedAt: string }
   | { kind: 'failing'; failures: number }
+  | { kind: 'warning' }
   | { kind: 'cancelled' }
   | { kind: 'skipped'; skips: number };
 

@@ -19,6 +19,7 @@ type RepositoryMetricsJson = {
 type RepositoryStatusJson = {
   sizeBytes: number;
   lastStarted: Date | null;
+  lastSuccessfulBackup: Date | null;
   lastBackup: Date | null;
   lastBackupStatus: BackupStatus | null;
   lastBackupDuration: number | null;
@@ -34,6 +35,7 @@ const metricsObject = (eb: ExpressionBuilder<DB, 'repositories' | 'repositoryMet
   jsonBuildObject({
     sizeBytes: eb.fn.coalesce('repositoryMetrics.sizeBytes', eb.val(0)),
     lastStarted: eb.ref('repositoryMetrics.lastStarted'),
+    lastSuccessfulBackup: eb.ref('repositoryMetrics.lastSuccessfulBackup'),
     lastBackup: eb.ref('repositoryMetrics.lastBackup'),
     lastBackupStatus: eb.ref('repositoryMetrics.lastBackupStatus'),
     lastBackupDuration: eb.ref('repositoryMetrics.lastBackupDuration'),

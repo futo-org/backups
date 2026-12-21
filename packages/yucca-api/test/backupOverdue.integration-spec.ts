@@ -152,6 +152,19 @@ describe('Missed backups (e2e)', () => {
     await expect(schedules.markOverdue(photos.id, deadline, candidate!.lastSuccessfulBackup!)).resolves.toBe(false);
   });
 
+  it('explains overdue warnings without suggesting the device stopped reporting', async () => {
+    await scheduleDaily(photos.id);
+    await succeededAt(photos.id, {
+      lastBackup: new Date('2026-12-11T12:30:00Z'),
+      lastBackupStatus: BackupStatus.Warn,
+    });
+
+    await markOverdue(deadline);
+
+    expect(sent()[0]!.textBody).toContain('The last backup finished with warnings');
+    expect(sent()[0]!.textBody).not.toContain('turned on');
+  });
+
   it('explains repeated failures', async () => {
     await scheduleDaily(photos.id);
     await succeededAt(photos.id, {

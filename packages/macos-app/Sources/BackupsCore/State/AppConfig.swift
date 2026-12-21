@@ -30,12 +30,17 @@ public struct RunRecord: Codable, Equatable, Sendable {
 
 public struct RememberedRepository: Codable, Equatable, Sendable {
   public var id: String
+  public var lastSuccessfulBackup: Date?
   public var lastRun: RunRecord?
   public var scheduleAnchor: Date?
   public var failureNotifiedAt: Date?
 
-  public init(id: String, lastRun: RunRecord? = nil, scheduleAnchor: Date? = nil, failureNotifiedAt: Date? = nil) {
+  public init(
+    id: String, lastSuccessfulBackup: Date? = nil, lastRun: RunRecord? = nil, scheduleAnchor: Date? = nil,
+    failureNotifiedAt: Date? = nil
+  ) {
     self.id = id
+    self.lastSuccessfulBackup = lastSuccessfulBackup
     self.lastRun = lastRun
     self.scheduleAnchor = scheduleAnchor
     self.failureNotifiedAt = failureNotifiedAt
@@ -52,6 +57,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
   public var throttle: Throttle
   public var host: String
   public var repositoryId: String?
+  public var lastSuccessfulBackup: Date?
   public var lastRun: RunRecord?
   public var scheduleAnchor: Date?
   public var recoveryKeyConfirmedAt: Date?
@@ -80,6 +86,13 @@ public struct AppConfig: Codable, Equatable, Sendable {
   public var backupConditions: BackupConditions { conditions ?? .none }
 
   public var keepsAwake: Bool { keepAwake ?? true }
+
+  public var lastComplete: Date? { lastRun?.status == .complete ? lastRun?.finishedAt : lastSuccessfulBackup }
+
+  public mutating func recordBackup(_ record: RunRecord) {
+    lastSuccessfulBackup = record.status == .complete ? record.finishedAt : lastComplete
+    lastRun = record
+  }
 
   public var scheduleReference: Date? { lastRun?.startedAt ?? scheduleAnchor }
 
@@ -152,13 +165,15 @@ public struct AppConfig: Codable, Equatable, Sendable {
     var remembered = repositoriesByServer ?? [:]
     remembered[serverURL.absoluteString] = repositoryId.map {
       RememberedRepository(
-        id: $0, lastRun: lastRun, scheduleAnchor: scheduleAnchor, failureNotifiedAt: failureNotifiedAt)
+        id: $0, lastSuccessfulBackup: lastComplete, lastRun: lastRun, scheduleAnchor: scheduleAnchor,
+        failureNotifiedAt: failureNotifiedAt)
     }
     let restored = remembered[url.absoluteString]
     serverURL = url
     nextRegularBackup = nil
     pendingRetry = nil
     repositoryId = restored?.id
+    lastSuccessfulBackup = restored?.lastSuccessfulBackup
     lastRun = restored?.lastRun
     scheduleAnchor = restored?.scheduleAnchor
     failureNotifiedAt = restored?.failureNotifiedAt
@@ -195,6 +210,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     pendingRetry = nil
     self.repositoryId = nil
     recoveryKeyConfirmedAt = nil
+    lastSuccessfulBackup = nil
     lastRun = nil
     failureNotifiedAt = nil
     return true

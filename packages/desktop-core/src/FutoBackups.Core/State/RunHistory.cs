@@ -135,7 +135,7 @@ public static class RunHistory
     public static DateTimeOffset? FinishOfBackupRunningAt(IReadOnlyList<RunEntry>? runs, DateTimeOffset time) =>
         (runs ?? []).FirstOrDefault(run => IsSuccessfulBackup(run) && run.StartedAt <= time && time <= run.FinishedAt)?.FinishedAt;
 
-    private static bool IsSuccessfulBackup(RunEntry run) => run.Kind == RunKind.Backup && run.Status is BackupStatus.Complete or BackupStatus.Warn;
+    private static bool IsSuccessfulBackup(RunEntry run) => run.Kind == RunKind.Backup && run.Status == BackupStatus.Complete;
 
     public static string DurationText(TimeSpan duration) => duration.TotalSeconds < 60
         ? string.Format(CultureInfo.CurrentCulture, Text.RunSeconds, Math.Max(0, (int)duration.TotalSeconds))

@@ -4,6 +4,7 @@ import { JobStatus } from '../enum.js';
 
 export type BackupJobs = {
   active?: JobDto;
+  lastSuccessfulBackup?: string;
   lastFinished?: JobDto;
 };
 
@@ -31,25 +32,35 @@ const toRunFromMetrics = ({
   lastBackupDuration,
 }: RepositoryMetricsDto): BackupRunDto | undefined =>
   lastBackup
-    ? { status: lastBackupStatus ?? 'complete', at: lastBackup, duration: lastBackupDuration ?? undefined }
+    ? { status: lastBackupStatus ?? 'unknown', at: lastBackup, duration: lastBackupDuration ?? undefined }
     : undefined;
 
 const newest = (a: BackupRunDto | undefined, b: BackupRunDto | undefined) =>
   !a || (b && Date.parse(b.at) > Date.parse(a.at)) ? b : a;
 
 export const deriveBackupState = (
-  { active, lastFinished }: BackupJobs,
+  { active, lastFinished, lastSuccessfulBackup: previous }: BackupJobs,
   metrics: RepositoryMetricsDto,
 ): RepositoryBackupStateDto => {
   const last = newest(toRunFromJob(lastFinished), toRunFromMetrics(metrics));
 
+  const lastSuccessfulBackup = [
+    previous,
+    metrics.lastSuccessfulBackup,
+    metrics.lastBackupStatus === 'complete' ? metrics.lastBackup : undefined,
+    lastFinished?.status === JobStatus.Complete ? lastFinished.end : undefined,
+  ]
+    .filter((date): date is string => !!date)
+    .toSorted((a, b) => Date.parse(b) - Date.parse(a))[0];
+  const history = { last, ...(lastSuccessfulBackup && { lastSuccessfulBackup }) };
+
   if (active?.status === JobStatus.Running) {
-    return { state: 'running', jobId: active.id, since: active.start, progress: active.progress, last };
+    return { state: 'running', jobId: active.id, since: active.start, progress: active.progress, ...history };
   }
 
   if (active?.status === JobStatus.Queued) {
-    return { state: 'queued', jobId: active.id, since: active.queuedAt, last };
+    return { state: 'queued', jobId: active.id, since: active.queuedAt, ...history };
   }
 
-  return { state: last?.status ?? 'never', last };
+  return { state: last?.status ?? 'never', ...history };
 };

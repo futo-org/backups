@@ -3,7 +3,8 @@ import type {
   RepositoryMetricsDto,
 } from '@futo-org/backups-api-client';
 
-export type FirstBackupState = 'waiting' | 'running' | 'complete';
+export type FirstBackupState =
+  'waiting' | 'running' | 'incomplete' | 'complete';
 
 export type OnboardingProgress = {
   connected: boolean;
@@ -15,10 +16,9 @@ export type OnboardingProgress = {
 
 type RepositoryWithMetrics = { metrics: RepositoryMetricsDto };
 
-// lastBackupStatus is reset to 'incomplete' whenever a run starts, so only
-// lastBackup (written when a run ends) proves a backup ever finished.
 const hasFinishedABackup = ({ metrics }: RepositoryWithMetrics) =>
-  !!metrics.lastBackup;
+  !!metrics.lastSuccessfulBackup ||
+  (metrics.lastBackupStatus === 'complete' && !!metrics.lastBackup);
 
 const isRunning = ({ metrics }: RepositoryWithMetrics) =>
   metrics.lastBackupStatus === 'incomplete' && !!metrics.lastStarted;
@@ -39,6 +39,9 @@ const getFirstBackup = (
     return { firstBackup: 'running', startedAt };
   }
 
+  if (repositories.some(({ metrics }) => metrics.lastBackup)) {
+    return { firstBackup: 'incomplete' };
+  }
   return { firstBackup: 'waiting' };
 };
 

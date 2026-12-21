@@ -35,6 +35,7 @@ const RepositoryMetricsSchema = z
   .object({
     lastStarted: z.string().nullable().optional(),
     lastBackup: z.string().nullable().optional(),
+    lastSuccessfulBackup: z.string().nullable().optional(),
     lastBackupStatus: BackupStatusSchema.nullable().optional(),
     lastBackupDuration: z.int().nullable().optional(),
     sizeBytes: z.int(),
@@ -57,7 +58,7 @@ const RepositoryWithMetricsSchema = RepositorySchema.extend({
 const BackupRunSchema = z
   .object({
     jobId: z.string().optional(),
-    status: BackupStatusSchema,
+    status: BackupStatusSchema.or(z.literal('unknown')),
     at: z.string(),
     duration: z.int().optional(),
   })
@@ -66,11 +67,12 @@ const BackupRunSchema = z
 const RepositoryBackupStateSchema = z
   .object({
     state: z
-      .enum(['running', 'queued', 'incomplete', 'complete', 'warn', 'failed', 'cancelled', 'never'])
+      .enum(['running', 'queued', 'incomplete', 'complete', 'warn', 'failed', 'cancelled', 'unknown', 'never'])
       .meta({ id: 'BackupStateKind' }),
     jobId: z.string().optional().describe('The queued or running backup job'),
     since: z.string().optional().describe('When the queued or running backup job was queued or started'),
     progress: JobProgressSchema.optional(),
+    lastSuccessfulBackup: z.string().optional(),
     last: BackupRunSchema.optional().describe('The most recent finished backup, also while another one runs'),
   })
   .meta({ id: 'RepositoryBackupStateDto' });

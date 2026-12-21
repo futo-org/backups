@@ -10,6 +10,7 @@ describe('AddBackupSchedules migration', () => {
   let migrator: Migrator;
   let drop: () => Promise<void>;
 
+  const lastComplete = new Date('2026-12-04T12:00:00.000Z');
   const lastWarning = new Date('2026-12-05T12:00:00.000Z');
 
   const createRepository = async (userId: string, connectionId: string, name: string) => {
@@ -42,10 +43,20 @@ describe('AddBackupSchedules migration', () => {
     const connectionId = connections.rows[0]!.id;
     const backedUp = await createRepository(user.id, connectionId, 'backed up');
     const neverSucceeded = await createRepository(user.id, connectionId, 'never succeeded');
-    await recordOutcome(backedUp, BackupStatus.Complete, new Date('2026-12-04T12:00:00.000Z'));
+    await recordOutcome(backedUp, BackupStatus.Complete, lastComplete);
     await recordOutcome(backedUp, BackupStatus.Warn, lastWarning);
     await recordOutcome(backedUp, BackupStatus.Failed, new Date('2026-12-06T12:00:00.000Z'));
+    await recordOutcome(neverSucceeded, BackupStatus.Warn, lastWarning);
     await recordOutcome(neverSucceeded, BackupStatus.Failed, new Date('2026-12-06T12:00:00.000Z'));
+
+    const scheduled = await migrator.migrateTo('20261216130000-AddBackupSchedules');
+    expect(scheduled.error).toBeUndefined();
+    const previous = await db
+      .selectFrom('repositoryMetrics')
+      .select('lastSuccessfulBackup')
+      .where('id', '=', backedUp)
+      .executeTakeFirstOrThrow();
+    expect(previous.lastSuccessfulBackup).toEqual(lastWarning);
 
     const { error } = await migrator.migrateToLatest();
     expect(error).toBeUndefined();
@@ -57,7 +68,7 @@ describe('AddBackupSchedules migration', () => {
       .execute();
     expect(metrics).toEqual(
       expect.arrayContaining([
-        { id: backedUp, lastSuccessfulBackup: lastWarning },
+        { id: backedUp, lastSuccessfulBackup: lastComplete },
         { id: neverSucceeded, lastSuccessfulBackup: null },
       ]),
     );

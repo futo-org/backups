@@ -70,6 +70,14 @@ describe('getBackupState', () => {
     });
   });
 
+  it('keeps a legacy timestamp without claiming the attempt succeeded', () => {
+    const lastBackup = '2026-12-02T12:00:00.000Z';
+    expect(getBackupState({ metrics: { sizeBytes: 0, lastBackup } })).toEqual({
+      state: 'unknown',
+      last: { status: 'unknown', at: lastBackup },
+    });
+  });
+
   it('reports never backed up without a recorded backup', () => {
     expect(getBackupState({ metrics: { sizeBytes: 0 } })).toEqual({
       state: 'never',
@@ -109,6 +117,7 @@ describe('applying backup job events', () => {
       }),
     ).toEqual({
       state: 'complete',
+      lastSuccessfulBackup: '2026-12-03T12:10:01.000Z',
       last: {
         jobId: 'job-2',
         status: 'complete',
@@ -304,3 +313,21 @@ describe('shouldRefetchBackupState', () => {
     ).toBe(false);
   });
 });
+
+it.each(['failed', 'warn', 'cancelled', 'incomplete'] as const)(
+  'keeps the last complete backup through a retry that ends %s',
+  (status) => {
+    const lastSuccessfulBackup = '2026-12-01T10:00:00.000Z';
+    const queued = applyBackupJobCreate(
+      { ...failedYesterday, lastSuccessfulBackup },
+      backupJob(),
+    );
+    const running = applyBackupJobUpdate(queued, 'job-2', {
+      status: 'running',
+    });
+    expect(running.lastSuccessfulBackup).toBe(lastSuccessfulBackup);
+    expect(
+      applyBackupJobUpdate(running, 'job-2', { status }).lastSuccessfulBackup,
+    ).toBe(lastSuccessfulBackup);
+  },
+);
