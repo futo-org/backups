@@ -4,6 +4,7 @@ using System.Text.Json;
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.State;
+using FutoBackups.Core.Strings;
 using FutoBackups.Core.Tests;
 using FutoBackups.Core.Tests.Models;
 using FutoBackups.Linux.Cli.Commands;
@@ -425,6 +426,95 @@ public sealed class AccountCommandTests : IDisposable
         Assert.False(File.Exists(profile.MachineFile));
         using var acquired = await ProfileLock.AcquireAsync(profile, "0.25", TimeProvider.System, () => { }, TestContext.Current.CancellationToken);
         Assert.NotNull(acquired);
+    }
+
+    [Fact]
+    public async Task InvalidSetupAnswersRepeatOnlyTheAffectedQuestion()
+    {
+        terminal.Interactive = true;
+        foreach (var answer in new[]
+        {
+            "y", new string('x', 256), "my-server", "yes", "bad name", "-night", "night",
+            "relative", root.FullName, "daily@25:00", "hourly", "forever", "30d",
+        }) terminal.Lines.Enqueue(answer);
+        var reads = 0;
+        terminal.Hidden = () => ++reads == 1 ? EngineFixture.MasterKey : null;
+
+        Assert.Equal(ExitCode.Done, await RunAsync("setup"));
+        Assert.Empty(terminal.Lines);
+        Assert.Equal(1, reads);
+        Assert.Equal(["create my-server"], created);
+        Assert.Equal(["night"], renamed);
+        var config = ProfileState.Load(profile).Config!;
+        Assert.Equal([root.FullName], config.Folders);
+        Assert.Equal(Schedule.Hourly, config.Schedule);
+        Assert.Equal(RetentionPreset.Days30.Retention(), config.Retention);
+        Assert.Contains(Text.CliInvalidDevice, Error, StringComparison.Ordinal);
+        Assert.Contains(Text.CliInvalidName, Error, StringComparison.Ordinal);
+        Assert.Contains(Text.CliInvalidFolder, Error, StringComparison.Ordinal);
+        Assert.Contains(Text.CliInvalidSchedule, Error, StringComparison.Ordinal);
+        Assert.Contains(Text.CliInvalidRetention, Error, StringComparison.Ordinal);
+        Assert.DoesNotContain(EngineFixture.MasterKey, Output + Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task AFolderCoveredByAnExclusionCanBeCorrectedWithoutEnteringTheNameAgain()
+    {
+        var excluded = root.CreateSubdirectory("excluded").FullName;
+        var included = root.CreateSubdirectory("included").FullName;
+        terminal.Interactive = true;
+        terminal.Input = EngineFixture.MasterKey;
+        foreach (var answer in new[] { "night", excluded, included, "", "" }) terminal.Lines.Enqueue(answer);
+
+        Assert.Equal(ExitCode.Done, await RunAsync("setup", "--accept-telemetry", "--device-name=server",
+            "--import-key-file=-", "--exclude", excluded));
+        Assert.Empty(terminal.Lines);
+        Assert.Equal(["night"], renamed);
+        Assert.Equal([included], ProfileState.Load(profile).Config!.Folders);
+        Assert.Contains(Text.CliInvalidExclude, Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task YesNoTyposDoNotDeclineConsentOrGenerateANewKey()
+    {
+        terminal.Interactive = true;
+        foreach (var answer in new[] { "ye", " YES ", "", "yse", "Y", "", "", "", "" }) terminal.Lines.Enqueue(answer);
+        var attempts = new Queue<string>([EngineFixture.MasterKey]);
+        terminal.Hidden = attempts.Dequeue;
+
+        Assert.Equal(ExitCode.Done, await RunAsync("setup"));
+        Assert.Empty(terminal.Lines);
+        Assert.Equal(EngineFixture.MasterKey, StoredKey);
+        Assert.DoesNotContain(Text.CliStoreKeySafely, Error, StringComparison.Ordinal);
+        Assert.Equal(2, Error.Split(Text.CliAgreeTelemetry, StringSplitOptions.None).Length - 1);
+        Assert.Equal(2, Error.Split(Text.CliHasKey, StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
+    public async Task EndOfInputWhileCorrectingAnAnswerStopsBeforeCreatingABackup()
+    {
+        terminal.Interactive = true;
+        terminal.Lines.Enqueue("bad name");
+        terminal.Lines.Enqueue(null);
+        terminal.Input = EngineFixture.MasterKey;
+        Assert.Equal(ExitCode.InputNeeded, await RunAsync("setup", "--accept-telemetry", "--device-name=server", "--import-key-file=-"));
+        Assert.Contains(Text.CliInvalidName, Error, StringComparison.Ordinal);
+        Assert.Contains(Text.CliInputEnded, Error, StringComparison.Ordinal);
+        Assert.Empty(created);
+        Assert.False(File.Exists(profile.MachineFile));
+    }
+
+    [Theory]
+    [InlineData("--name=bad name")]
+    [InlineData("--folder=relative")]
+    [InlineData("--schedule=bad")]
+    [InlineData("--retention=bad")]
+    public async Task InvalidFlagsNeverFallBackToPrompts(string option)
+    {
+        terminal.Interactive = true;
+        Assert.Equal(ExitCode.Usage, await RunAsync("setup", option));
+        Assert.Equal(0, starts);
+        Assert.DoesNotContain(Text.CliAgreeTelemetry, Error, StringComparison.Ordinal);
     }
 
     [Fact]

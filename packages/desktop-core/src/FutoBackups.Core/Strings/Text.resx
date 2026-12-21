@@ -50,6 +50,9 @@
   <data name="CliInputEnded" xml:space="preserve"><value>Input ended before setup was complete.</value><comment>Linux</comment></data>
   <data name="CliYesShort" xml:space="preserve"><value>y</value><comment>Linux</comment></data>
   <data name="CliYesLong" xml:space="preserve"><value>yes</value><comment>Linux</comment></data>
+  <data name="CliNoShort" xml:space="preserve"><value>n</value><comment>Linux</comment></data>
+  <data name="CliNoLong" xml:space="preserve"><value>no</value><comment>Linux</comment></data>
+  <data name="CliYesOrNo" xml:space="preserve"><value>Enter yes or no, or press Enter to accept the default.</value><comment>Linux</comment></data>
   <data name="CliInvalidName" xml:space="preserve"><value>Use 1 to 32 lower-case letters, digits or hyphens for the backup name. Start with a letter or digit.</value><comment>Linux</comment></data>
   <data name="CliBackupName" xml:space="preserve"><value>Backup name [{0}] </value><comment>Linux</comment></data>
   <data name="CliBackupFolder" xml:space="preserve"><value>Folder to back up [{0}] </value><comment>Linux</comment></data>
@@ -57,7 +60,7 @@
   <data name="CliBackupRetention" xml:space="preserve"><value>Retention [{0}] </value><comment>Linux</comment></data>
   <data name="CliInvalidExclude" xml:space="preserve"><value>Use a valid exclusion pattern that leaves the selected folders available.</value><comment>Linux</comment></data>
   <data name="CliInvalidFolder" xml:space="preserve"><value>Give the absolute path of an existing folder.</value><comment>Linux</comment></data>
-  <data name="CliInvalidSchedule" xml:space="preserve"><value>Give a valid schedule that runs at most once an hour.</value><comment>Linux</comment></data>
+  <data name="CliInvalidSchedule" xml:space="preserve"><value>Use manual, hourly, daily@02:00, weekly@mon@02:00 or cron@EXPRESSION. Run at most once an hour.</value><comment>Linux</comment></data>
   <data name="CliInvalidRetention" xml:space="preserve"><value>Choose 15d, 30d, 60d, 90d, latest-two or never.</value><comment>Linux</comment></data>
   <data name="CliCancelled" xml:space="preserve"><value>Cancelled.</value><comment>Linux</comment></data>
   <data name="CliCommandFailed" xml:space="preserve"><value>The command couldn't finish. Check the connection and try again.</value><comment>Linux</comment></data>

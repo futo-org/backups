@@ -23,17 +23,23 @@ internal sealed class BackupPlan(CommandLine command, Profile profile, TimeProvi
 
     public async Task<(string Name, AppConfig Config)> ChooseAsync(AppConfig config, string? adding = null)
     {
-        var name = adding ?? command.Value(Verbs.Name) ?? await ui.PromptAsync(Text.CliBackupName, BackupOptions.DefaultName);
-        if (!BackupOptions.ValidName(name)) throw CommandFailure.Usage(Text.CliInvalidName);
-        var folders = command.Has(Verbs.Folder) ? Folders(command.Values(Verbs.Folder))
-            : adding is null ? Folders([await ui.PromptAsync(Text.CliBackupFolder, BackupOptions.DefaultFolder)]) : [];
-        var excludes = Excludes(folders);
+        var name = await ui.PromptAsync(adding ?? command.Value(Verbs.Name), Text.CliBackupName, BackupOptions.DefaultName,
+            value => BackupOptions.ValidName(value) ? value : throw CommandFailure.Usage(Text.CliInvalidName));
+        var (folders, excludes) = adding is null && !command.Has(Verbs.Folder)
+            ? await ui.PromptAsync(null, Text.CliBackupFolder, BackupOptions.DefaultFolder, value => Sources([value]))
+            : Sources(command.Values(Verbs.Folder));
         var adopting = adding is not null && command.Has(Verbs.Existing);
         var defaultSchedule = adopting ? Verbs.Manual : BackupOptions.Daily(config.Schedule);
         var defaultRetention = adopting ? BackupOptions.FormatRetention(SnapshotRetention.KeepAll) : BackupOptions.DefaultRetention;
-        var schedule = ParseSchedule(command.Value(Verbs.ScheduleOption) ?? await ui.PromptAsync(Text.CliBackupSchedule, defaultSchedule));
-        var retention = ParseRetention(command.Value(Verbs.Retention) ?? await ui.PromptAsync(Text.CliBackupRetention, defaultRetention));
+        var schedule = await ui.PromptAsync(command.Value(Verbs.ScheduleOption), Text.CliBackupSchedule, defaultSchedule, ParseSchedule);
+        var retention = await ui.PromptAsync(command.Value(Verbs.Retention), Text.CliBackupRetention, defaultRetention, ParseRetention);
         return (name, config with { Folders = folders, Excludes = excludes, Schedule = schedule, Retention = retention.Retention() });
+    }
+
+    private (List<string> Folders, List<string> Excludes) Sources(IReadOnlyList<string> values)
+    {
+        var folders = Folders(values);
+        return (folders, Excludes(folders));
     }
 
     public List<string> Excludes(IReadOnlyList<string> folders)
