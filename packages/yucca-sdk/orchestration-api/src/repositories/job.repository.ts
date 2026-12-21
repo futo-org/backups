@@ -60,6 +60,7 @@ const finishedStatuses = new Set([
   JobStatus.Incomplete,
 ]);
 const activeStatuses = [JobStatus.Queued, JobStatus.Running];
+const backupQueueLock = `futo_backups_jobs:${JobName.RepositoryBackup}`;
 
 const toQueuedJob = ({ name, data }: JobItem) => {
   const id = randomUUID();
@@ -221,15 +222,41 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       return [];
     }
 
-    const jobs = await this.db
-      .insertInto('futo_backups_jobs')
-      .values(items.map((item) => toQueuedJob(item)))
-      .returningAll()
-      .execute();
+    const rows = items.map((item) => toQueuedJob(item));
+    const backups = rows.filter((row) => row.name === JobName.RepositoryBackup);
+    if (backups.length === 0) {
+      const jobs = await this.db.insertInto('futo_backups_jobs').values(rows).returningAll().execute();
+      this.onQueued(jobs);
+      return jobs.map((job) => job.id);
+    }
 
+    const { jobs, ids } = await this.database.withLock(backupQueueLock, async (trx) => {
+      const active = await trx
+        .selectFrom('futo_backups_jobs')
+        .select(['repositoryId', 'id', 'data'])
+        .where('name', '=', JobName.RepositoryBackup)
+        .where(
+          'repositoryId',
+          'in',
+          backups.map((row) => row.repositoryId),
+        )
+        .where('status', 'in', activeStatuses)
+        .execute();
+      const retries = new Map(
+        active
+          .filter(({ data }) => 'retryAttempt' in data && data.retryAttempt)
+          .map(({ repositoryId, id }) => [repositoryId, id]),
+      );
+      const ids = rows.map((row) =>
+        row.name === JobName.RepositoryBackup ? (retries.get(row.repositoryId) ?? row.id) : row.id,
+      );
+      const pending = rows.filter((row, i) => row.id === ids[i]);
+      const jobs =
+        pending.length > 0 ? await trx.insertInto('futo_backups_jobs').values(pending).returningAll().execute() : [];
+      return { jobs, ids };
+    });
     this.onQueued(jobs);
-
-    return jobs.map((job) => job.id);
+    return ids;
   }
 
   async queueUnlessActive(item: JobItem) {
@@ -479,8 +506,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
     scheduleId: string;
     retryAttempt: number;
   }) {
-    const job = await this.db.transaction().execute(async (trx) => {
-      await trx.selectFrom('futo_backups_jobs').select('id').where('id', '=', id).forUpdate().executeTakeFirst();
+    const job = await this.database.withLock(backupQueueLock, async (trx) => {
       const latest = await trx
         .selectFrom('futo_backups_jobs')
         .select(['id', 'status'])
