@@ -77,6 +77,7 @@ export type ProviderCurrentPrice = {
 };
 
 export type ProviderSubscription = {
+  paymentMethodId?: string | null;
   providerSubscriptionId: string;
   providerPriceId: string;
   providerCustomerId: string;
@@ -130,6 +131,7 @@ export type ProviderUsageReport = {
 };
 
 export type ProviderEvent = {
+  checkout?: { id: string; customerId: string | null; country: string | null; setupIntentId: string | null };
   id: string;
   type: string;
   occurredAt: Date;

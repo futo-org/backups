@@ -667,6 +667,29 @@
         ]
       }
     },
+    "/api/billing/payment-authorizations/{id}/withdraw": {
+      "post": {
+        "operationId": "withdrawPaymentAuthorization",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
     "/api/billing/subscription/cancel": {
       "post": {
         "operationId": "cancelBillingSubscription",
@@ -2587,6 +2610,37 @@
       "BillingDto": {
         "type": "object",
         "properties": {
+          "managedAuthorization": {
+            "type": "object",
+            "properties": {
+              "authorizationVersion": {
+                "type": "string"
+              },
+              "termsVersion": {
+                "type": "string"
+              },
+              "disclosure": {
+                "type": "string"
+              },
+              "authorizationText": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "authorizationVersion",
+              "termsVersion",
+              "disclosure",
+              "authorizationText"
+            ],
+            "description": "Hosted checkout authorization. Null while pricing is unavailable.",
+            "nullable": true
+          },
+          "paymentAuthorizationId": {
+            "description": "Current permission for future direct collection, if recorded.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
           "enabled": {
             "type": "boolean",
             "description": "Whether this deployment takes payments"
@@ -3141,6 +3195,23 @@
           "country": {
             "type": "string",
             "pattern": "^[A-Za-z]{2}$"
+          },
+          "authorization": {
+            "type": "object",
+            "properties": {
+              "accepted": {
+                "type": "boolean"
+              },
+              "version": {
+                "type": "string",
+                "minLength": 64,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "accepted",
+              "version"
+            ]
           }
         },
         "required": [

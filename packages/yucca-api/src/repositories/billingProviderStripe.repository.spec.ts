@@ -36,6 +36,21 @@ describe('parseEvent', () => {
     env.STRIPE_WEBHOOK_SECRET = secret;
   });
 
+  it('identifies the completed checkout and its billing country from the signed session', () => {
+    expect(
+      parseObject('checkout.session.completed', {
+        id: 'cs_1',
+        customer: { id: 'cus_1' },
+        subscription: 'sub_1',
+        setup_intent: 'seti_1',
+        customer_details: { address: { country: 'GB' } },
+      }),
+    ).toMatchObject({
+      subscriptionId: 'sub_1',
+      checkout: { id: 'cs_1', customerId: 'cus_1', country: 'GB', setupIntentId: 'seti_1' },
+    });
+  });
+
   it('reads a signed invoice event into its subscription and invoice', () => {
     expect(parse(`t=${now()},v1=${sign(now())}`)).toEqual({
       id: 'evt_1',

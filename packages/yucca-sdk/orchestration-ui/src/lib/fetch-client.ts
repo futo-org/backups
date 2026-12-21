@@ -151,6 +151,15 @@ export type BillingStatementDto = {
     documentUrl: string | null;
 };
 export type BillingDto = {
+    /** Hosted checkout authorization. Null while pricing is unavailable. */
+    managedAuthorization?: {
+        authorizationVersion: string;
+        termsVersion: string;
+        disclosure: string;
+        authorizationText: string;
+    } | null;
+    /** Current permission for future direct collection, if recorded. */
+    paymentAuthorizationId?: string;
     /** Whether FUTO Backups takes payments */
     enabled: boolean;
     /** Whether new backups need an active subscription */
@@ -244,6 +253,10 @@ export type BillingCountriesDto = {
 };
 export type BillingCheckoutRequestDto = {
     country: string;
+    authorization?: {
+        accepted: boolean;
+        version: string;
+    };
 };
 export type BillingCheckoutDto = {
     /** Where to send the browser to pay on Stripe's page */

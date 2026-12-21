@@ -122,6 +122,15 @@ export type BillingStatus = "new" | "active" | "inactive";
 export type BillingRoute = "provider_merchant" | "self_managed";
 export type BillingInactiveReason = "payment_failed" | "cancelled";
 export type BillingDto = {
+    /** Hosted checkout authorization. Null while pricing is unavailable. */
+    managedAuthorization?: {
+        authorizationVersion: string;
+        termsVersion: string;
+        disclosure: string;
+        authorizationText: string;
+    } | null;
+    /** Current permission for future direct collection, if recorded. */
+    paymentAuthorizationId?: string;
     /** Whether this deployment takes payments */
     enabled: boolean;
     /** Whether new backups need an active subscription */
@@ -262,6 +271,10 @@ export type BillingCountriesDto = {
 };
 export type BillingCheckoutRequestDto = {
     country: string;
+    authorization?: {
+        accepted: boolean;
+        version: string;
+    };
 };
 export type BillingCheckoutDto = {
     /** Where to send the browser to pay on Stripe's page */
@@ -900,6 +913,12 @@ export function retryBillingPayment(opts?: Oazapfts.RequestOpts) {
         status: 200;
         data: BillingDto;
     }>("/api/billing/payment/retry", {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function withdrawPaymentAuthorization(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/billing/payment-authorizations/${encodeURIComponent(id)}/withdraw`, {
         ...opts,
         method: "POST"
     }));

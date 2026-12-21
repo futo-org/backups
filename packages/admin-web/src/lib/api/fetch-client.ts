@@ -142,7 +142,7 @@ export type BillingRetentionDto = {
     keptUntil: string;
     deletedBy: string;
     lastNotice: {
-        kind: "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
+        kind: "payment_authorization" | "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
         createdAt: string;
     } | null;
 };
@@ -151,7 +151,7 @@ export type BillingNoticeDto = {
     userId: string | null;
     email: string | null;
     id: string;
-    kind: "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
+    kind: "payment_authorization" | "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
     createdAt: string;
 };
 export type BillingOverviewDto = {
@@ -196,7 +196,7 @@ export type BillingOverviewDto = {
     };
     notices: {
         counts: {
-            kind: "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
+            kind: "payment_authorization" | "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
             count: number;
         }[];
         recent: {

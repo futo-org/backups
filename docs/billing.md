@@ -18,6 +18,9 @@ FUTO Outline. This file covers the API settings it needs.
 - `BILLING_STARTS_AT`: the date billing starts, as a UTC date such as `2027-02-01`. From that date,
   users with the `billing` flag need a subscription to back up and restore; before it, their storage
   is free and the billing emails count down to it. Leave it unset to require no subscription.
+- `BILLING_PAYMENT_TERMS_VERSION`: leave unset to keep checkout unchanged. A nonempty approved
+  terms revision requires the separate direct payment authorization on new hosted checkouts.
+  This setting does not change who collects payment. See [Payment authorization](#payment-authorization).
 - `BILLING_SELF_MANAGED_COUNTRIES`: the self-payment countries. `US` by default. An unknown code
   stops the API from starting.
 - `BILLING_REFUSED_COUNTRIES`: the countries checkout refuses. `AC,CN,CU,IR,KP,RU,SY,TA,XK` by
@@ -36,6 +39,41 @@ FUTO Outline. This file covers the API settings it needs.
 Stripe account settings are in
 [Appendix: Stripe account configuration](https://outline.immich.cloud/doc/appendix-stripe-account-configuration-eybwt7r3ed)
 in the specification.
+
+## Payment authorization
+
+Keep this feature off until Stripe and legal reviewers confirm the wording, whether acceptance
+can be required, and the authentication flow for each supported payment method. The proposed
+disclosure covers future collection by FUTO for the same subscription. It does not create a
+new payment mandate. See [Stripe's checkout guidance](https://docs.stripe.com/payments/managed-payments/update-checkout).
+
+Deploy the database migration, worker, API and updated clients before enabling consent. Older
+clients cannot submit the new authorization. For local testing set
+`BILLING_PAYMENT_TERMS_VERSION=review-1` on the API and select a hosted country. To route
+all supported new checkouts through Managed Payments, explicitly set
+`BILLING_SELF_MANAGED_COUNTRIES` to an empty string. Omitting it selects the US for direct
+billing. Neither setting migrates existing subscriptions.
+
+The API returns the exact English disclosure and checkbox label in `managedAuthorization`.
+A null value means the price is unavailable. Refresh Billing before proceeding. When the
+field is absent, hosted checkout works as before. The version covers the wording, effective
+pricing and terms revision. Publish and archive each approved terms revision separately.
+Stale submissions must reload the terms and obtain a fresh choice.
+
+A record in `billingPaymentAuthorizations` documents the payer's choice. The checkout and
+customer links identify the Stripe session and customer. Only the signed
+`checkout.session.completed` event for that session and customer can link the record to a
+subscription. Keep this webhook enabled and monitor delivery failures. The notice worker sends
+a copy using the original text once the subscription is active. The selected country and Stripe's
+checkout address country are separate. The setup intent may be absent. The payment method is
+the subscription default observed at synchronization, which can differ from the original method
+if the webhook was delayed. Treat missing or inconsistent evidence as requiring review.
+
+Customers can withdraw in the web dashboard under Billing. The SDK links there through Manage
+billing. Cancellation or an observed change in the subscription's default payment method retires
+the permission. Resuming the subscription does not restore it. Removing the setting stops new
+collection of consent and leaves withdrawal and existing records intact. No record permits
+automatic migration or causes a direct charge.
 
 ## Free storage (entitlements)
 

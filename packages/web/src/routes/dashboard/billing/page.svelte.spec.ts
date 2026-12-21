@@ -10,6 +10,7 @@ import {
 import BillingPage from './+page.svelte';
 
 const {
+  withdrawPaymentAuthorization,
   cancelBillingSubscription,
   resumeBillingSubscription,
   startBillingCheckout,
@@ -22,6 +23,7 @@ const {
   startBillingPaymentMethod,
   replaceBillingPaymentMethod,
 } = vi.hoisted(() => ({
+  withdrawPaymentAuthorization: vi.fn(),
   cancelBillingSubscription: vi.fn(),
   resumeBillingSubscription: vi.fn(),
   startBillingCheckout: vi.fn(),
@@ -40,6 +42,7 @@ vi.mock('@stripe/stripe-js', () => ({ loadStripe }));
 vi.mock('@futo-org/backups-api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@futo-org/backups-api-client')>()),
   getBilling,
+  withdrawPaymentAuthorization,
   cancelBillingSubscription,
   resumeBillingSubscription,
   startBillingCheckout,
@@ -178,6 +181,110 @@ describe('billing page', () => {
     vi.clearAllMocks();
     queryClient.clear();
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en']);
+  });
+
+  it('requires the displayed authorization for hosted payment and clears it when the country changes', async () => {
+    const managedAuthorization = {
+      authorizationVersion: 'a'.repeat(64),
+      termsVersion: 'review-1',
+      disclosure: 'Up to two periods can roll forward.',
+      authorizationText:
+        'I authorize FUTO to charge the saved method after notice.',
+    };
+    startBillingCheckout.mockResolvedValue({ url: null, payment: null });
+    await render(BillingPage, {
+      data: data({ country: 'GB', billing: billing({ managedAuthorization }) }),
+    });
+    const next = page.getByRole('button', { name: 'Continue to payment' });
+    const consent = page.getByRole('checkbox', {
+      name: managedAuthorization.authorizationText,
+    });
+    await expect
+      .element(page.getByText(managedAuthorization.disclosure))
+      .toBeVisible();
+    await expect.element(consent).not.toBeChecked();
+    await expect.element(next).toBeDisabled();
+    await consent.click();
+    await expect.element(next).toBeEnabled();
+    await chooseCountry('Germany');
+    await expect.element(consent).not.toBeChecked();
+    await expect.element(next).toBeDisabled();
+    await consent.click();
+    await next.click();
+    expect(startBillingCheckout).toHaveBeenCalledWith({
+      country: 'DE',
+      authorization: {
+        accepted: true,
+        version: managedAuthorization.authorizationVersion,
+      },
+    });
+  });
+
+  it('blocks hosted checkout while the price is unavailable and requires a fresh choice for changed terms', async () => {
+    await render(BillingPage, {
+      data: data({
+        country: 'GB',
+        billing: billing({ managedAuthorization: null }),
+      }),
+    });
+    const next = page.getByRole('button', { name: 'Continue to payment' });
+    await expect
+      .element(
+        page.getByText('Pricing is unavailable. Refresh Billing to try again.'),
+      )
+      .toBeVisible();
+    await expect.element(next).toBeDisabled();
+    const offer = {
+      authorizationVersion: 'a'.repeat(64),
+      termsVersion: 'review-1',
+      disclosure: 'Minimum charge of $3.00',
+      authorizationText: 'I authorize future direct charges.',
+    };
+    await refetchWith(billing({ managedAuthorization: offer }));
+    const consent = page.getByRole('checkbox', {
+      name: offer.authorizationText,
+    });
+    await consent.click();
+    await expect.element(next).toBeEnabled();
+    await refetchWith(
+      billing({
+        managedAuthorization: {
+          ...offer,
+          authorizationVersion: 'b'.repeat(64),
+          disclosure: 'Minimum charge of $4.00',
+        },
+      }),
+    );
+    await expect
+      .element(page.getByText('Minimum charge of $4.00'))
+      .toBeVisible();
+    await expect.element(consent).not.toBeChecked();
+    await expect.element(next).toBeDisabled();
+    expect(startBillingCheckout).not.toHaveBeenCalled();
+  });
+
+  it('withdraws permission without cancelling the subscription', async () => {
+    const active = billing({
+      status: 'active',
+      route: 'provider_merchant',
+      currentPeriodEnd: '2027-02-01T00:00:00.000Z',
+    });
+    await render(BillingPage, {
+      data: data({
+        billing: { ...active, paymentAuthorizationId: 'authorization-1' },
+      }),
+    });
+    const button = page.getByRole('button', {
+      name: 'Withdraw direct payment authorization',
+    });
+    await expect.element(button).toBeVisible();
+    getBilling.mockResolvedValue(active);
+    await button.click();
+    await expect.element(button).not.toBeInTheDocument();
+    expect(withdrawPaymentAuthorization).toHaveBeenCalledWith(
+      'authorization-1',
+    );
+    expect(cancelBillingSubscription).not.toHaveBeenCalled();
   });
 
   it('says what subscribing agrees to, and links to the terms and the privacy notice', async () => {

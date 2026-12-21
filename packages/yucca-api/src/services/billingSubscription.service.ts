@@ -3,7 +3,11 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { PAID_AT_BACKFILL_LIMIT } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
-import { BillingProviderRepository, InvalidProviderEventError } from 'src/repositories/billingProvider.repository.js';
+import {
+  BillingProviderRepository,
+  InvalidProviderEventError,
+  ProviderEvent,
+} from 'src/repositories/billingProvider.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
@@ -54,7 +58,7 @@ export class BillingSubscriptionService {
     }
 
     const fromSubscription = event.subscriptionId
-      ? await this.syncSubscription(event.subscriptionId, event.type)
+      ? await this.syncSubscription(event.subscriptionId, event.type, event)
       : undefined;
     const fromStatement = event.invoiceId ? await this.syncStatement(event.invoiceId) : undefined;
 
@@ -67,7 +71,11 @@ export class BillingSubscriptionService {
     });
   }
 
-  syncSubscription(providerSubscriptionId: string, reason: string) {
+  async withdrawPaymentAuthorization(userId: string, id: string) {
+    await this.subscriptions.withdrawPaymentAuthorization(userId, id);
+  }
+
+  syncSubscription(providerSubscriptionId: string, reason: string, event?: ProviderEvent) {
     return this.database.withLock(DatabaseLock.BillingSubscriptionSync, providerSubscriptionId, async () => {
       const subscription = await this.provider.getSubscription(providerSubscriptionId);
 
@@ -78,7 +86,7 @@ export class BillingSubscriptionService {
         return;
       }
 
-      const { providerCustomerId, sub, ...state } = subscription;
+      const { providerCustomerId, sub, paymentMethodId, ...state } = subscription;
       const customer = await this.getCustomer(providerCustomerId, sub);
 
       if (!customer) {
@@ -116,6 +124,22 @@ export class BillingSubscriptionService {
           const saved = existing
             ? await subscriptions.updateSubscription(existing.id, next)
             : await subscriptions.createSubscription({ ...next, billingCustomerId: customer.id });
+
+          if (event?.checkout?.customerId === providerCustomerId && saved.route === BillingRoute.ProviderMerchant) {
+            await subscriptions.completePaymentAuthorization(
+              saved,
+              event.checkout,
+              paymentMethodId ?? null,
+              event.occurredAt,
+            );
+          }
+          if (saved.route === BillingRoute.ProviderMerchant) {
+            await subscriptions.invalidatePaymentAuthorization(
+              saved.id,
+              Boolean(saved.cancelAt || saved.endedAt),
+              paymentMethodId ?? null,
+            );
+          }
 
           if (existing?.status !== saved.status) {
             await subscriptions.createStatusChange({

@@ -37,6 +37,20 @@ const StorageAllowanceSchema = z.object({
 
 const BillingSchema = z
   .object({
+    managedAuthorization: z
+      .object({
+        authorizationVersion: z.string(),
+        termsVersion: z.string(),
+        disclosure: z.string(),
+        authorizationText: z.string(),
+      })
+      .nullable()
+      .optional()
+      .describe('Hosted checkout authorization. Null while pricing is unavailable.'),
+    paymentAuthorizationId: z
+      .uuid()
+      .optional()
+      .describe('Current permission for future direct collection, if recorded.'),
     enabled: z.boolean().describe('Whether FUTO Backups takes payments'),
     required: z.boolean().describe('Whether new backups need an active subscription'),
     startsAt: z.string().nullable().describe('When usage starts being charged, in UTC'),
@@ -113,7 +127,12 @@ const BillingCountriesSchema = z
   })
   .meta({ id: 'BillingCountriesDto' });
 
-const BillingCheckoutRequestSchema = z.object({ country: z.string() }).meta({ id: 'BillingCheckoutRequestDto' });
+const BillingCheckoutRequestSchema = z
+  .object({
+    country: z.string(),
+    authorization: z.object({ accepted: z.boolean(), version: z.string().length(64) }).optional(),
+  })
+  .meta({ id: 'BillingCheckoutRequestDto' });
 
 const BillingPaymentFormSchema = z.object({
   publishableKey: z.string(),

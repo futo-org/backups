@@ -3242,6 +3242,10 @@ msgstr "Paused schedule \"{name}\""
 msgid "Pay and save card"
 msgstr "Pay and save card"
 
+#: src/lib/components/billing/BillingSubscribe.svelte
+msgid "Payment authorization"
+msgstr "Payment authorization"
+
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "Payment received"
 msgstr "Payment received"
@@ -3328,10 +3332,15 @@ msgstr "Previous page"
 msgid "Pricing"
 msgstr "Pricing"
 
+#: src/lib/components/billing/BillingSubscribe.svelte
+msgid "Pricing is unavailable. Refresh Billing to try again."
+msgstr "Pricing is unavailable. Refresh Billing to try again."
+
 #: src/lib/components/onboarding/RecoveryKeyDisplay.svelte
 msgid "Print"
 msgstr "Print"
 
+#: src/lib/components/billing/BillingSubscribe.svelte
 #: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Privacy"
 msgstr "Privacy"
@@ -4369,6 +4378,7 @@ msgstr "Telemetry required during the beta"
 #~ msgstr "Temporary beta access"
 
 #: src/lib/components/billing/BillingSubscribe.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Terms"
 msgstr "Terms"
 
@@ -5116,6 +5126,10 @@ msgstr "With warnings"
 msgid "With warnings only"
 msgstr "With warnings only"
 
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "Withdraw direct payment authorization"
+msgstr "Withdraw direct payment authorization"
+
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "Without a subscription, the allowance is {0} GB until {1} (UTC)."
 msgstr "Without a subscription, the allowance is {0} GB until {1} (UTC)."
@@ -5159,6 +5173,10 @@ msgstr "You are already part of {0}."
 #: ../../web/src/routes/testing-groups/join/+page.svelte
 msgid "You are signed in as {0}."
 msgstr "You are signed in as {0}."
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "You authorized FUTO to charge your saved payment method if it takes over billing. Withdrawing this permission keeps your current subscription with Stripe Managed Payments."
+msgstr "You authorized FUTO to charge your saved payment method if it takes over billing. Withdrawing this permission keeps your current subscription with Stripe Managed Payments."
 
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "You can back up and restore within this allowance without a subscription or card."

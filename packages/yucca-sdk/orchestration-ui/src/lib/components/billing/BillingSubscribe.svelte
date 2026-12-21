@@ -5,6 +5,7 @@
     BillingCheckoutDto,
     BillingCheckoutRequestDto,
     BillingCountriesDto,
+    BillingDto,
     BillingPaymentDto,
     BillingPaymentFinishRequestDto,
     BillingPaymentRequestDto,
@@ -14,8 +15,10 @@
   import {
     Alert,
     Button,
+    Checkbox,
     Field,
     HelperText,
+    HStack,
     Link,
     Select,
     Stack,
@@ -26,10 +29,13 @@
   import { t } from "svelte-i18n-lingui";
 
   type Props = {
+    managedAuthorization?: BillingDto["managedAuthorization"];
     countries: BillingCountriesDto["countries"];
     initialCountry?: string | null;
     email?: string;
-    startCheckout: (dto: BillingCheckoutRequestDto) => Promise<BillingCheckoutDto>;
+    startCheckout: (
+      dto: BillingCheckoutRequestDto,
+    ) => Promise<BillingCheckoutDto>;
     createSubscription: (
       dto: BillingPaymentRequestDto,
     ) => Promise<BillingPaymentDto>;
@@ -44,6 +50,7 @@
 
   const {
     countries,
+    managedAuthorization,
     initialCountry,
     email,
     startCheckout,
@@ -80,12 +87,33 @@
   const route = $derived(routeOf(country));
   const isUnavailable = $derived(country !== undefined && route === null);
 
+  const consentId = $props.id();
+  let acceptedVersion = $state<string>();
+  const offer = $derived(
+    route === "provider_merchant" ? managedAuthorization : undefined,
+  );
+  const needsConsent = $derived(
+    offer !== undefined &&
+      (!offer || acceptedVersion !== offer.authorizationVersion),
+  );
+
   const start = async (chosen: string) => {
+    if (needsConsent || (offer && isStarting)) return;
     isStarting = true;
     try {
-      const started = await startCheckout({ country: chosen });
+      const started = await startCheckout({
+        country: chosen,
+        ...(offer
+          ? {
+              authorization: {
+                accepted: true,
+                version: offer.authorizationVersion,
+              },
+            }
+          : {}),
+      });
 
-      if (started.url) {
+      if (started.url && country === chosen) {
         onRedirect(started.url);
         return;
       }
@@ -101,6 +129,7 @@
   };
 
   const onCountryChange = (value: string) => {
+    acceptedVersion = undefined;
     country = value;
     countryError = undefined;
     payment = null;
@@ -169,9 +198,48 @@
           title={$t`FUTO Backups cannot take payments from ${formatCountry(country!)} yet.`}
         />
       {:else if !payment}
+        {#if offer === null}
+          <Alert
+            color="info"
+            title={$t`Pricing is unavailable. Refresh Billing to try again.`}
+          />
+        {:else if offer}
+          <Stack gap={3} class="border-muted rounded-lg border p-4">
+            <Text fontWeight="semi-bold">{$t`Payment authorization`}</Text>
+            <Text size="small" color="muted">{offer.disclosure}</Text>
+            <HStack gap={3} class="items-start">
+              <Checkbox
+                id={consentId}
+                disabled={isStarting}
+                bind:checked={
+                  () => acceptedVersion === offer?.authorizationVersion,
+                  (checked) =>
+                    (acceptedVersion = checked
+                      ? offer?.authorizationVersion
+                      : undefined)
+                }
+              />
+              <Text size="small"
+                ><label for={consentId}>{offer.authorizationText}</label></Text
+              >
+            </HStack>
+            <Text size="small">
+              <Link href={TERMS_URL} target="_blank" rel="noreferrer"
+                >{$t`Terms`}</Link
+              >
+              &middot;
+              <Link href={PRIVACY_URL} target="_blank" rel="noreferrer"
+                >{$t`Privacy`}</Link
+              >
+            </Text>
+          </Stack>
+        {/if}
         <div>
-          <Button type="submit" shape={buttonShape} loading={isStarting}
-            >{$t`Continue to payment`}</Button
+          <Button
+            type="submit"
+            shape={buttonShape}
+            loading={isStarting}
+            disabled={needsConsent}>{$t`Continue to payment`}</Button
           >
         </div>
       {/if}
@@ -198,12 +266,14 @@
       />
     {/key}
   {/if}
-  <Text size="small" color="muted" class="mt-auto">
-    {$t`You pay each month for the storage you used, until you cancel. Stripe processes card payments. FUTO does not receive your card details.`}
-    <Link href={TERMS_URL} target="_blank" rel="noreferrer">{$t`Terms`}</Link>
-    &middot;
-    <Link href={PRIVACY_URL} target="_blank" rel="noreferrer"
-      >{$t`Privacy`}</Link
-    >
-  </Text>
+  {#if !offer}
+    <Text size="small" color="muted" class="mt-auto">
+      {$t`You pay each month for the storage you used, until you cancel. Stripe processes card payments. FUTO does not receive your card details.`}
+      <Link href={TERMS_URL} target="_blank" rel="noreferrer">{$t`Terms`}</Link>
+      &middot;
+      <Link href={PRIVACY_URL} target="_blank" rel="noreferrer"
+        >{$t`Privacy`}</Link
+      >
+    </Text>
+  {/if}
 </Stack>
