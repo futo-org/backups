@@ -30,6 +30,7 @@ describe('Webhooks (e2e)', () => {
   let receiverUrl: string;
   let received: Received[];
   let responseStatus: number;
+  let responseBody: Buffer | undefined;
   let hold: Promise<void> | undefined;
 
   let user: { id: string };
@@ -87,7 +88,9 @@ describe('Webhooks (e2e)', () => {
       req.on('end', () => {
         received.push({ headers: req.headers, body: Buffer.concat(chunks) });
         const status = responseStatus;
-        void (hold ?? Promise.resolve()).then(() => res.writeHead(status).end(status === 200 ? 'ok' : 'nope'));
+        void (hold ?? Promise.resolve()).then(() =>
+          res.writeHead(status).end(responseBody ?? (status === 200 ? 'ok' : 'nope')),
+        );
       });
     });
     await new Promise<void>((resolve) => receiver.listen(0, '127.0.0.1', resolve));
@@ -118,6 +121,7 @@ describe('Webhooks (e2e)', () => {
   beforeEach(async () => {
     received = [];
     responseStatus = 200;
+    responseBody = undefined;
     hold = undefined;
     await testUtils.resetDatabase();
     ({ user, session } = await testUtils.createUser());
@@ -285,6 +289,18 @@ describe('Webhooks (e2e)', () => {
         .expect(201);
 
       expect(body).toMatchObject({ status: 'failed', responseStatus: 500, responseBody: 'nope', error: 'HTTP 500' });
+    });
+
+    it('stores a binary response without the NUL bytes Postgres rejects', async () => {
+      responseBody = Buffer.from([0x6f, 0x00, 0x6b, 0xff, 0x00]);
+      const { endpoint } = await createEndpoint();
+
+      const { body } = await api()
+        .post(`/api/notifications/webhooks/${endpoint.id}/test`)
+        .set('Cookie', cookie())
+        .expect(201);
+
+      expect(body).toMatchObject({ status: 'succeeded', responseBody: 'ok\uFFFD' });
     });
 
     it('signs with both secrets for a day after a rotation', async () => {

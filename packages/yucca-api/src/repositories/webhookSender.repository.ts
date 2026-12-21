@@ -10,6 +10,8 @@ export const WEBHOOK_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 2048;
 const USER_AGENT = 'FUTO-Backups-Webhooks/1';
 
+const storableText = (bytes: Buffer) => bytes.toString('utf8').slice(0, MAX_RESPONSE_BYTES).replaceAll('\0', '');
+
 export interface WebhookResponse {
   status: number;
   body: string;
@@ -71,7 +73,7 @@ export class WebhookSenderRepository {
           const finish = () =>
             resolve({
               status: response.statusCode ?? 0,
-              body: Buffer.concat(chunks).toString('utf8').slice(0, MAX_RESPONSE_BYTES),
+              body: storableText(Buffer.concat(chunks)),
             });
           response.on('data', (chunk: Buffer) => {
             if (received < MAX_RESPONSE_BYTES) {
