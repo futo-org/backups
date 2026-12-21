@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.47.0](https://github.com/futo-org/backups/compare/v1.46.0...v1.47.0) (2026-12-21)
+
+
+### Features
+
+* **billing:** measure free storage used by each offer ([#711](https://github.com/futo-org/backups/issues/711)) ([fd08d97](https://github.com/futo-org/backups/commit/fd08d9743db74c071ae9d081c17e1aa2787818d7))
+* **linux app:** manage backups in a full-screen terminal interface ([#716](https://github.com/futo-org/backups/issues/716)) ([f4d6888](https://github.com/futo-org/backups/commit/f4d688863500613e4c75f064410feb9894216198))
+* **orchestration-ui:** show FUTO Cloud pricing and free S3 storage when choosing Immich backup storage ([#723](https://github.com/futo-org/backups/issues/723)) ([f7837c7](https://github.com/futo-org/backups/commit/f7837c7e1b44caf146b7e5ee0b97b6c878714679))
+* **yucca-api:** rotate and rename API tokens ([#709](https://github.com/futo-org/backups/issues/709)) ([d8e1f0d](https://github.com/futo-org/backups/commit/d8e1f0d1d256ab7d0d79e8720c631fa4f0375d8f))
+
+
+### Bug Fixes
+
+* **linux app:** retry only the invalid answer during CLI setup ([#718](https://github.com/futo-org/backups/issues/718)) ([55b5953](https://github.com/futo-org/backups/commit/55b5953696c7578b4a7e80df34c1b3d4deb6df21))
+* **web:** share one svelte-i18n-lingui instance with the sdk ([#722](https://github.com/futo-org/backups/issues/722)) ([1e443fb](https://github.com/futo-org/backups/commit/1e443fbace244b5b11edbefc794074e22f376c18))
+
 ## [1.46.0](https://github.com/futo-org/backups/compare/v1.45.0...v1.46.0) (2026-12-20)
 
 
