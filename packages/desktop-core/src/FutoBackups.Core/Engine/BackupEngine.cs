@@ -634,6 +634,12 @@ public sealed partial class BackupEngine : IBackupEngine
             StartedAt = startedAt,
             FinishedAt = finishedAt,
             Status = status,
+            ReadMode = status is not (BackupStatus.Complete or BackupStatus.Warn) || Environment.DiskSnapshots is null ? null
+                : actualTag == DiskSnapshotTags.Full ? BackupReadMode.Snapshots
+                : actualTag == DiskSnapshotTags.Partial ? BackupReadMode.Mixed
+                : !config.UsesDiskSnapshots ? BackupReadMode.Disabled
+                : snapshotFailure == DiskSnapshotFailures.HelperMissing ? BackupReadMode.HelperMissing
+                : BackupReadMode.Live,
             SnapshotId = (correction as TagCorrection.Corrected)?.NewId ?? summary?.SnapshotId,
             FilesNew = summary?.FilesNew,
             DataAdded = summary?.DataAdded,

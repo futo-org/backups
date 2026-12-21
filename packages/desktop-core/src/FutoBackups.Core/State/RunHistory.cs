@@ -54,6 +54,8 @@ public sealed record RunEntry(
     [property: JsonPropertyName("supportLog")] string? SupportLog = null,
     [property: JsonPropertyName("supportCode")] string? SupportCode = null) : IListedRun
 {
+    [JsonPropertyName("readMode")] public BackupReadMode? ReadMode { get; init; }
+
     [JsonPropertyName("snapshotCleanupWarning")] public string? SnapshotCleanupWarning { get; init; }
 
     [JsonPropertyName("cleanUp")] public CleanUpOutcome? CleanUp { get; init; }
@@ -97,7 +99,12 @@ public sealed record RunEntry(
     public bool Matches(string query) => RunHistory.Matches(this, query);
 
     public static RunEntry FromBackup(RunRecord record, string? supportLog, string? supportCode) =>
-        new(RunKind.Backup, record.Status, record.StartedAt, record.FinishedAt, record.Message, supportLog, supportCode) { CleanUp = record.CleanUp, SnapshotCleanupWarning = record.SnapshotCleanupWarning };
+        new(RunKind.Backup, record.Status, record.StartedAt, record.FinishedAt, record.Message, supportLog, supportCode)
+        {
+            ReadMode = record.ReadMode,
+            CleanUp = record.CleanUp,
+            SnapshotCleanupWarning = record.SnapshotCleanupWarning,
+        };
 }
 
 public static class RunHistory

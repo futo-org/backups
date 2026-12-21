@@ -10,7 +10,21 @@ using FutoBackups.Linux.Cli.Syntax;
 
 namespace FutoBackups.Linux.Cli.Host;
 
-internal sealed record OperationProgress(ActivityPhase Phase, double? Percent);
+internal sealed record OperationProgress(ActivityPhase Phase, double? Percent)
+{
+    public static double? PercentFor(AppModel model)
+    {
+        var fraction = model.Activity switch
+        {
+            ActivityPhase.BackingUp => model.Progress?.PercentDone,
+            ActivityPhase.Restoring => model.Restore?.OverallFraction,
+            _ => null,
+        };
+        if (fraction is not { } done || !double.IsFinite(done)) return null;
+        var limit = model.Activity == ActivityPhase.BackingUp ? 99.9 : 100;
+        return Math.Clamp(Math.Round(done * 100, 1), 0, limit);
+    }
+}
 
 internal sealed record CompletedOperation(RunEntry Run, IReadOnlyList<string> Restored, bool StoppedEarly)
 {
@@ -49,6 +63,7 @@ internal sealed partial class BackupOperations(AppModel model, LocalFiles files,
         var before = Config.Runs;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         OperationProgress? previous = null;
+        var transferComplete = false;
         CancellationTokenRegistration? retryWait = null;
         if (start is not null) model.LastError = null;
         model.PropertyChanged += Observe;
@@ -84,7 +99,15 @@ internal sealed partial class BackupOperations(AppModel model, LocalFiles files,
             throw CommandFailure.Failed(Message(model.LastError ?? model.BusyRefusal ?? Text.CliOperationFailed));
         }
 
+        if (kind == RunKind.Backup && run.Result == BackupStatus.Complete) CompleteTransfer();
         return kind == RunKind.Backup ? new(Result(run), [], false) : new(Result(run), model.RestoredFolders, model.RestoreStoppedEarly);
+
+        void CompleteTransfer()
+        {
+            if (transferComplete) return;
+            transferComplete = true;
+            progress(new OperationProgress(ActivityPhase.BackingUp, 100));
+        }
 
         void Observe(object? sender, PropertyChangedEventArgs args)
         {
@@ -102,15 +125,9 @@ internal sealed partial class BackupOperations(AppModel model, LocalFiles files,
 
             retryWait?.Dispose();
             retryWait = null;
-            var fraction = phase switch
-            {
-                ActivityPhase.BackingUp => model.Progress?.PercentDone,
-                ActivityPhase.Restoring => model.Restore?.OverallFraction,
-                _ => null,
-            };
-            var current = new OperationProgress(phase, fraction is { } done && double.IsFinite(done)
-                ? Math.Round(Math.Clamp(done, 0, 1) * 100, 1) : null);
+            var current = new OperationProgress(phase, OperationProgress.PercentFor(model));
             if (current == previous) return;
+            if (kind == RunKind.Backup && phase == ActivityPhase.Pruning) CompleteTransfer();
             previous = current;
             progress(current);
         }

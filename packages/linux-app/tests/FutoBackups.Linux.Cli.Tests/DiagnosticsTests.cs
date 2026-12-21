@@ -109,7 +109,7 @@ public sealed class DiagnosticsTests : IAsyncLifetime
         Assert.Equal("""
             FUTO Backups isn't set up on this machine.
             The state of the futo-backups.service unit is unknown.
-            The disk snapshot helper isn't installed.
+            Optional disk snapshot helper not detected. Backups can read live files. Install futo-backups-helper for supported volumes.
             Run futo-backups-cli setup to get started.
 
             """.ReplaceLineEndings("\n"), run.Output);
@@ -222,6 +222,15 @@ public sealed class DiagnosticsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MissingOptionalHelperAloneIsAWarning()
+    {
+        var run = await RunAsync("doctor");
+        Assert.Equal(0, run.Code);
+        Assert.Contains("helper [warning]", run.Output, StringComparison.Ordinal);
+        Assert.Contains("live files", run.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task DoctorContinuesAfterFailuresAndReportsUnavailableChecks()
     {
         SetUp();
@@ -236,7 +245,7 @@ public sealed class DiagnosticsTests : IAsyncLifetime
         using var json = JsonDocument.Parse(run.Output);
         var checks = json.RootElement.GetProperty("result").GetProperty("checks").EnumerateArray();
         Assert.Collection(checks,
-            row => Check(row, "helper", "failed", "The disk snapshot helper isn't installed."),
+            row => Check(row, "helper", "warning", "Optional disk snapshot helper not detected. Backups can read live files. Install futo-backups-helper for supported volumes."),
             row => Check(row, "service", "failed", "The futo-backups.service unit is inactive."),
             row => Check(row, "server", "failed", "Server discovery over HTTPS failed at meta.futo.cloud."),
             row => Check(row, "clock", "skipped", "Clock synchronisation information isn't available."),

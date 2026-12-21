@@ -9,7 +9,7 @@ using static FutoBackups.Linux.Cli.Output.OperationOutput;
 
 namespace FutoBackups.Linux.Cli.Commands;
 
-internal sealed partial class OperationCommand(ITerminal terminal, CommandLine command, Profile profile, TimeProvider clock)
+internal sealed partial class OperationCommand(ITerminal terminal, CommandLine command, Profile profile, TimeProvider clock, string backupName)
 {
     private readonly SetupTerminal ui = new(terminal, command);
     private readonly OperationOutput output = new(terminal, command.Json);
@@ -40,7 +40,7 @@ internal sealed partial class OperationCommand(ITerminal terminal, CommandLine c
     {
         var result = command.Verb == Verbs.Run ? await operations.RunAsync(output.Progress, cancellation)
             : await operations.RestoreAsync(arguments[0], command.Value(Verbs.Target)!, command.Values(Verbs.PathOption), output.Progress, cancellation);
-        return output.Completed(result);
+        return output.Completed(result, backupName);
     }
 
     private async Task<OperationReply> SnapshotsAsync(BackupOperations operations, CancellationToken cancellation)
@@ -68,7 +68,7 @@ internal sealed partial class OperationCommand(ITerminal terminal, CommandLine c
     private OperationReply History(BackupOperations operations)
     {
         var count = OperationSyntax.Count(command.Value(Verbs.Limit), 20, RunHistory.Limit, Text.CliBadHistoryLimit);
-        var views = operations.History(count).Select(run => RunView.From(run)).ToArray();
+        var views = operations.History(count).Select(run => RunView.From(run, name: backupName)).ToArray();
         return output.Result(views, Json.History, views.SelectMany(RunLines));
     }
 

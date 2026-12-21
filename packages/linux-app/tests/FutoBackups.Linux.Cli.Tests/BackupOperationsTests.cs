@@ -52,10 +52,15 @@ public sealed class BackupOperationsTests : IAsyncLifetime
         Assert.Single(world.Engine.BackedUp);
         world.Engine.Reporting!(new EngineActivity.BackingUp(new BackupProgress(0.412), new UploadSpeed()));
         Assert.Contains(new OperationProgress(ActivityPhase.BackingUp, 41.2), observed);
+        world.Engine.Reporting!(new EngineActivity.BackingUp(new BackupProgress(0.99999), new UploadSpeed()));
+        world.Engine.Reporting!(new EngineActivity.BackingUp(new BackupProgress(1), new UploadSpeed()));
+        Assert.Equal(99.9, observed[^1].Percent);
+        Assert.DoesNotContain(observed, item => item.Percent == 100);
         finished.SetResult(new RunRecord { Status = status, StartedAt = now, FinishedAt = now.AddMinutes(2) });
 
         var result = await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.Equal(exit, result.Exit);
+        Assert.Equal(status == BackupStatus.Complete ? 1 : 0, observed.Count(item => item.Percent == 100));
         Assert.Equal(status, result.Run.Status);
         Assert.Equal(RunKind.Backup, result.Run.Kind);
         Assert.Equal(result.Run, Assert.Single(operations.History(1)));

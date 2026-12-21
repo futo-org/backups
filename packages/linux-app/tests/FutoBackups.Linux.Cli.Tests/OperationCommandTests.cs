@@ -169,6 +169,38 @@ public sealed partial class OperationCommandTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TransferFinishesBeforePruningAndHistoryKeepsTheSourceAndName()
+    {
+        engine.Backup = async _ =>
+        {
+            engine.Reporting!(new EngineActivity.BackingUp(new BackupProgress(0.688), new UploadSpeed()));
+            await Task.Yield();
+            engine.Reporting!(new EngineActivity.Pruning());
+            await Task.Yield();
+            return new RunRecord
+            {
+                Status = BackupStatus.Complete,
+                StartedAt = now,
+                FinishedAt = now.AddMinutes(2),
+                ReadMode = BackupReadMode.HelperMissing,
+            };
+        };
+        var reply = await RunAsync(["run"]);
+        Assert.Equal(0, reply.Exit);
+        Assert.Contains("backing-up  100%\npruning", reply.Error, StringComparison.Ordinal);
+        Assert.Equal(2, reply.Error.Split("100%", StringSplitOptions.None).Length);
+        Assert.Contains("system  backup  complete", reply.Output, StringComparison.Ordinal);
+        Assert.Contains("live files", reply.Output, StringComparison.Ordinal);
+        var history = await RunAsync(["history", "--json"]);
+        var entry = Assert.Single(history.Result.EnumerateArray());
+        Assert.Equal("system", entry.GetProperty("backup").GetString());
+        Assert.Equal("helper-missing", entry.GetProperty("readMode").GetString());
+        Assert.Equal(now.AddMinutes(2), entry.GetProperty("finishedAt").GetDateTimeOffset());
+        var human = await RunAsync(["history"]);
+        Assert.Equal(reply.Output, human.Output);
+    }
+
+    [Fact]
     public async Task RunStreamsProgressThenOneResultAndHistoryReadsTheSavedRecord()
     {
         engine.Backup = async cancellation =>

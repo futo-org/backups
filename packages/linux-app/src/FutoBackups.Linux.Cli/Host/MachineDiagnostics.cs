@@ -66,7 +66,12 @@ internal sealed class MachineDiagnostics(Profile profile, LaunchProcess launch, 
     private async Task<CheckResult> CheckHelperAsync(CancellationToken cancellation)
     {
         var helper = await HelperAsync(cancellation);
-        return new CheckResult(Verbs.Helper, helper.Status == HelperState.Ready ? Verbs.Ok : Verbs.Failed, DiagnosticText.Helper(helper));
+        return new CheckResult(Verbs.Helper, helper.Status switch
+        {
+            HelperState.Ready => Verbs.Ok,
+            HelperState.Missing => Verbs.Warning,
+            _ => Verbs.Failed,
+        }, DiagnosticText.Helper(helper));
     }
 
     private async Task<CheckResult> CheckServiceAsync(bool setUp, CancellationToken cancellation)

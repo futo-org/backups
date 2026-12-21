@@ -18,7 +18,9 @@ internal sealed record RunView(
     [property: JsonPropertyName(Verbs.FinishedAt)] DateTimeOffset FinishedAt,
     [property: JsonPropertyName(Verbs.Message)] string? Message,
     [property: JsonPropertyName(Verbs.Restored)] string[]? Restored,
-    [property: JsonPropertyName(Verbs.StoppedEarly)] bool? StoppedEarly)
+    [property: JsonPropertyName(Verbs.StoppedEarly)] bool? StoppedEarly,
+    [property: JsonPropertyName(Verbs.BackupField)] string? Backup = null,
+    [property: JsonPropertyName(Verbs.ReadMode)] BackupReadMode? ReadMode = null)
 {
     public static string StatusCode(BackupStatus status) => status switch
     {
@@ -30,8 +32,11 @@ internal sealed record RunView(
         _ => Verbs.Failed,
     };
 
-    public static RunView From(RunEntry run, string[]? restored = null, bool? stoppedEarly = null) =>
-        new(run.Kind == RunKind.Backup ? Verbs.BackupField : Verbs.Restore, StatusCode(run.Result), run.StartedAt, run.FinishedAt, run.Message, restored, stoppedEarly);
+    public static RunView Last(RunRecord run) =>
+        new(Verbs.BackupField, StatusCode(run.Status), run.StartedAt, run.FinishedAt, null, null, null, ReadMode: run.ReadMode);
+
+    public static RunView From(RunEntry run, string[]? restored = null, bool? stoppedEarly = null, string? name = null) =>
+        new(run.Kind == RunKind.Backup ? Verbs.BackupField : Verbs.Restore, StatusCode(run.Result), run.StartedAt, run.FinishedAt, run.Message, restored, stoppedEarly, name, run.ReadMode);
 }
 
 internal sealed record SnapshotView(

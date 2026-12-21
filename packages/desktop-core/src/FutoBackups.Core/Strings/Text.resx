@@ -133,7 +133,7 @@
   <data name="CliServiceActive" xml:space="preserve"><value>The {0} unit is active.</value><comment>Linux</comment></data>
   <data name="CliServiceInactive" xml:space="preserve"><value>The {0} unit is inactive.</value><comment>Linux</comment></data>
   <data name="CliServiceUnknown" xml:space="preserve"><value>The state of the {0} unit is unknown.</value><comment>Linux</comment></data>
-  <data name="CliHelperMissing" xml:space="preserve"><value>The disk snapshot helper isn't installed.</value><comment>Linux</comment></data>
+  <data name="CliHelperMissing" xml:space="preserve"><value>Optional disk snapshot helper not detected. Backups can read live files. Install futo-backups-helper for supported volumes.</value><comment>Linux</comment></data>
   <data name="CliHelperReady" xml:space="preserve"><value>The disk snapshot helper is version {0} and supports protocol {1}.</value><comment>Linux</comment></data>
   <data name="CliHelperTooOld" xml:space="preserve"><value>The disk snapshot helper is version {0} and uses protocol {1}, but this app needs protocol {2} or later.</value><comment>Linux</comment></data>
   <data name="CliHelperLegacy" xml:space="preserve"><value>The disk snapshot helper is version {0} and reports no protocol, but this app needs protocol {1} or later.</value><comment>Linux</comment></data>
@@ -1014,7 +1014,7 @@
   <data name="CliKeyVerified" xml:space="preserve"><value>The recovery key matches.</value><comment>Linux</comment></data>
   <data name="CliRetentionPrompt" xml:space="preserve"><value>Apply this rule? [y/N] </value><comment>Linux</comment></data>
   <data name="CliProgressPercent" xml:space="preserve"><value>{0}  {1:0.#}%</value><comment>Linux</comment></data>
-  <data name="CliRunLine" xml:space="preserve"><value>{0:O}  {1}  {2}</value><comment>Linux</comment></data>
+  <data name="CliRunLine" xml:space="preserve"><value>{0}  {1}  {2}  {3}</value><comment>Linux</comment></data>
   <data name="CliSnapshotLine" xml:space="preserve"><value>{0}  {1:O}  {2}  {3}</value><comment>Linux</comment></data>
   <data name="CliEntryLine" xml:space="preserve"><value>{0}  {1}</value><comment>Linux</comment></data>
   <data name="CliSchedulePaused" xml:space="preserve"><value>{0} (paused)</value><comment>Linux</comment></data>
@@ -1028,7 +1028,7 @@
   <data name="CliSupportShareLine" xml:space="preserve"><value>Share with FUTO  {0}</value><comment>Linux</comment></data>
   <data name="CliSupportPathsLine" xml:space="preserve"><value>Include paths  {0}</value><comment>Linux</comment></data>
   <data name="CliRunHelp" xml:space="preserve"><value>Back up now. Ctrl+C detaches a service job or cancels a local run.</value><comment>Linux</comment></data>
-  <data name="CliHistoryHelp" xml:space="preserve"><value>Show recent runs. Use --limit N to list up to 200.</value><comment>Linux</comment></data>
+  <data name="CliHistoryHelp" xml:space="preserve"><value>Show recent runs with the backup name and finish time. Select a backup with -b NAME. Use --limit N to list up to 200.</value><comment>Linux</comment></data>
   <data name="CliSnapshotsHelp" xml:space="preserve"><value>List snapshots with their IDs and folders.</value><comment>Linux</comment></data>
   <data name="CliListHelp" xml:space="preserve"><value>Use ls SNAPSHOT [PATH] to list files or the top-level backup folders.</value><comment>Linux</comment></data>
   <data name="CliRestoreHelp" xml:space="preserve"><value>Use restore SNAPSHOT --target DIR. Repeat --path PATH to select files. Give an ID, a unique prefix or latest.</value><comment>Linux</comment></data>
@@ -1052,7 +1052,7 @@
   <data name="CliBackupListHelp" xml:space="preserve"><value>List the backups on this machine.</value><comment>Linux</comment></data>
   <data name="CliBackupAddHelp" xml:space="preserve"><value>Add a named backup or continue an existing repository.</value><comment>Linux</comment></data>
   <data name="CliBackupAdded" xml:space="preserve"><value>Added backup {0}.</value><comment>Linux</comment></data>
-  <data name="CliBackupDescription" xml:space="preserve"><value>{0}  {1}  {2}</value><comment>Linux</comment></data>
+  <data name="CliBackupDescription" xml:space="preserve"><value>{0}  {1}  Repository {2}</value><comment>Linux</comment></data>
   <data name="CliRunNamed" xml:space="preserve"><value>{0}  {1}</value><comment>Linux</comment></data>
   <data name="CliAddOptions" xml:space="preserve"><value>Use --folder PATH or --existing ID to choose what to back up.</value><comment>Linux</comment></data>
   <data name="CliRunAllHelp" xml:space="preserve"><value>Run all backups in name order.</value><comment>Linux</comment></data>
@@ -1075,4 +1075,14 @@
   <data name="CliEnableFailed" xml:space="preserve"><value>Setup finished, but the background service could not be enabled. Check the systemd unit and try again.</value><comment>Linux</comment></data>
   <data name="CliServiceClosing" xml:space="preserve"><value>The service is restarting after an upgrade.</value><comment>Linux</comment></data>
   <data name="CliServiceChanging" xml:space="preserve"><value>The backup settings are being reloaded. Try again shortly.</value><comment>Linux</comment></data>
+  <data name="CliStorageLine" xml:space="preserve"><value>  Stored {0}  ·  Snapshots {1}</value><comment>Linux</comment></data>
+  <data name="CliStorageEstimate" xml:space="preserve"><value>about {0}</value><comment>Linux</comment></data>
+  <data name="CliUnknownValue" xml:space="preserve"><value>unknown</value><comment>Linux</comment></data>
+  <data name="CliNeverRun" xml:space="preserve"><value>  No recorded run</value><comment>Linux</comment></data>
+  <data name="CliRunTimestamp" xml:space="preserve"><value>yyyy-MM-dd HH:mm:ss zzz</value><comment>Linux</comment></data>
+  <data name="CliSourceLive" xml:space="preserve"><value>Read live files without a disk snapshot.</value><comment>Linux</comment></data>
+  <data name="CliSourceMixed" xml:space="preserve"><value>Read some files from disk snapshots and others live.</value><comment>Linux</comment></data>
+  <data name="CliSourceSnapshots" xml:space="preserve"><value>Read files from disk snapshots.</value><comment>Linux</comment></data>
+  <data name="CliSourceMissing" xml:space="preserve"><value>Read live files because the optional disk snapshot helper was unavailable.</value><comment>Linux</comment></data>
+  <data name="CliSourceDisabled" xml:space="preserve"><value>Read live files because disk snapshots were turned off.</value><comment>Linux</comment></data>
 </root>

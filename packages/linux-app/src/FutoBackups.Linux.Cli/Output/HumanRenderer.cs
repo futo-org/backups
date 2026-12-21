@@ -91,7 +91,8 @@ internal static class HumanRenderer
             output.WriteLine(OperationOutput.Safe(Format(Text.CliRunNamed, backup.Name, backup.Summary)));
             if (backup.LastRun is { } last)
             {
-                output.WriteLine(Format(Text.CliLastBackupTime, Core.Util.Format.Absolute(last.FinishedAt), last.Status));
+                output.WriteLine(Format(Text.CliLastBackupTime, OperationOutput.Timestamp(last.FinishedAt), last.Status));
+                if (OperationOutput.Source(last.ReadMode) is { } source) output.WriteLine(source);
             }
 
             if (backup.NextRun is { } next)
@@ -102,6 +103,18 @@ internal static class HumanRenderer
 
             if (backup.WaitingFor.Length > 0) output.WriteLine(Format(Text.ConditionWaitingFor, string.Join(' ', backup.WaitingFor)));
         }
+    }
+
+    public static IEnumerable<string> BackupLines(BackupView view)
+    {
+        var schedule = view.Paused ? Format(Text.CliSchedulePaused, view.Schedule) : view.Schedule;
+        yield return Format(Text.CliBackupDescription, view.Name, schedule, view.RepositoryId);
+        yield return view.LastRun is { } last
+            ? Format(Text.CliLastBackupTime, OperationOutput.Timestamp(last.FinishedAt), last.Status)
+            : Text.CliNeverRun;
+        var size = view.StoredBytes is >= 0 ? Core.Util.Format.Bytes(view.StoredBytes) : Text.CliUnknownValue;
+        yield return Format(Text.CliStorageLine, view.Estimated == true ? Format(Text.CliStorageEstimate, size) : size,
+            view.SnapshotCount?.ToString(CultureInfo.CurrentCulture) ?? Text.CliUnknownValue);
     }
 
     public static void Doctor(TextWriter output, DoctorResult result)

@@ -284,6 +284,30 @@ public sealed class NamedBackupsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ListingUsesTheRepositorySizeAndCountsOnlyLoadedSnapshots()
+    {
+        var now = DateTimeOffset.UtcNow;
+        profile.Store("system").Save(initial with
+        {
+            LastRun = new RunRecord { StartedAt = now.AddMinutes(-1), FinishedAt = now, Status = BackupStatus.Complete },
+        });
+        engine.SnapshotList = [new("abcd", "abcd", now, [folder], "device", [], null, null, null)];
+        repositories[0] = repositories[0] with { SizeBytes = 31415 };
+        await ExpectAsync(ExitCode.Done, "backups");
+        var view = Assert.Single(Result().EnumerateArray());
+        Assert.Equal(1, view.GetProperty("snapshotCount").GetInt32());
+        Assert.Equal(31415, view.GetProperty("storedBytes").GetInt64());
+        Assert.False(view.GetProperty("estimated").GetBoolean());
+        Assert.Equal(now, view.GetProperty("lastRun").GetProperty("finishedAt").GetDateTimeOffset());
+
+        await ExpectAsync(ExitCode.Done, "logout");
+        await ExpectAsync(ExitCode.Done, "backup", "list");
+        var offline = Assert.Single(Result().EnumerateArray());
+        Assert.False(offline.TryGetProperty("snapshotCount", out _));
+        Assert.False(offline.TryGetProperty("storedBytes", out _));
+    }
+
+    [Fact]
     public async Task ListingIsStableAndIndividualChangesRequireAName()
     {
         Attach("alpha", "second");

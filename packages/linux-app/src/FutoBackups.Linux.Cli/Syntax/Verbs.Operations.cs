@@ -3,6 +3,10 @@ namespace FutoBackups.Linux.Cli.Syntax;
 internal static partial class Verbs
 {
     public const string Backups = "backups";
+    public const string ReadMode = "readMode";
+    public const string StoredBytes = "storedBytes";
+    public const string Estimated = "estimated";
+    public const string SnapshotCount = "snapshotCount";
     public const string BackupList = "list";
     public const string Existing = "--existing";
     public const string All = "--all";

@@ -16,7 +16,11 @@ internal sealed record BackupStatusView(
     [property: JsonPropertyName(Verbs.Paused)] bool Paused,
     [property: JsonPropertyName(Verbs.Overdue)] bool Overdue,
     [property: JsonPropertyName(Verbs.Activity)] string? Activity,
-    [property: JsonPropertyName(Verbs.WaitingFor)] string[] WaitingFor)
+    [property: JsonPropertyName(Verbs.WaitingFor)] string[] WaitingFor,
+    [property: JsonPropertyName(Verbs.Percent)] double? Percent = null,
+    [property: JsonPropertyName(Verbs.StoredBytes)] long? StoredBytes = null,
+    [property: JsonPropertyName(Verbs.Estimated)] bool? Estimated = null,
+    [property: JsonPropertyName(Verbs.SnapshotCount)] int? SnapshotCount = null)
 {
     [JsonIgnore]
     public bool Unhealthy => Overdue || Status is Verbs.SignedOut or Verbs.Attention ||
@@ -27,7 +31,7 @@ internal sealed record BackupStatusView(
         var model = instance.Model;
         var summary = model.Status;
         var last = model.Config.LastRun is { } run
-            ? new RunView(Verbs.BackupField, RunView.StatusCode(run.Status), run.StartedAt, run.FinishedAt, null, null, null)
+            ? RunView.Last(run)
             : null;
         var status = !model.HasSession ? Verbs.SignedOut
             : model.Activity is not null ? Verbs.Running
@@ -38,9 +42,12 @@ internal sealed record BackupStatusView(
         var waiting = !model.Config.SchedulePaused && model.CanBackUpNow && (model.Retry is null || model.Retry.At <= now) &&
             ScheduledRunDecision.For(model.Config, now, TimeZoneInfo.Local, () => machine?.Value ?? model.Machine) is ScheduledRunDecision.Wait wait
                 ? wait.Unmet : [];
+        var view = BackupView.From(instance);
         return new(instance.Name, status, summary.Title, last, model.NextRun, model.Config.SchedulePaused, overdue,
             model.Activity is { } phase ? OperationOutput.Phase(phase) : null,
-            waiting.Select(condition => condition.TelemetryName).ToArray());
+            waiting.Select(condition => condition.TelemetryName).ToArray(),
+            OperationProgress.PercentFor(model),
+            view.StoredBytes, view.Estimated, view.SnapshotCount);
     }
 }
 
