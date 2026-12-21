@@ -180,7 +180,7 @@ internal sealed partial class BackupWindow
         if (snapshot is not null && path is null) return;
         Prompt(Text.CliTuiDestination, Text.CliRestoreTarget, target =>
         {
-            if (!Path.IsPathFullyQualified(target)) return Text.CliRestoreTarget;
+            if (!Path.IsPathFullyQualified(target) || !Directory.Exists(target)) return Text.CliRestoreTarget;
             var args = new List<string> { Verbs.Restore, source.Id, Verbs.Backup, item.Name, Verbs.Target, target };
             if (path is not null) args.AddRange([Verbs.PathOption, path]);
             Confirm(Format(Text.CliTuiRestoreAsk, path ?? Text.CliTuiWhole, item.Name, ShortId(source), target), () =>
@@ -246,7 +246,21 @@ internal sealed partial class BackupWindow
             Add(Format(Text.CliTuiDisk, enabled), () => Modify(Format(Text.CliTuiDisk, toggle), [Verbs.Settings, Verbs.DiskSnapshots, toggle]));
             var rate = prefs.BytesPerSecond == 0 ? Verbs.Off : Size(prefs.BytesPerSecond);
             var hours = string.IsNullOrEmpty(prefs.QuietHours) ? Verbs.Off : prefs.QuietHours;
-            Value(Format(Text.CliTuiRate, rate, hours), Text.CliTuiThrottleTip, Verbs.Settings, Verbs.Throttle);
+            var limit = Format(Text.CliTuiRate, rate, hours);
+            Add(limit, () => Prompt(limit, Text.CliTuiThrottleTip, value =>
+            {
+                try
+                {
+                    OperationSyntax.Throttle(value, null);
+                }
+                catch (CommandFailure failure)
+                {
+                    return failure.Message;
+                }
+                var question = value == Verbs.Off ? Text.CliTuiThrottleOffAsk : Format(Text.CliTuiThrottleAsk, value);
+                Confirm(question, () => Change([Verbs.Settings, Verbs.Throttle, Verbs.Backup, name, Verbs.EndFlags, value], Text.CliTuiThrottleChanged));
+                return null;
+            }));
             Value(Format(Text.CliConnectionsLine, prefs.UploadConnections?.ToString(CultureInfo.CurrentCulture) ?? Verbs.Auto), Text.CliTuiParallel, Verbs.Settings, Verbs.UploadConnections);
             Value(Format(Text.CliReadLine, prefs.ReadConcurrency?.ToString(CultureInfo.CurrentCulture) ?? Verbs.Auto), Text.CliTuiParallel, Verbs.Settings, Verbs.ReadConcurrency);
             Value(Text.CliTuiFolderTitle, Text.CliTuiFolderTip, Verbs.Folders, Verbs.Add);

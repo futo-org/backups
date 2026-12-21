@@ -33,7 +33,7 @@ internal sealed record RunView(
     };
 
     public static RunView Last(RunRecord run) =>
-        new(Verbs.BackupField, StatusCode(run.Status), run.StartedAt, run.FinishedAt, null, null, null, ReadMode: run.ReadMode);
+        new(Verbs.BackupField, StatusCode(RunEntry.FromBackup(run, null, null).Result), run.StartedAt, run.FinishedAt, null, null, null, ReadMode: run.ReadMode);
 
     public static RunView From(RunEntry run, string[]? restored = null, bool? stoppedEarly = null, string? name = null) =>
         new(run.Kind == RunKind.Backup ? Verbs.BackupField : Verbs.Restore, StatusCode(run.Result), run.StartedAt, run.FinishedAt, run.Message, restored, stoppedEarly, name, run.ReadMode);

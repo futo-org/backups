@@ -307,6 +307,29 @@ public sealed class NamedBackupsTests : IAsyncLifetime
         Assert.False(offline.TryGetProperty("storedBytes", out _));
     }
 
+    [Theory]
+    [InlineData("backups")]
+    [InlineData("backup list")]
+    public async Task ListingKeepsPruneWarningsWithoutPrintingTheMessage(string command)
+    {
+        var now = DateTimeOffset.UtcNow;
+        profile.Store("system").Save(initial with
+        {
+            LastRun = new RunRecord
+            {
+                StartedAt = now.AddMinutes(-1),
+                FinishedAt = now,
+                Status = BackupStatus.Complete,
+                Message = "Pruning failed",
+            },
+        });
+
+        await ExpectAsync(ExitCode.Done, command.Split(' '));
+        var last = Assert.Single(Result().EnumerateArray()).GetProperty("lastRun");
+        Assert.Equal("warn", last.GetProperty("status").GetString());
+        Assert.DoesNotContain("Pruning failed", output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ListingIsStableAndIndividualChangesRequireAName()
     {

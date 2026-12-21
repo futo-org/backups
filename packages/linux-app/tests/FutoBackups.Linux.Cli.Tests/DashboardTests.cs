@@ -48,6 +48,8 @@ public sealed class DashboardTests
     private sealed class Manager : IDisposable
     {
         private readonly TerminalInstance terminal = new(new InMemoryTerminalBackend(new TerminalSize(96, 24)));
+        private DirectoryInfo? restoreFolder;
+        public DirectoryInfo RestoreFolder => restoreFolder ??= Directory.CreateTempSubdirectory("restore here-");
         public BackupWindow View { get; }
         public List<string[]> Commands { get; } = [];
         public string[]? Foreground { get; private set; }
@@ -85,6 +87,7 @@ public sealed class DashboardTests
         {
             Driver.Dispose();
             terminal.Dispose();
+            restoreFolder?.Delete(recursive: true);
         }
     }
 
@@ -143,13 +146,14 @@ public sealed class DashboardTests
         Assert.Equal(["ls", "af5812", "--backup", "night", "--", "/srv"], ui.Commands[^1]);
         ui.Respond([new EntryView("/srv/one file", "file", 1200, Finished)], CliJsonContext.Default.Entries);
         driver.SendKey('r');
-        driver.SendText("/tmp/restore here");
+        var target = ui.RestoreFolder.FullName;
+        driver.SendText(target);
         driver.SendKey(TerminalKey.Enter);
         Assert.Contains("/srv/one file", ui.Text, StringComparison.Ordinal);
         Assert.Equal(3, ui.Commands.Count);
         driver.SendKey(TerminalKey.Tab);
         driver.SendKey(TerminalKey.Enter);
-        Assert.Equal(["restore", "af5812", "--backup", "night", "--target", "/tmp/restore here", "--path", "/srv/one file"], ui.Commands[^1]);
+        Assert.Equal(["restore", "af5812", "--backup", "night", "--target", target, "--path", "/srv/one file"], ui.Commands[^1]);
     }
 
     [Fact]
@@ -207,6 +211,26 @@ public sealed class DashboardTests
     }
 
     [Fact]
+    public void MissingRestoreDestinationStaysEditableUntilItExists()
+    {
+        using var ui = new Manager();
+        ui.Driver.SendKey('3');
+        ui.Respond([new SnapshotView("abcd1234", Finished, "host", ["/"], 14)], CliJsonContext.Default.Snapshots);
+        ui.Driver.SendKey('r');
+        var target = Path.Combine(ui.RestoreFolder.FullName, "missing");
+        ui.Driver.SendText(target);
+        ui.Driver.SendKey(TerminalKey.Enter);
+        Assert.Contains(Text.CliRestoreTarget, ui.Text, StringComparison.Ordinal);
+        Assert.Contains("missing", ui.Text, StringComparison.Ordinal);
+        Assert.Single(ui.Commands);
+        Directory.CreateDirectory(target);
+        ui.Driver.SendKey(TerminalKey.Enter);
+        ui.Driver.SendKey(TerminalKey.Tab);
+        ui.Driver.SendKey(TerminalKey.Enter);
+        Assert.Equal(["restore", "abcd1234", "--backup", "night", "--target", target], ui.Commands[^1]);
+    }
+
+    [Fact]
     public void LongRestorePathsCanBeReviewedWithoutHidingTheCancelButton()
     {
         using var ui = new Manager();
@@ -214,7 +238,8 @@ public sealed class DashboardTests
         ui.Driver.SendKey('3');
         ui.Respond([new SnapshotView("abcd1234", Finished, "host", ["/"], 14)], CliJsonContext.Default.Snapshots);
         ui.Driver.SendKey('r');
-        ui.Driver.SendText("/" + string.Concat(Enumerable.Repeat("long folder/", 23)) + "destination");
+        var target = ui.RestoreFolder.CreateSubdirectory(string.Concat(Enumerable.Repeat("long folder/", 23)) + "destination");
+        ui.Driver.SendText(target.FullName);
         ui.Driver.SendKey(TerminalKey.Enter);
         Assert.Contains("Cancel", ui.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("destination", ui.Text, StringComparison.Ordinal);
@@ -249,6 +274,33 @@ public sealed class DashboardTests
         var parsed = CommandLine.Parse(["--json", .. ui.Commands[^1]]);
         Assert.Null(parsed.Error);
         Assert.Equal(["daily@02:00"], parsed.Arguments);
+    }
+
+    [Theory]
+    [InlineData("500")]
+    [InlineData("off")]
+    public void UploadLimitExplainsTheMachineWideChangeBeforeApplyingIt(string rate)
+    {
+        using var ui = new Manager();
+        var driver = ui.Driver;
+        driver.SendKey('4');
+        var json = CliJsonContext.Default;
+        ui.Respond(new ScheduleView("manual", false), json.Schedule);
+        ui.Respond(new RetentionView("never", "Keep all", false), json.Retention);
+        ui.Respond(new SettingsView(1000, "08:00-18:00", null, null, true), json.Settings);
+        ui.Respond(["/srv"], json.Lines);
+        ui.Respond([], json.Lines);
+        for (var i = 0; i < 3; i++) driver.SendKey(TerminalKey.Down);
+        driver.SendKey(TerminalKey.Enter);
+        Assert.Contains("clear quiet hours for all backups", ui.Text, StringComparison.OrdinalIgnoreCase);
+        driver.SendText(rate);
+        driver.SendKey(TerminalKey.Enter);
+        Assert.Contains("clear quiet hours for all backups", ui.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(rate == "off" ? "turn off" : "500 KiB/s", ui.Text, StringComparison.Ordinal);
+        Assert.Equal(5, ui.Commands.Count);
+        driver.SendKey(TerminalKey.Tab);
+        driver.SendKey(TerminalKey.Enter);
+        Assert.Equal(["settings", "throttle", "--backup", "night", "--", rate], ui.Commands[^1]);
     }
 
     [Fact]

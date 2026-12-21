@@ -1164,7 +1164,10 @@
   <data name="CliTuiScheduleTip" xml:space="preserve"><value>Use hourly, daily@02:00, weekly@mon@02:00, cron@EXPRESSION or manual.</value><comment>Linux</comment></data>
   <data name="CliTuiEditRetention" xml:space="preserve"><value>Retention   {0}</value><comment>Linux</comment></data>
   <data name="CliTuiRetentionAsk" xml:space="preserve"><value>Use {0} for “{1}”? A shorter retention policy may permanently delete older snapshots on a future run.</value><comment>Linux</comment></data>
-  <data name="CliTuiThrottleTip" xml:space="preserve"><value>Use a limit in KB/s or off. This replaces any quiet hours.</value><comment>Linux</comment></data>
+  <data name="CliTuiThrottleTip" xml:space="preserve"><value>Set the limit and clear quiet hours for all backups. Use KiB/s or off.</value><comment>Linux</comment></data>
+  <data name="CliTuiThrottleAsk" xml:space="preserve"><value>Clear quiet hours for all backups and set their upload limit to {0} KiB/s?</value><comment>Linux</comment></data>
+  <data name="CliTuiThrottleOffAsk" xml:space="preserve"><value>Clear quiet hours for all backups and turn off their upload limit?</value><comment>Linux</comment></data>
+  <data name="CliTuiThrottleChanged" xml:space="preserve"><value>Updated the upload limit and cleared quiet hours for all backups.</value><comment>Linux</comment></data>
   <data name="CliTuiDisk" xml:space="preserve"><value>Use disk snapshots   {0}</value><comment>Linux</comment></data>
   <data name="CliTuiFlows" xml:space="preserve"><value>Setup and sign-in open CLI prompts.</value><comment>Linux</comment></data>
   <data name="CliTuiRunFail" xml:space="preserve"><value>Job finished with warnings. Check History for details.</value><comment>Linux</comment></data>
