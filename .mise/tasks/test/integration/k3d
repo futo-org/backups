@@ -63,4 +63,6 @@ echo "==> run the database-backed integration suites"
 # and rides along here because this is where integration suites are expected to
 # run — the glob in `mise test:integration` had never matched its task name.
 mise run //packages/yucca-api:test:integration
+# After yucca-api: its suite migrates the schema this one reads.
+mise run prometheus-exporter:test:integration
 mise run //packages/yucca-sdk/orchestration-api:test:integration

@@ -1,0 +1,64 @@
+# Stateless: every scrape reads Postgres directly and the token cache is per
+# replica, so replicas share nothing. Two replicas + a PDB keep a node drain from
+# failing scrapes.
+replicas: 2
+
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 25%
+    maxUnavailable: 0
+
+# Must exceed DRAIN_DELAY_MS + SHUTDOWN_TIMEOUT_MS (15s + 30s defaults).
+terminationGracePeriodSeconds: 60
+
+resources:
+  requests: { cpu: 50m, memory: 32Mi }
+  limits: { memory: 256Mi }
+
+# Stable in-cluster name, independent of the Helm release name (dev == prod).
+fullnameOverride: prometheus-exporter
+nameOverride: prometheus-exporter
+
+image:
+  repository: ghcr.io/futo-org/backups/prometheus-exporter
+  # Empty defaults to the chart appVersion, which CI sets to the image tag it ships with.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+ports:
+  - name: http
+    containerPort: 3070
+
+service:
+  type: ClusterIP
+
+# CNPG cluster whose generated <name>-app Secret holds the connection details.
+postgresClusterName: yucca-db
+
+env:
+  - name: PROMETHEUS_EXPORTER_PORT
+    value: "3070"
+  - name: LOG_LEVEL
+    value: debug
+  # Dev only: the fleet default is 15s, which would make every `tilt down` and
+  # pod delete sit for a quarter minute with nothing to drain.
+  - name: DRAIN_DELAY_MS
+    value: "1000"
+
+envFrom: []
+
+# Appended after envFrom, so a key here wins (Tilt points it at the
+# yucca-dev-env Secret built from the root .env).
+extraEnvFrom: []
+
+startupProbe:
+  tcpSocket: { port: http }
+  periodSeconds: 2
+  failureThreshold: 90
+# HTTP rather than TCP so a draining pod leaves the Service's endpoints before
+# its listener closes.
+readinessProbe:
+  httpGet: { path: /readyz, port: http }
+  periodSeconds: 2
+  failureThreshold: 2

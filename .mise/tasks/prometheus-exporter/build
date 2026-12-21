@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Build prometheus-exporter"
+set -e
+
+cd packages/prometheus-exporter && go build -o ../../dist/prometheus-exporter .

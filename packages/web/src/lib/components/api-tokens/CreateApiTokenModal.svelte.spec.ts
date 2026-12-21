@@ -69,7 +69,7 @@ it('warns about and sends a token that never expires', async () => {
   await render(CreateApiTokenModal, { onClose });
 
   await page.getByRole('textbox', { name: 'Name' }).fill('cron');
-  await choose('Backup reports', 'Write');
+  await choose('Backup reports', 'Read and write');
   await choose('Expiration', 'No expiration');
 
   await expect

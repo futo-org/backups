@@ -37,6 +37,7 @@ export enum ApiTokenScope {
   AccountRead = 'account:read',
   RepositoriesRead = 'repositories:read',
   RepositoriesWrite = 'repositories:write',
+  MetricsRead = 'metrics:read',
   MetricsWrite = 'metrics:write',
   ConnectionsRead = 'connections:read',
   ConnectionsWrite = 'connections:write',

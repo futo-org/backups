@@ -2165,6 +2165,7 @@
           "account:read",
           "repositories:read",
           "repositories:write",
+          "metrics:read",
           "metrics:write",
           "connections:read",
           "connections:write",

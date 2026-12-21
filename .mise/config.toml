@@ -55,6 +55,7 @@ run = [
   { tasks = [
     "michael:dev",
     "support-logs-streamer:dev",
+    "prometheus-exporter:dev",
     "//packages/restic-proxy:dev",
     "//packages/web:dev",
     "//packages/admin-web:dev",

@@ -90,6 +90,10 @@
         {
           "type": "generic",
           "path": "packages/support-logs-streamer/internal/version/version.go"
+        },
+        {
+          "type": "generic",
+          "path": "packages/prometheus-exporter/internal/version/version.go"
         }
       ]
     }

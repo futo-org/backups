@@ -26,13 +26,17 @@ describe('accessOf', () => {
 
 describe('examplePath', () => {
   it('picks a route the token can read', () => {
-    expect(examplePath(['metrics:write', 'connections:write'])).toBe(
+    expect(examplePath(['billing:read', 'connections:write'])).toBe(
       'connections',
     );
   });
 
-  it('has nothing to show for a report-only token', () => {
-    expect(examplePath(['metrics:write'])).toBeUndefined();
+  it('shows the Prometheus endpoint to a report-only token', () => {
+    expect(examplePath(['metrics:write'])).toBe('metrics/prometheus');
+  });
+
+  it('has nothing to show for a token without readable scopes', () => {
+    expect(examplePath([])).toBeUndefined();
   });
 });
 

@@ -13,6 +13,12 @@ export default defineConfig({
 
   server: {
     proxy: {
+      '/api/metrics/prometheus': {
+        target:
+          process.env.PROMETHEUS_EXPORTER_URL ??
+          `http://localhost:${process.env.PROMETHEUS_EXPORTER_PORT ?? 3070}/`,
+        changeOrigin: true,
+      },
       '/api': {
         target:
           process.env.YUCCA_API_URL ??
