@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Job } from '../decorators.js';
 import { JobName, TaskStatus } from '../enum.js';
-import type { ResticKey, ResticPlacement } from '../repositories/config.repository.js';
+import { type ResticKey, type ResticPlacement, toResticPassword } from '../repositories/config.repository.js';
 import { JobRepository } from '../repositories/job.repository.js';
 import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
 import { RepositoryRepository } from '../repositories/repository.repository.js';
@@ -192,12 +192,36 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
         }
       }
 
-      if (before && warnings.length === 0) {
+      if (guard && before && warnings.length === 0) {
         await checkSources(before);
+        if (!summary?.snapshot_id) {
+          throw new Error('Cannot verify the backup summary. Keeping previous snapshots.');
+        }
+        await promisify(execFile)(
+          guard,
+          [
+            'check-retention',
+            statePath,
+            repositoryId,
+            JSON.stringify([excludePaths.toSorted(), excludePatterns.toSorted(), libraries]),
+            summary.snapshot_id,
+            cachePath ?? '',
+            String(summary.total_files_processed),
+            String(summary.total_bytes_processed),
+            ...paths,
+          ],
+          {
+            signal: ctx.signal,
+            env: { ...process.env, RESTIC_REPOSITORY: endpoint, RESTIC_PASSWORD: toResticPassword(key) },
+          },
+        );
       }
 
       if (retentionPolicy && warnings.length === 0) {
-        await this.jobs.queue({ name: JobName.RepositoryPrune, data: { repositoryId } });
+        await this.jobs.queue({
+          name: JobName.RepositoryPrune,
+          data: { repositoryId, ...(guard && { afterSnapshot: summary?.snapshot_id }) },
+        });
         pruneQueued = true;
       }
 
