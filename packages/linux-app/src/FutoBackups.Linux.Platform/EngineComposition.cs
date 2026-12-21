@@ -54,6 +54,7 @@ public static class EngineComposition
                 () => DateTimeOffset.Now)
             {
                 Platform = desktop,
+                SourceGuard = new SourceGuard(new ResticRunner(proxy, desktop.ResticProxyVariables), Path.GetDirectoryName(files.ConfigFile)!),
                 AppVersion = platform.AppVersion,
                 DiskSnapshots = snapshots.Snapshots,
                 SkippedMounts = snapshots.Mounts,

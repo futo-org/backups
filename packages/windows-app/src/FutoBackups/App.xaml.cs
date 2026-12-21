@@ -147,6 +147,7 @@ public partial class App : Application
                 () => DateTimeOffset.Now)
             {
                 Platform = desktop,
+                SourceGuard = new SourceGuard(new ResticRunner(proxy, desktop.ResticProxyVariables), System.IO.Path.GetDirectoryName(files.ConfigFile)!),
                 AppVersion = platform.AppVersion,
                 CloudOnlyScanner = new PlaceholderScanner(),
             });

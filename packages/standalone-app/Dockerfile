@@ -66,6 +66,7 @@ VOLUME /data
 VOLUME /cache
 
 ENV NODE_ENV="production"
+ENV YUCCA_SOURCE_GUARD="/usr/local/bin/restic-proxy"
 ENV YUCCA_STATE_PATH="/data"
 ENV YUCCA_CACHE_PATH="/cache"
 ENV YUCCA_UI_PATH="/app/build"
