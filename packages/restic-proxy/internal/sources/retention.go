@@ -59,6 +59,9 @@ func compareSizes(path string, now sizes) error {
 
 func snapshotPath(root string) string {
 	p := filepath.ToSlash(filepath.Clean(root))
+	if p == "." {
+		return "" // A disk snapshot of the entire Data volume lists files directly under /.
+	}
 	if runtime.GOOS == "windows" {
 		p = "/" + strings.TrimLeft(strings.Replace(p, ":", "", 1), "/")
 	}
@@ -119,11 +122,7 @@ func countListing(r io.Reader, counts map[string]totals) error {
 	}
 }
 
-func listSnapshot(id, cache string, counts map[string]totals) error {
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
+func listSnapshot(restic, id, cache string, counts map[string]totals) error {
 	parent, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx, cancel := context.WithTimeout(parent, 30*time.Minute)
@@ -132,7 +131,9 @@ func listSnapshot(id, cache string, counts map[string]totals) error {
 	if cache != "" {
 		args = append(args, "--cache-dir", cache)
 	}
-	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(exe), "restic"), append(args, id)...)
+	cmd := exec.CommandContext(ctx, restic, append(args, id)...)
+	var diagnostic strings.Builder
+	cmd.Stderr = &diagnostic
 	reader, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -144,10 +145,22 @@ func listSnapshot(id, cache string, counts map[string]totals) error {
 	if err != nil {
 		cancel()
 	}
-	return errors.Join(err, cmd.Wait())
+	err = errors.Join(err, cmd.Wait())
+	if message := strings.TrimSpace(diagnostic.String()); err != nil && message != "" {
+		return fmt.Errorf("%s: %w", message, err)
+	}
+	return err
 }
 
 func CheckRetention(args []string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return checkRetention(args, filepath.Join(filepath.Dir(exe), "restic"))
+}
+
+func checkRetention(args []string, restic string) error {
 	if len(args) < 8 || args[1] == "" {
 		return errors.New("expected state directory, repository, exclusions, snapshot, cache, counts and sources")
 	}
@@ -163,7 +176,7 @@ func CheckRetention(args []string) error {
 	}
 	if len(counts) == 1 {
 		counts[args[7]] = totals{files, bytes}
-	} else if err := listSnapshot(id, cache, counts); err != nil {
+	} else if err := listSnapshot(restic, id, cache, counts); err != nil {
 		return fmt.Errorf("cannot verify backed up folders, keeping previous snapshots: %w", err)
 	}
 	return compareSizes(filepath.Join(dir, "backup-sizes", digest([]byte(repo))+".json"), sizes{digest([]byte(selection)), counts})

@@ -1,6 +1,7 @@
 package sources
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -61,5 +62,43 @@ func TestLiveAndMountedDataPaths(t *testing.T) {
 		if err := countListing(strings.NewReader(`{"tree":"abc"}{"type":"file","path":"`+test.name+`/file","size":5}`), counts); err != nil || counts[root].Files != 1 {
 			t.Fatal(err, counts)
 		}
+	}
+}
+
+func TestDataVolumeListingRoot(t *testing.T) {
+	const root = "/System/Volumes/Data"
+	t.Setenv("FUTO_SNAPSHOT_PATHS", `{"/System/Volumes/Data":".","/music":"music"}`)
+	counts := map[string]totals{root: {}, "/music": {}}
+	listing := `{"tree":"root"}{"type":"file","path":"/Users/test/file","size":7}`
+	if err := countListing(strings.NewReader(listing), counts); err != nil || counts[root] != (totals{1, 7}) || counts["/music"] != (totals{}) {
+		t.Fatal(err, counts)
+	}
+}
+
+func TestFailedListingKeepsBaseline(t *testing.T) {
+	if filepath.Separator != '/' {
+		t.Skip("shell fixture")
+	}
+	dir := t.TempDir()
+	restic := filepath.Join(dir, "restic")
+	if err := os.WriteFile(restic, []byte("#!/bin/sh\necho 'repository unavailable' >&2\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "backup-sizes", digest([]byte("repo"))+".json")
+	baseline := sizes{"original", map[string]totals{"/docs": {20, 100}, "/music": {2, 10}}}
+	if err := compareSizes(path, baseline); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = checkRetention([]string{dir, "repo", "[]", "12345678", "", "0", "0", "/docs", "/music"}, restic)
+	if err == nil || !strings.Contains(err.Error(), "repository unavailable") || !strings.Contains(err.Error(), "invalid snapshot listing") {
+		t.Fatalf("missing diagnostic or listing error: %v", err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(before) != string(after) {
+		t.Fatalf("baseline changed after failed listing: %v", err)
 	}
 }
