@@ -55,7 +55,7 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
 
     assertWritable(repository);
 
-    const { backendId, remoteId, retentionPolicy, excludePaths, excludePatterns } = repository;
+    const { backendId, remoteId, excludePaths, excludePatterns } = repository;
     const { backend } = await this.repositoryService.getBackendOrThrow(backendId);
     await backend.verifySession(ctx.signal);
     const { endpoint, key, placement, traffic } = await this.repositoryService.getResticParameters(repositoryId);
@@ -160,7 +160,7 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
         summary,
       });
 
-      let cleanupFailed = false;
+      let { retentionPolicy } = repository;
       if (databaseHooks?.cleanup && dumpDatabase) {
         try {
           await databaseHooks.cleanup();
@@ -170,12 +170,12 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
             error,
           });
 
-          cleanupFailed = true;
+          retentionPolicy = null;
           ctx.log({ message_type: 'error', error: { message: `Database backup cleanup failed: ${error}` } });
         }
       }
 
-      if (retentionPolicy && !cleanupFailed && warnings.length === 0) {
+      if (retentionPolicy && warnings.length === 0) {
         await this.jobs.queue({ name: JobName.RepositoryPrune, data: { repositoryId } });
         pruneQueued = true;
       }

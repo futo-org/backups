@@ -79,29 +79,6 @@ describe(RepositoryBackupJob.name, () => {
     };
   };
 
-  it.each([true, false])('records cleanup separately when the required dump succeeded: %s', async (succeeded) => {
-    const { job, context, backend, moduleConfig, repositoryService } = makeJob();
-    backend.isMetricsCapable = () => true;
-    moduleConfig.get.mockReturnValue({
-      statePath: '/data/state',
-      databaseHooks: {
-        tagName: 'dump',
-        dump: () => (succeeded ? Promise.resolve('dump.sql') : Promise.reject(new Error('dump failed'))),
-        cleanup: () => Promise.reject(new Error('cannot remove dump')),
-      },
-    });
-    const result = job.run({ repositoryId: 'repository-1' }, context);
-    await (succeeded
-      ? expect(result).resolves.toBeUndefined()
-      : expect(result).rejects.toThrow('Task finished with warnings'));
-    expect(context.outcome.errors).toContain('Database backup cleanup failed: Error: cannot remove dump');
-    const status = succeeded ? 'complete' : 'warn';
-    expect(repositoryService.updateLocalMetrics).toHaveBeenCalledWith('repository-1', {
-      additionalMetrics: expect.objectContaining({ lastBackupStatus: status }),
-    });
-    expect(backend.submitMetricBackupEnd).toHaveBeenCalledWith('remote-1', status, expect.any(Number));
-  });
-
   it('refuses to start a backup once FUTO Backups has signed this server out', async () => {
     const { job, restic, context, backend, repositoryService } = makeJob();
     backend.verifySession.mockRejectedValue(new CloudSignedOutError());
@@ -311,6 +288,29 @@ describe(RepositoryBackupJob.name, () => {
     expect(restic.backup.mock.calls[0][9]).toEqual([
       { paths: ['/data'], patterns: expect.arrayContaining(['**/restic-cache', '**/.yucca', '/cache']) },
     ]);
+  });
+
+  it.each([true, false])('records cleanup separately when the required dump succeeded: %s', async (succeeded) => {
+    const { job, context, backend, moduleConfig, repositoryService } = makeJob();
+    backend.isMetricsCapable = () => true;
+    moduleConfig.get.mockReturnValue({
+      statePath: '/data/state',
+      databaseHooks: {
+        tagName: 'dump',
+        dump: () => (succeeded ? Promise.resolve('dump.sql') : Promise.reject(new Error('dump failed'))),
+        cleanup: () => Promise.reject(new Error('cannot remove dump')),
+      },
+    });
+    const result = job.run({ repositoryId: 'repository-1' }, context);
+    await (succeeded
+      ? expect(result).resolves.toBeUndefined()
+      : expect(result).rejects.toThrow('Task finished with warnings'));
+    expect(context.outcome.errors).toContain('Database backup cleanup failed: Error: cannot remove dump');
+    const status = succeeded ? 'complete' : 'warn';
+    expect(repositoryService.updateLocalMetrics).toHaveBeenCalledWith('repository-1', {
+      additionalMetrics: expect.objectContaining({ lastBackupStatus: status }),
+    });
+    expect(backend.submitMetricBackupEnd).toHaveBeenCalledWith('remote-1', status, expect.any(Number));
   });
 
   it('keeps its own state when the backup includes it', async () => {
