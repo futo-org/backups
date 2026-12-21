@@ -15,7 +15,7 @@ public sealed class TrayControllerTests
             [
                 "Active org.futo.Backups-symbolic 'FUTO Backups' 'Your files are protected'",
                 "1 'Your files are protected' off",
-                "2 'Last backup: 2 hours ago' off",
+                "2 'Last complete backup: 2 hours ago' off",
                 "3 'Next backup: in 58 minutes' off",
                 "4 separator",
                 "5 'Back Up Now' on",
@@ -31,7 +31,7 @@ public sealed class TrayControllerTests
             [
                 "Active org.futo.Backups-symbolic 'FUTO Backups' 'Backing up 42%'",
                 "1 'Backing up 42%' off",
-                "2 'Last backup: 2 hours ago' off",
+                "2 'Last complete backup: 2 hours ago' off",
                 "3 'Next backup: Now' off",
                 "4 separator",
                 "10 'Cancel Backup' on",
@@ -47,7 +47,7 @@ public sealed class TrayControllerTests
             [
                 "Active org.futo.Backups-symbolic 'FUTO Backups' 'Cancelling'",
                 "1 'Cancelling' off",
-                "2 'Last backup: 2 hours ago' off",
+                "2 'Last complete backup: 2 hours ago' off",
                 "3 'Next backup: Now' off",
                 "4 separator",
                 "5 'Back Up Now' off",
@@ -63,7 +63,7 @@ public sealed class TrayControllerTests
             [
                 $"NeedsAttention org.futo.Backups-symbolic 'FUTO Backups' 'Not signed in'",
                 "1 'Not signed in' off",
-                $"2 'Last backup: {Text.StatusNever}' off",
+                $"2 'Last complete backup: {Text.StatusNever}' off",
                 $"3 'Next backup: {Text.ScheduleManual}' off",
                 "4 separator",
                 "5 'Back Up Now' off",
@@ -79,7 +79,7 @@ public sealed class TrayControllerTests
             [
                 $"NeedsAttention org.futo.Backups-symbolic 'FUTO Backups' '{Text.CommonChooseWhatToBackUp}'",
                 $"1 '{Text.CommonChooseWhatToBackUp}' off",
-                $"2 'Last backup: {Text.StatusNever}' off",
+                $"2 'Last complete backup: {Text.StatusNever}' off",
                 $"3 'Next backup: {Text.ScheduleManual}' off",
                 "4 separator",
                 "5 'Back Up Now' off",
@@ -95,7 +95,7 @@ public sealed class TrayControllerTests
             [
                 "NeedsAttention org.futo.Backups-symbolic 'FUTO Backups' 'This computer's recovery key is missing'",
                 "1 'This computer's recovery key is missing' off",
-                "2 'Last backup: 3 days ago' off",
+                "2 'Last complete backup: 3 days ago' off",
                 $"3 'Next backup: {Text.ScheduleManual}' off",
                 "4 separator",
                 "5 'Back Up Now' off",

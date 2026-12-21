@@ -53,6 +53,9 @@ export const getBackupState = ({
   const { lastBackup, lastBackupStatus, lastBackupDuration } = metrics;
   return {
     state: getBackupOutcome(metrics),
+    lastSuccessfulBackup:
+      metrics.lastSuccessfulBackup ??
+      (lastBackupStatus === 'complete' ? (lastBackup ?? undefined) : undefined),
     last: lastBackup
       ? {
           status: lastBackupStatus ?? 'complete',
@@ -71,7 +74,13 @@ export const applyBackupJobCreate = (
   job: JobDto,
 ): RepositoryBackupStateDto =>
   job.name === 'repository-backup' && !isBackupActive(state)
-    ? { state: 'queued', jobId: job.id, since: job.queuedAt, last: state.last }
+    ? {
+        state: 'queued',
+        jobId: job.id,
+        since: job.queuedAt,
+        last: state.last,
+        lastSuccessfulBackup: state.lastSuccessfulBackup,
+      }
     : state;
 
 export const applyBackupJobUpdate = (
@@ -86,7 +95,13 @@ export const applyBackupJobUpdate = (
 
   if (state.jobId !== jobId) {
     return job.name === 'repository-backup' && job.status === 'running'
-      ? { state: 'running', jobId, since: job.start, last: state.last }
+      ? {
+          state: 'running',
+          jobId,
+          since: job.start,
+          last: state.last,
+          lastSuccessfulBackup: state.lastSuccessfulBackup,
+        }
       : state;
   }
 
@@ -95,7 +110,11 @@ export const applyBackupJobUpdate = (
   }
 
   if (state.state !== 'running') {
-    return { state: state.last?.status ?? 'never', last: state.last };
+    return {
+      state: state.last?.status ?? 'never',
+      last: state.last,
+      lastSuccessfulBackup: state.lastSuccessfulBackup,
+    };
   }
 
   const at = job.end ?? now.toISOString();
@@ -107,7 +126,12 @@ export const applyBackupJobUpdate = (
       ? Date.parse(at) - Date.parse(state.since)
       : undefined,
   };
-  return { state: job.status, last };
+  return {
+    state: job.status,
+    last,
+    lastSuccessfulBackup:
+      job.status === 'complete' ? at : state.lastSuccessfulBackup,
+  };
 };
 
 export const shouldRefetchBackupState = (

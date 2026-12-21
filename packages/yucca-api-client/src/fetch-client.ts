@@ -93,6 +93,7 @@ export type RepositoryMetricsDto = {
     sizeBytes: number;
     lastStarted?: string | null;
     lastBackup?: string | null;
+    lastSuccessfulBackup?: string | null;
     lastBackupStatus?: (RepositoryBackupStatus) | null;
     lastBackupDuration?: number | null;
 };

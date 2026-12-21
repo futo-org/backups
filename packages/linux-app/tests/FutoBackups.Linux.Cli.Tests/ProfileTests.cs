@@ -18,7 +18,7 @@ public sealed class ProfileTests
         string[] backup =
         [
             "repositoryId", "folders", "excludes", "excludeDefaultsVersion", "schedule", "schedulePaused", "lastRun",
-            "scheduleAnchor", "alphaAcknowledgedAt", "onboardingCompletedAt", "repositoriesByServer", "retention",
+            "lastSuccessfulBackup", "scheduleAnchor", "alphaAcknowledgedAt", "onboardingCompletedAt", "repositoriesByServer", "retention",
             "failureNotifiedAt", "failureNotificationsEnabled", "failureNotificationHintDismissedAt", "fileSecretsNoticeDismissedAt",
             "automaticUpdateChecks", "supportModeRunsRemaining", "supportModeShareWithFuto", "supportModeIncludesPaths",
             "pendingRetry", "activeRunStartedAt", "runs", "conditions", "keepAwake", "writeOnce", "usesDiskSnapshots",

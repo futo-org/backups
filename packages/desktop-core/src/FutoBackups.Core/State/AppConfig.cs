@@ -101,6 +101,7 @@ public sealed record RememberedRepository(
     [property: JsonPropertyName("schedule")] Schedule? Schedule = null,
     [property: JsonPropertyName("accountId")] string? AccountId = null)
 {
+    [JsonPropertyName("lastSuccessfulBackup")] public DateTimeOffset? LastSuccessfulBackup { get; init; }
     [JsonPropertyName("writeOnce")] public bool? WriteOnce { get; init; }
 }
 
@@ -123,6 +124,8 @@ public sealed record AppConfig
     [JsonPropertyName("repositoryId")] public string? RepositoryId { get; init; }
     [JsonPropertyName("accountId")] public string? AccountId { get; init; }
     [JsonPropertyName("lastRun")] public RunRecord? LastRun { get; init; }
+    [JsonPropertyName("lastSuccessfulBackup")] public DateTimeOffset? LastSuccessfulBackup { get; init; }
+    [JsonIgnore] public DateTimeOffset? LastComplete => LastRun is { Status: BackupStatus.Complete } complete ? complete.FinishedAt : LastSuccessfulBackup;
     [JsonPropertyName("scheduleAnchor")] public DateTimeOffset? ScheduleAnchor { get; init; }
     [JsonPropertyName("recoveryKeyConfirmedAt")] public DateTimeOffset? RecoveryKeyConfirmedAt { get; init; }
     [JsonPropertyName("telemetryConsentedAt")] public DateTimeOffset? TelemetryConsentedAt { get; init; }
@@ -195,6 +198,7 @@ public sealed record AppConfig
         {
             remembered[ServerUrl.AbsoluteUri] = new RememberedRepository(id, LastRun, ScheduleAnchor, FailureNotifiedAt, Schedule, AccountId)
             {
+                LastSuccessfulBackup = LastComplete,
                 WriteOnce = WriteOnce,
             };
         }
@@ -215,6 +219,7 @@ public sealed record AppConfig
             FailureNotifiedAt = restored?.FailureNotifiedAt,
             Schedule = restored?.Schedule ?? Schedule,
             RepositoriesByServer = remembered.Count == 0 ? null : remembered,
+            LastSuccessfulBackup = restored?.LastSuccessfulBackup,
             WriteOnce = restored?.WriteOnce,
         };
     }

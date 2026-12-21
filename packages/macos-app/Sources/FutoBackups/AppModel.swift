@@ -975,7 +975,7 @@ final class AppModel {
             self.config.nextRegularBackup = retry.deadline
           }
         }
-        self.config.lastRun = record
+        self.config.recordBackup(record)
         self.saveConfig()
         self.finishOperation()
         if record.status == .failed || record.status == .warn {

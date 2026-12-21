@@ -1759,6 +1759,23 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task APartialRunSurvivesRestartWithoutReplacingTheLastCompleteTime()
+    {
+        var world = new AppWorld();
+        var finished = DateTimeOffset.Now.AddHours(-3);
+        var model = await world.SignedInAsync();
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { StartedAt = finished.AddMinutes(-2), FinishedAt = finished, Status = BackupStatus.Complete });
+        model.BackUpNow();
+        await Task.Yield();
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Warn });
+        model.BackUpNow();
+        await model.ShutDownAsync();
+        var next = await world.SignedInAsync();
+        Assert.Equal(BackupStatus.Warn, next.Config.LastRun?.Status);
+        Assert.Equal(finished, next.Config.LastComplete);
+    }
+
+    [Fact]
     public async Task CancellingWhileTheScheduleIsPausedStillNamesTheLastBackupThatFinished()
     {
         var world = new AppWorld();
@@ -1798,7 +1815,7 @@ public class AppModelTests
     }
 
     [Fact]
-    public async Task ACancelledFirstRunOnAContinuedBackupNamesItsNewestSnapshot()
+    public async Task AContinuedBackupWithUnknownHistoryDoesNotTreatASnapshotAsComplete()
     {
         var world = new AppWorld();
         var taken = DateTimeOffset.Now.AddDays(-3);
@@ -1808,7 +1825,8 @@ public class AppModelTests
         await CancelABackupAsync(world, model);
 
         Assert.DoesNotContain(model.Config.Runs!, run => run.Status == BackupStatus.Complete);
-        Assert.EndsWith($". Last backup {Format.Relative(taken, true)}.", model.Status.Subtitle);
+        Assert.Null(model.Config.LastComplete);
+        Assert.DoesNotContain(Format.Relative(taken, true), model.Status.Subtitle);
     }
 
     [Fact]

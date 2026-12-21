@@ -94,6 +94,7 @@ internal static class HumanRenderer
                 output.WriteLine(Format(Text.CliLastBackupTime, Core.Util.Format.Absolute(last.FinishedAt), last.Status));
             }
 
+            output.WriteLine(backup.LastSuccessfulBackup is { } completed ? Format(Text.StatusLastComplete, Core.Util.Format.Absolute(completed)) : Text.StatusNoComplete);
             if (backup.NextRun is { } next)
             {
                 output.WriteLine(Format(backup.Overdue ? Text.CliBackupOverdue : Text.CliNextBackupTime, Core.Util.Format.Absolute(next)));

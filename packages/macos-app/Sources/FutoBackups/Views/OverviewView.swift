@@ -37,6 +37,15 @@ struct OverviewView: View {
             systemName: "square.stack.3d.up.fill", tint: .pink, label: "Snapshots",
             value: model.snapshots.isEmpty ? "—" : "\(model.snapshots.count)")
         }
+        if model.activity != nil || model.config.lastRun?.status != .complete {
+          Text(
+            model.config.lastComplete.map { "Last complete backup \(Format.relative($0))" }
+              ?? "No complete backup recorded"
+          )
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
         scheduleCard
         if model.showsFailureNotificationHint {
           FailureNotificationHint()

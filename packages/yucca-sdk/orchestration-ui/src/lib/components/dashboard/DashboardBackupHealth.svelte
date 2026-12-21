@@ -19,6 +19,7 @@
   const local = getProvider().api === "orchestrator";
 
   const total = $derived(repositories.length);
+  const completed = $derived(repositories.filter((repository)=> getBackupState(repository).lastSuccessfulBackup).length);
 
   const status = $derived(
     repositories.reduce(
@@ -105,14 +106,14 @@
         <Icon icon={mdiProgressCheck} />
       {/snippet}
 
-      {$t`Latest status across all of your backups.`}
+      {$t({message:"{completed} of {total} have a recorded complete backup.",values:{completed,total}})}
 
       {#snippet trailing()}
         <Badge size="small" color={badgeColor}>
           {total === 0
             ? $t`No backups yet`
             : $t({
-                message: "{successful} of {total} successful",
+                message: "{successful} of {total} latest attempts successful",
                 values: { successful: status.success, total },
               })}
         </Badge>

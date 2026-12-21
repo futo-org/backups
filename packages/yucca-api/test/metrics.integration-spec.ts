@@ -277,6 +277,40 @@ describe('MetricsController (e2e)', () => {
       });
     });
 
+    it('keeps the complete time across partial reads, failures and a running retry', async () => {
+      const end = (status: string) =>
+        request(app.getHttpServer())
+          .post(`/api/metrics/submit/${repository.id}/backup/end`)
+          .set('Cookie', `yucca-access-token=${session.accessToken}`)
+          .send({ status, durationMs: 1234 })
+          .expect(204);
+      const metrics = async () => {
+        const { body } = await request(app.getHttpServer())
+          .get(`/api/repository/${repository.id}`)
+          .set('Cookie', `yucca-access-token=${session.accessToken}`)
+          .expect(200);
+        return body.repository.metrics;
+      };
+      await end('failed');
+      expect(await metrics()).toMatchObject({ lastSuccessfulBackup: null });
+      await end('complete');
+      const { lastBackup: completed } = await metrics();
+      expect(completed).toEqual(expect.any(String));
+      for (const status of ['warn', 'failed', 'cancelled']) {
+        await end(status);
+        expect(await metrics()).toMatchObject({ lastBackupStatus: status, lastSuccessfulBackup: completed });
+      }
+      await request(app.getHttpServer())
+        .post(`/api/metrics/submit/${repository.id}/backup/start`)
+        .set('Cookie', `yucca-access-token=${session.accessToken}`)
+        .expect(204);
+      expect(await metrics()).toMatchObject({ lastBackupStatus: 'incomplete', lastSuccessfulBackup: completed });
+      await end('complete');
+      const recovered = await metrics();
+      expect(recovered.lastSuccessfulBackup).toBe(recovered.lastBackup);
+      expect(recovered.lastSuccessfulBackup).not.toBe(completed);
+    });
+
     it('keeps the last backup on the repository when a backup is skipped', async () => {
       await request(app.getHttpServer())
         .post(`/api/metrics/submit/${repository.id}/backup/end`)

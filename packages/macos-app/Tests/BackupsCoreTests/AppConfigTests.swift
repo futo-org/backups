@@ -477,3 +477,20 @@ func forgetRepositoryWithoutRepository() {
   #expect(config.excludes.contains("/Users/t/Library/Application Support/FileProvider"))
   #expect(config.excludes.contains("/Users/t/Library/DuetExpertCenter"))
 }
+
+@Test func onlyCompleteRunsAdvanceTheLastSuccess() throws {
+  var config = AppConfig.defaults(host: "test", home: "/home")
+  let time = Date(timeIntervalSince1970: 1000)
+  config.repositoryId = "first"
+  config.recordBackup(RunRecord(startedAt: time, finishedAt: time, status: .failed))
+  #expect(config.lastComplete == nil)
+  config.recordBackup(RunRecord(startedAt: time, finishedAt: time, status: .complete))
+  config.recordBackup(RunRecord(startedAt: time, finishedAt: time.addingTimeInterval(60), status: .warn))
+  let original = config.serverURL
+  config.switchServer(to: URL(string: "https://other.test")!)
+  #expect(config.lastComplete == nil)
+  config.switchServer(to: original)
+  let loaded = try JSONDecoder().decode(AppConfig.self, from: JSONEncoder().encode(config))
+  #expect(loaded.lastComplete == time)
+  #expect(loaded.lastRun?.status == .warn)
+}

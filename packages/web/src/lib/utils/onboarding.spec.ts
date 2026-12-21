@@ -123,7 +123,7 @@ describe('getOnboardingProgress', () => {
   });
 
   it.each(['complete', 'warn', 'failed', 'cancelled'] as const)(
-    'finishes once a backup has ended as %s',
+    'requires a complete backup after a first attempt ending as %s',
     (status) => {
       const progress = getOnboardingProgress(
         [],
@@ -135,7 +135,9 @@ describe('getOnboardingProgress', () => {
         ],
       );
 
-      expect(progress.firstBackup).toBe('complete');
+      expect(progress.firstBackup).toBe(
+        status === 'complete' ? 'complete' : 'incomplete',
+      );
     },
   );
 
@@ -145,6 +147,7 @@ describe('getOnboardingProgress', () => {
       [
         repository({
           lastBackup: '2026-10-28T10:00:00.000Z',
+          lastSuccessfulBackup: '2026-10-28T10:00:00.000Z',
           lastStarted: '2026-10-29T10:00:00.000Z',
           lastBackupStatus: 'incomplete',
         }),

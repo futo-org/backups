@@ -16,7 +16,8 @@ internal sealed record BackupStatusView(
     [property: JsonPropertyName(Verbs.Paused)] bool Paused,
     [property: JsonPropertyName(Verbs.Overdue)] bool Overdue,
     [property: JsonPropertyName(Verbs.Activity)] string? Activity,
-    [property: JsonPropertyName(Verbs.WaitingFor)] string[] WaitingFor)
+    [property: JsonPropertyName(Verbs.WaitingFor)] string[] WaitingFor,
+    [property: JsonPropertyName("lastSuccessfulBackup")] DateTimeOffset? LastSuccessfulBackup = null)
 {
     [JsonIgnore]
     public bool Unhealthy => Overdue || Status is Verbs.SignedOut or Verbs.Attention ||
@@ -40,7 +41,7 @@ internal sealed record BackupStatusView(
                 ? wait.Unmet : [];
         return new(instance.Name, status, summary.Title, last, model.NextRun, model.Config.SchedulePaused, overdue,
             model.Activity is { } phase ? OperationOutput.Phase(phase) : null,
-            waiting.Select(condition => condition.TelemetryName).ToArray());
+            waiting.Select(condition => condition.TelemetryName).ToArray(), model.Config.LastComplete);
     }
 }
 
