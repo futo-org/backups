@@ -49,7 +49,7 @@ const enabledChanges = (enabled: boolean | undefined) => {
     return {};
   }
   return enabled
-    ? { disabledAt: null, disabledReason: null, failingSince: null }
+    ? { disabledAt: null, disabledReason: null, failingSince: null, lastFailedAt: null }
     : { disabledAt: new Date(), disabledReason: WebhookDisabledReason.User };
 };
 
@@ -127,6 +127,9 @@ export class WebhookEndpointService {
       status: outcome.ok ? WebhookDeliveryStatus.Succeeded : WebhookDeliveryStatus.Failed,
       nextAttemptAt: null,
     });
+    if (outcome.ok) {
+      await this.webhooks.markHealthy(endpoint.id);
+    }
 
     return toDeliveryDto(delivery);
   }

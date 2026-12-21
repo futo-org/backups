@@ -37,6 +37,9 @@ export class WebhookEndpointTable {
   @Column({ type: 'timestamp with time zone', nullable: true })
   failingSince!: Date | null;
 
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  lastFailedAt!: Date | null;
+
   @Column({ type: 'timestamp with time zone', default: () => 'now()' })
   createdAt!: Generated<Date>;
 

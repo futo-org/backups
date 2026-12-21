@@ -9,6 +9,7 @@ import { BackupStatus } from 'src/schema/enum.js';
 import { MAX_WEBHOOK_ENDPOINTS_PER_USER } from 'src/services/api/webhookEndpoint.service.js';
 import {
   WEBHOOK_DISABLE_AFTER_FAILING_MS,
+  WEBHOOK_FAILING_STREAK_GAP_MS,
   WEBHOOK_RETRY_DELAYS_MS,
   WebhookDeliveryService,
 } from 'src/services/worker/webhookDelivery.service.js';
@@ -562,6 +563,34 @@ describe('Webhooks (e2e)', () => {
         [WebhookEventType.BackupFailed, 'failed'],
         [WebhookEventType.BackupStarted, 'failed'],
       ]);
+    });
+
+    it('starts a new streak when the previous failures ended long ago', async () => {
+      responseStatus = 500;
+      const { endpoint } = await createEndpoint();
+      await testUtils.setWebhookFailingSince(
+        endpoint.id,
+        new Date(Date.now() - WEBHOOK_DISABLE_AFTER_FAILING_MS - 1000),
+        new Date(Date.now() - WEBHOOK_FAILING_STREAK_GAP_MS - 1000),
+      );
+      await api().post(`/api/metrics/submit/${repository.id}/backup/start`).set('Cookie', cookie()).expect(204);
+
+      const before = Date.now();
+      await deliverDue();
+
+      const { body } = await api().get('/api/notifications/webhooks').set('Cookie', cookie()).expect(200);
+      expect(body.endpoints[0]).toMatchObject({ enabled: true });
+      expect(new Date(body.endpoints[0].failingSince).getTime()).toBeGreaterThanOrEqual(before);
+    });
+
+    it('clears the failing streak when a test event succeeds', async () => {
+      const { endpoint } = await createEndpoint();
+      await testUtils.setWebhookFailingSince(endpoint.id, new Date(Date.now() - WEBHOOK_DISABLE_AFTER_FAILING_MS));
+
+      await api().post(`/api/notifications/webhooks/${endpoint.id}/test`).set('Cookie', cookie()).expect(201);
+
+      const { body } = await api().get('/api/notifications/webhooks').set('Cookie', cookie()).expect(200);
+      expect(body.endpoints[0]).toMatchObject({ enabled: true, failingSince: null });
     });
 
     it('clears the failing streak on success', async () => {

@@ -181,7 +181,7 @@ export class WebhookRepository {
             eb.val(eventType).as('eventType'),
             sql`${payload}::jsonb`.as('payload'),
             eb.val(WebhookDeliveryStatus.Pending).as('status'),
-            sql<Date>`now()`.as('nextAttemptAt'),
+            eb.val(new Date()).as('nextAttemptAt'),
           ])
           .where('webhookEndpoints.userId', '=', userId)
           .where('webhookEndpoints.disabledAt', 'is', null)
@@ -268,17 +268,29 @@ export class WebhookRepository {
   async markHealthy(endpointId: string) {
     await this.db
       .updateTable('webhookEndpoints')
-      .set({ failingSince: null })
+      .set({ failingSince: null, lastFailedAt: null })
       .where('id', '=', endpointId)
       .where('failingSince', 'is not', null)
       .execute();
   }
 
-  async markFailing(endpointId: string, now: Date, disableIfFailingBefore: Date) {
+  async markFailing(
+    endpointId: string,
+    now: Date,
+    { streakEndedBefore, disableIfFailingBefore }: { streakEndedBefore: Date; disableIfFailingBefore: Date },
+  ) {
     return inTransaction(this.db, async (transaction) => {
       const endpoint = await transaction
         .updateTable('webhookEndpoints')
-        .set((eb) => ({ failingSince: eb.fn.coalesce('failingSince', eb.val(now)) }))
+        .set((eb) => ({
+          failingSince: eb
+            .case()
+            .when(eb.or([eb('lastFailedAt', 'is', null), eb('lastFailedAt', '<', streakEndedBefore)]))
+            .then(now)
+            .else(eb.ref('failingSince'))
+            .end(),
+          lastFailedAt: now,
+        }))
         .where('id', '=', endpointId)
         .where('disabledAt', 'is', null)
         .returning('failingSince')

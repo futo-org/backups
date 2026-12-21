@@ -579,8 +579,12 @@ export const testUtils = {
     }
   },
 
-  setWebhookFailingSince: (endpointId: string, failingSince: Date) => {
-    return getDb().updateTable('webhookEndpoints').set({ failingSince }).where('id', '=', endpointId).execute();
+  setWebhookFailingSince: (endpointId: string, failingSince: Date, lastFailedAt = new Date()) => {
+    return getDb()
+      .updateTable('webhookEndpoints')
+      .set({ failingSince, lastFailedAt })
+      .where('id', '=', endpointId)
+      .execute();
   },
 
   createRepository: async (userId: string, name = 'My Repository', worm = false) => {

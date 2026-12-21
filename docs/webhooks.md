@@ -28,7 +28,8 @@ POST /:id/test ── sends inline, records ──┘                           
   replicas are safe and a crashed attempt is retried after the lease.
 - Retries after 5s, 5m, 30m, 2h, 5h, 10h, 10h (8 attempts), then `failed`.
 - An endpoint whose deliveries keep failing for 5 days (`failingSince`) is disabled with reason `failing` and its
-  pending deliveries are abandoned. A success clears `failingSince`.
+  pending deliveries are abandoned. A success (including a test event) clears `failingSince`, and a failure more than
+  11h after the previous one (`lastFailedAt`) starts a new streak.
 - Finished deliveries older than 30 days are pruned daily.
 
 ## SSRF guard

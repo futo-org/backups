@@ -93,7 +93,7 @@ To verify by hand, compute an HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<
 
 Reply with any `2xx` status within 15 seconds. Other statuses, timeouts and connection errors count as failures. Redirects are not followed.
 
-A failed backup-event delivery is retried after 5 seconds, 5 minutes, 30 minutes, 2 hours, 5 hours, 10 hours and 10 hours: 8 attempts over about a day. If every delivery to a webhook keeps failing for 5 days, the webhook is disabled and its pending deliveries are dropped. Fix the receiver, then select **Resume** from the webhook's menu. Test events are sent once and never retried; send another to try again.
+A failed backup-event delivery is retried after 5 seconds, 5 minutes, 30 minutes, 2 hours, 5 hours, 10 hours and 10 hours: 8 attempts over about a day. If deliveries to a webhook keep failing for 5 days without a success, the webhook is disabled and its pending deliveries are dropped. A successful test event resets this. Fix the receiver, then select **Resume** from the webhook's menu. Test events are sent once and never retried; send another to try again.
 
 The delivery log keeps each request's payload, attempts, response status and the start of the response body for 30 days.
 

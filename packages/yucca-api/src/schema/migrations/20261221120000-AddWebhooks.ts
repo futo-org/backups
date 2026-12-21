@@ -13,6 +13,7 @@ export async function up(db: Kysely<any>): Promise<void> {
   "disabledAt" timestamp with time zone,
   "disabledReason" character varying,
   "failingSince" timestamp with time zone,
+  "lastFailedAt" timestamp with time zone,
   "createdAt" timestamp with time zone NOT NULL DEFAULT now(),
   "updatedAt" timestamp with time zone NOT NULL DEFAULT now(),
   CONSTRAINT "webhookEndpoints_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users" ("id") ON UPDATE CASCADE ON DELETE CASCADE,

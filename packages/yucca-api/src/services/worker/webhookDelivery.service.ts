@@ -12,6 +12,8 @@ const DAY = 24 * HOUR;
 
 export const WEBHOOK_RETRY_DELAYS_MS = [5 * SECOND, 5 * MINUTE, 30 * MINUTE, 2 * HOUR, 5 * HOUR, 10 * HOUR, 10 * HOUR];
 export const WEBHOOK_DISABLE_AFTER_FAILING_MS = 5 * DAY;
+// A failing endpoint with work queued fails again within the longest retry delay; a longer silence ends the streak.
+export const WEBHOOK_FAILING_STREAK_GAP_MS = Math.max(...WEBHOOK_RETRY_DELAYS_MS) + HOUR;
 const WEBHOOK_RETENTION_MS = 30 * DAY;
 const BATCH_SIZE = 50;
 const LEASE_MS = 2 * MINUTE;
@@ -78,11 +80,10 @@ export class WebhookDeliveryService {
       if (!recorded) {
         return;
       }
-      const disabled = await this.webhooks.markFailing(
-        delivery.endpointId,
-        now,
-        new Date(now.getTime() - WEBHOOK_DISABLE_AFTER_FAILING_MS),
-      );
+      const disabled = await this.webhooks.markFailing(delivery.endpointId, now, {
+        streakEndedBefore: new Date(now.getTime() - WEBHOOK_FAILING_STREAK_GAP_MS),
+        disableIfFailingBefore: new Date(now.getTime() - WEBHOOK_DISABLE_AFTER_FAILING_MS),
+      });
       if (disabled) {
         this.logger.warn(`Disabled webhook endpoint ${delivery.endpointId} after failing for 5 days`);
       }
