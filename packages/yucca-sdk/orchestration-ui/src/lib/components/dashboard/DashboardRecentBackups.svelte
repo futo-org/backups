@@ -134,6 +134,14 @@
           bytes={repository.meter?.sizeBytes ?? repository.metrics.sizeBytes}
         />
       {/if}
+      {#if backupState.state !== "complete"}
+        &middot;
+        {#if backupState.lastSuccessfulBackup}
+          {$t`Last complete backup`} <RelativeTime time={backupState.lastSuccessfulBackup} />
+        {:else}
+          {$t`No complete backup recorded`}
+        {/if}
+      {/if}
     </StackListItem>
   {/each}
 </StackList>

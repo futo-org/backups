@@ -3536,6 +3536,10 @@
             "type": "string",
             "nullable": true
           },
+          "lastSuccessfulBackup": {
+            "type": "string",
+            "nullable": true
+          },
           "lastBackupStatus": {
             "allOf": [
               {
@@ -3715,6 +3719,9 @@
           },
           "progress": {
             "$ref": "#/components/schemas/JobProgressDto"
+          },
+          "lastSuccessfulBackup": {
+            "type": "string"
           },
           "last": {
             "description": "The most recent finished backup, also while another one runs",

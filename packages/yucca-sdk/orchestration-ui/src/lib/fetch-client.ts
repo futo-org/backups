@@ -369,6 +369,7 @@ export type BackupStatus = "incomplete" | "complete" | "warn" | "failed" | "canc
 export type RepositoryMetricsDto = {
     lastStarted?: string | null;
     lastBackup?: string | null;
+    lastSuccessfulBackup?: string | null;
     lastBackupStatus?: (BackupStatus) | null;
     lastBackupDuration?: number | null;
     sizeBytes: number;
@@ -429,6 +430,7 @@ export type RepositoryBackupStateDto = {
     /** When the queued or running backup job was queued or started */
     since?: string;
     progress?: JobProgressDto;
+    lastSuccessfulBackup?: string;
     /** The most recent finished backup, also while another one runs */
     last?: BackupRunDto;
 };

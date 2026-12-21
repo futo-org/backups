@@ -182,10 +182,20 @@
                   />
                   &middot;
                   {#if repository.metrics.lastBackup}
-                    {$t`Last backup`}
+                    {$t`Last attempt`}
                     <RelativeTime time={repository.metrics.lastBackup} />
                   {:else}
                     {$t`Never backed up`}
+                  {/if}
+
+                  &middot;
+                  {#if repository.metrics.lastSuccessfulBackup}
+                    {$t`Last complete backup`}
+                    <RelativeTime
+                      time={repository.metrics.lastSuccessfulBackup}
+                    />
+                  {:else}
+                    {$t`No complete backup recorded`}
                   {/if}
 
                   {#snippet trailing()}

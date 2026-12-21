@@ -281,7 +281,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   async getBackupJobs(repositoryId?: string) {
-    const [active, finished] = await Promise.all([
+    const [active, finished, successes] = await Promise.all([
       this.db
         .selectFrom('futo_backups_jobs')
         .selectAll()
@@ -302,11 +302,26 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
         .orderBy('end', 'desc')
         .orderBy('sequence', 'desc')
         .execute(),
+      this.db
+        .selectFrom('futo_backups_jobs')
+        .select(['repositoryId', (eb) => eb.fn.max('end').as('completedAt')])
+        .where('name', '=', JobName.RepositoryBackup)
+        .where('status', '=', JobStatus.Complete)
+        .where('start', 'is not', null)
+        .$if(repositoryId !== undefined, (qb) => qb.where('repositoryId', '=', repositoryId!))
+        .groupBy('repositoryId')
+        .execute(),
     ]);
 
     const jobs = new Map<string, BackupJobs>();
     for (const job of finished) {
       jobs.set(job.repositoryId, { lastFinished: toJobDto(job) });
+    }
+
+    for (const { repositoryId, completedAt } of successes) {
+      if (completedAt) {
+        jobs.set(repositoryId, { ...jobs.get(repositoryId), lastSuccessfulBackup: completedAt.toISOString() });
+      }
     }
 
     for (const job of active) {

@@ -530,6 +530,7 @@ public sealed partial class AppModel
         UpdateConfig(config => config with
         {
             RepositoryId = repository.Id,
+            LastSuccessfulBackup = config.RepositoryId == repository.Id ? config.LastComplete : null,
             AccountId = Account?.Id ?? config.AccountId,
             RecoveryKeyConfirmedAt = DateTimeOffset.Now,
             WriteOnce = repository.Worm,
@@ -869,7 +870,7 @@ public sealed partial class AppModel
         MissingOnService = false;
         SignedIn = false;
         Snapshots = [];
-        UpdateConfig(config => config with { RepositoryId = null, LastRun = null, ScheduleAnchor = DateTimeOffset.Now, WriteOnce = null });
+        UpdateConfig(config => config with { RepositoryId = null, LastRun = null, LastSuccessfulBackup = null, ScheduleAnchor = DateTimeOffset.Now, WriteOnce = null });
         Login = new LoginState.Finishing();
         _ = SetUpRepositoryAsync(false, loginGeneration);
     }
@@ -1118,6 +1119,7 @@ public sealed partial class AppModel
         UpdateConfig(config => config with
         {
             LastRun = record,
+            LastSuccessfulBackup = record.Status == BackupStatus.Complete ? record.FinishedAt : config.LastComplete,
             LastDiskSnapshotFallback = record.Status is BackupStatus.Complete or BackupStatus.Warn ? record.DiskSnapshotFallback : config.LastDiskSnapshotFallback,
             ActiveRunStartedAt = null,
             Runs = RunHistory.Adding(config.Runs, entry),
@@ -1157,7 +1159,7 @@ public sealed partial class AppModel
         retryLog = null;
         Retry = null;
         var failure = retry.Failure;
-        UpdateConfig(config => config with { LastRun = failure, Runs = RunHistory.Adding(config.Runs, BackupEntry(failure, log)) });
+        UpdateConfig(config => config with { LastSuccessfulBackup = config.LastComplete, LastRun = failure, Runs = RunHistory.Adding(config.Runs, BackupEntry(failure, log)) });
         RecomputeNextRun();
         if (notifies)
         {
@@ -1204,6 +1206,7 @@ public sealed partial class AppModel
         UpdateConfig(config => config with
         {
             ActiveRunStartedAt = null,
+            LastSuccessfulBackup = config.LastComplete,
             LastRun = interrupted,
             Runs = RunHistory.Adding(config.Runs, BackupEntry(interrupted, supportLog)),
         });

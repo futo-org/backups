@@ -392,6 +392,7 @@ public sealed class DiagnosticsTests : IAsyncLifetime
         using var document = JsonDocument.Parse(report.Output);
         var backup = document.RootElement.GetProperty("result").GetProperty("backups")[0];
         Assert.Equal("ethernet", backup.GetProperty("waitingFor")[0].GetString());
+        Assert.Equal(last.FinishedAt, backup.GetProperty("lastSuccessfulBackup").GetDateTimeOffset());
         Assert.Contains("ethernet", (await RunAsync("status")).Output, StringComparison.Ordinal);
         var unchanged = ProfileState.Load(profile).Select("system").Config;
         Assert.Equal(last, unchanged.LastRun);

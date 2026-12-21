@@ -6,6 +6,7 @@ import {
   overdueCause,
   overdueSince,
   ScheduledRepository,
+  SUCCESSFUL_BACKUP_STATUSES,
 } from 'src/utils/backupSchedule.js';
 
 const daily = { cron: '0 12 * * *', timezone: 'Europe/Paris' };
@@ -154,4 +155,8 @@ describe('normalizeSchedules', () => {
     const utc = { cron: '0 * * * *', timezone: 'UTC' };
     expect(normalizeSchedules([utc, daily, { ...utc }])).toEqual([daily, utc]);
   });
+});
+
+it('only advances the last complete time for unqualified success', () => {
+  expect([...SUCCESSFUL_BACKUP_STATUSES]).toEqual([BackupStatus.Complete]);
 });

@@ -193,6 +193,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
                 loaded = loaded with
                 {
                     ActiveRunStartedAt = null,
+                    LastSuccessfulBackup = loaded.LastComplete,
                     LastRun = new RunRecord { StartedAt = interrupted, FinishedAt = interrupted, Status = BackupStatus.Incomplete },
                     Runs = RunHistory.Adding(loaded.Runs, new RunEntry(RunKind.Backup, BackupStatus.Incomplete, interrupted, interrupted)),
                 };
@@ -381,7 +382,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public StatusSummary Status => StatusSummary.For(new StatusInput(
         Activity, IsCancelling, Progress, Restore, Config.Folders, Retry?.Failure ?? Config.LastRun, Config.SchedulePaused, SessionExpired || (SessionLoaded && !HasSession), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun, SessionUnavailable: SessionLoaded ? null : SessionLoadFailure, LastSuccess: LastBackupInThisRepository, NoBackupFinished: SnapshotsLoad == SnapshotsLoad.Loaded && Snapshots.Count == 0, Retrying: Retry is not null));
 
-    private DateTimeOffset? LastBackupInThisRepository => Snapshots is [var newest, ..] ? RunHistory.FinishOfBackupRunningAt(Config.Runs, newest.Time) ?? newest.Time : null;
+    private DateTimeOffset? LastBackupInThisRepository => SnapshotsLoad == SnapshotsLoad.Loaded && Snapshots.Count == 0 ? null : Config.LastComplete;
 
     public string? NextBackupBlocker => !HasSession ? Text.NextBackupSignInNeeded : IsMissingRecoveryKey ? Text.NextBackupKeyNeeded : null;
 

@@ -5,6 +5,7 @@
   import { getRepositoryActions } from "$lib/services/repository.service";
   import { handleViewJob } from "$lib/services/job.service";
   import { getBackupState, isBackupActive } from "$lib/utils/backup-status";
+  import RelativeTime from "../util/RelativeTime.svelte";
   import FormatBytes from "$lib/components/util/FormatBytes.svelte";
   import { Badge, Icon, type ActionItem } from "@immich/ui";
   import { mdiArchiveOutline, mdiProgressUpload } from "@mdi/js";
@@ -100,6 +101,12 @@
     />
   {/if}
 
+  &middot;
+  {#if backupState.lastSuccessfulBackup}
+    {$t`Last complete backup`} <RelativeTime time={backupState.lastSuccessfulBackup} />
+  {:else}
+    {$t`No complete backup recorded`}
+  {/if}
   {#snippet trailing()}
     {#if repository.backends && !repository.backends.primary.online}
       <Badge size="tiny" color="danger">{$t`Offline`}</Badge>

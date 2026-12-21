@@ -87,6 +87,10 @@ msgstr ""
 msgid "{0} to {1} (UTC)"
 msgstr ""
 
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
+msgid "{completed} of {total} have a recorded complete backup."
+msgstr ""
+
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
 #~ msgid "{count} changed"
 #~ msgstr ""
@@ -290,8 +294,12 @@ msgid "{speed} Mbps"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
-msgid "{successful} of {total} successful"
+msgid "{successful} of {total} latest attempts successful"
 msgstr ""
+
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
+#~ msgid "{successful} of {total} successful"
+#~ msgstr ""
 
 #: src/lib/utils/cron.ts
 msgid "{text} (server time zone unavailable)"
@@ -2494,6 +2502,9 @@ msgid "Large libraries can take a while."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
+msgid "Last attempt"
+msgstr ""
+
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
 msgid "Last backup"
 msgstr ""
@@ -2522,13 +2533,19 @@ msgstr ""
 msgid "Last backup: {date}"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/connections/+page.svelte
+#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/dashboard/DashboardRecentBackups.svelte
+msgid "Last complete backup"
+msgstr ""
+
 #: src/lib/components/dashboard/DashboardDailyBackupTime.svelte
 msgid "Last runs combined"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
-msgid "Latest status across all of your backups."
-msgstr ""
+#~ msgid "Latest status across all of your backups."
+#~ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 msgid "Learn more"
@@ -2709,7 +2726,6 @@ msgstr ""
 msgid "Main"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/+layout.svelte
 #: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Manage account"
 msgstr ""
@@ -2947,6 +2963,16 @@ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "No changes were made to your existing backups."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/connections/+page.svelte
+#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/dashboard/DashboardRecentBackups.svelte
+msgid "No complete backup recorded"
+msgstr ""
+
+#: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
+msgid "No complete backup yet. Check the latest attempt in the app you connected and try again."
 msgstr ""
 
 #: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte

@@ -957,7 +957,7 @@ final class AppModel {
           self.finishOperation()
           return
         }
-        self.config.lastRun = record
+        self.config.recordBackup(record)
         self.saveConfig()
         self.finishOperation()
         if record.status == .failed || record.status == .warn {

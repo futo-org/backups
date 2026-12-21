@@ -73,7 +73,17 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
 
     public string StatusTitle => Summary.Title;
 
-    public string StatusSubtitle => Summary.Subtitle;
+    public string StatusSubtitle
+    {
+        get
+        {
+            if (!SignedIn || Model.Config.RepositoryId is null || (Model.Activity is null && Model.Retry is null && Model.Config.LastRun?.Status == BackupStatus.Complete)) return Summary.Subtitle;
+            var history = Model.Config.LastComplete is { } time
+                ? string.Format(System.Globalization.CultureInfo.CurrentCulture, Text.StatusLastComplete, Format.Relative(time))
+                : Text.StatusNoComplete;
+            return string.IsNullOrEmpty(Summary.Subtitle) ? history : $"{Summary.Subtitle} · {history}";
+        }
+    }
 
     public string CompactTitle => ShowsSummaryWhenCompact ? Summary.Title : Text.CommonNotSignedIn;
 
@@ -137,7 +147,7 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
 
     public string NextBackup => Model.NextBackupText;
 
-    public string LastBackupText => RunHistory.LastSuccessfulBackup(Model.Config.Runs) is { } finished ? Format.Relative(finished) : Text.StatusNever;
+    public string LastBackupText => Model.Config.LastComplete is { } finished ? Format.Relative(finished) : "—";
 
     public string? LastBackupTooltip => Summary.Time is { } time ? Format.Absolute(time) : null;
 
