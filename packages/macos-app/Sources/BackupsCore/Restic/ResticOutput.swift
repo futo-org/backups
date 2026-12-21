@@ -229,6 +229,38 @@ public enum ResticExitCode {
   public static let repositoryDoesNotExist: Int32 = 10
   public static let lockFailed: Int32 = 11
   public static let wrongPassword: Int32 = 12
+  public static let interrupted: Int32 = 130
+}
+
+public struct ResticFeatures: Equatable, Sendable {
+  public static let gracefulStopRevision = 5
+
+  public var futoRevision: Int?
+
+  public init(version: String) {
+    futoRevision = Self.futoRevision(in: version)
+  }
+
+  public var walkConcurrency: Bool { futoRevision != nil }
+
+  public var gracefulStop: Bool { (futoRevision ?? 0) >= Self.gracefulStopRevision }
+
+  private static func futoRevision(in version: String) -> Int? {
+    let marker = "+futo."
+    var rest = version[...]
+    var marked = false
+    while let range = rest.range(of: marker) {
+      marked = true
+      let tail = rest[range.upperBound...]
+      let digits = tail.prefix { $0.isASCII && $0.isNumber }
+      let next = tail.dropFirst(digits.count).first
+      if (1...6).contains(digits.count), next == nil || next == "." || next == "+", let revision = Int(digits) {
+        return revision
+      }
+      rest = tail
+    }
+    return marked ? 1 : nil
+  }
 }
 
 private struct SnapshotTimeError: Error {}

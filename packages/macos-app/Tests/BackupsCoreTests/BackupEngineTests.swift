@@ -14,6 +14,9 @@ private let errorLine = #"{"message_type":"error","error":{"message":"permission
 private let otherErrorLine = #"{"message_type":"error","error":{"message":"busy"},"item":"/a/c"}"#
 private let statsStdout = #"{"total_size":4321}"#
 private let backupLines = [statusLineOne, statusLineTwo, summaryLine]
+private let gracefulVersion = #"{"version":"0.20.0+futo.5.520db2d"}"#
+private let stoppedBeforeCompletion =
+  #"{"message_type":"exit_error","code":130,"message":"backup stopped before completion"}"#
 
 @Test func masterKeyExistingReturnedAndGeneratedStored() async throws {
   let seeded = makeFixture()
@@ -469,6 +472,25 @@ func packSizeIsClampedToResticLimits(serverPackSize: Int, expected: String) asyn
       == [
         .start(repositoryId: "repo-1"),
         .end(repositoryId: "repo-1", status: .cancelled, durationMs: 1000),
+      ])
+  #expect(fixture.proxy.stopCount == 1)
+}
+
+@Test func backupInterruptedFromOutsideIsIncompleteWithoutForgetOrStats() async throws {
+  let fixture = makeFixture()
+  fixture.restic.set(ResticScript(stdout: gracefulVersion), for: "version")
+  fixture.restic.set(
+    ResticScript(exitCode: ResticExitCode.interrupted, stderr: stoppedBeforeCompletion), for: "backup")
+  let engine = BackupEngine(environment: fixture.environment)
+  let record = try await engine.backup(config: testConfig()) { _ in }
+  #expect(record.status == .incomplete)
+  #expect(record.message == "backup stopped before completion")
+  #expect(fixture.restic.commands() == ["version", "unlock", "backup"])
+  #expect(
+    await fixture.deliveredCalls(engine)
+      == [
+        .start(repositoryId: "repo-1"),
+        .end(repositoryId: "repo-1", status: .incomplete, durationMs: 1000),
       ])
   #expect(fixture.proxy.stopCount == 1)
 }
@@ -2748,6 +2770,60 @@ private func waitUntil(_ condition: () -> Bool, timeout: Duration = .seconds(5))
   fixture.restic.releaseBackups()
   let record = try await task.value
   #expect(record.status == .cancelled)
+  #expect(fixture.proxy.stopCount == 1)
+}
+
+@Test func backupStopsGracefullyFromFutoRevisionFive() async throws {
+  let fixture = makeFixture()
+  fixture.restic.set(ResticScript(stdout: gracefulVersion), for: "version")
+  fixture.restic.set(ResticScript(lines: [summaryLine]), for: "backup")
+  fixture.restic.set(ResticScript(stdout: statsStdout), for: "stats")
+  let engine = BackupEngine(environment: fixture.environment)
+  let stop = OperationStop()
+  let record = try await engine.backup(config: testConfig(), stop: stop) { _ in }
+  #expect(record.status == .complete)
+  #expect(fixture.restic.commands() == ["version", "unlock", "backup", "forget", "stats"])
+  for invocation in fixture.restic.invocations() {
+    let isBackup = invocation.arguments.first == "backup"
+    #expect(invocation.arguments.contains("--graceful-stop") == isBackup, "\(invocation.arguments)")
+    #expect(invocation.stopsGracefully == isBackup, "\(invocation.arguments)")
+  }
+  let backup = try #require(fixture.restic.invocations().first { $0.arguments.first == "backup" })
+  #expect(argumentAfter(backup.arguments, "--walk-concurrency") == "64")
+  #expect(fixture.restic.stop(of: "backup") === stop)
+  #expect(fixture.restic.stop(of: "forget") !== stop)
+}
+
+@Test(arguments: ["0.19.1+futo.3", "0.20.0+futo.4", "0.20.0+futo.4.520db2d", "0.17.0"])
+func backupKeepsTheHardStopForOlderRestic(version: String) async throws {
+  let fixture = makeFixture()
+  fixture.restic.set(ResticScript(stdout: #"{"version":"\#(version)"}"#), for: "version")
+  fixture.restic.set(ResticScript(lines: [summaryLine]), for: "backup")
+  let engine = BackupEngine(environment: fixture.environment)
+  _ = try await engine.backup(config: testConfig()) { _ in }
+  let backup = try #require(fixture.restic.invocations().first { $0.arguments.first == "backup" })
+  #expect(!backup.arguments.contains("--graceful-stop"))
+  #expect(!backup.stopsGracefully)
+}
+
+@Test func cancellingAGracefulBackupKeepsTheProxyConnectionsForTheFlush() async throws {
+  let fixture = makeFixture()
+  fixture.restic.set(ResticScript(stdout: gracefulVersion), for: "version")
+  fixture.restic.set(ResticScript(lines: [summaryLine]), for: "backup")
+  fixture.restic.gateNextBackup(checkingCancellation: true)
+  let engine = BackupEngine(environment: fixture.environment)
+  let task = Task {
+    try await engine.backup(config: testConfig()) { _ in }
+  }
+  await waitUntil { fixture.restic.waitingAtGate == 1 }
+  try #require(fixture.restic.waitingAtGate == 1)
+  task.cancel()
+  #expect(fixture.proxy.networkChangeCount == 0)
+  #expect(fixture.proxy.stopCount == 0)
+  fixture.restic.releaseBackups()
+  let record = try await task.value
+  #expect(record.status == .cancelled)
+  #expect(fixture.proxy.networkChangeCount == 0)
   #expect(fixture.proxy.stopCount == 1)
 }
 
