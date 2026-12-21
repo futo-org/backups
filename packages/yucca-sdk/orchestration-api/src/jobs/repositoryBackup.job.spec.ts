@@ -1,6 +1,10 @@
 import { jest } from '@jest/globals';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { newResticRepositoryMock } from '../../test/mocks.js';
+import { JobName } from '../enum.js';
 import {
   CloudSignedOutError,
   RestoreOnlyRepositoryError,
@@ -68,6 +72,7 @@ describe(RepositoryBackupJob.name, () => {
         telemetry as never,
       ),
       restic,
+      jobs,
       context,
       repositories,
       immichIntegration,
@@ -76,6 +81,39 @@ describe(RepositoryBackupJob.name, () => {
       repositoryService,
     };
   };
+
+  it('does not expire earlier backups when the source changes during upload', async () => {
+    const { job, jobs, restic, context, repositories } = makeJob();
+    repositories.get.mockResolvedValue({
+      id: 'repository-1',
+      backendId: 'backend-1',
+      remoteId: 'remote-1',
+      retentionPolicy: { keepDaily: 1 },
+      excludePaths: [],
+      excludePatterns: [],
+    });
+    const folder = await mkdtemp(join(tmpdir(), 'source-check-'));
+    const helper = join(folder, 'check');
+    const previous = process.env.YUCCA_SOURCE_GUARD;
+    try {
+      await writeFile(
+        helper,
+        '#!/bin/sh\nif [ "$4" = "-" ]; then printf "%064d" 0; else echo "source changed" >&2; exit 1; fi\n',
+        { mode: 0o700 },
+      );
+      process.env.YUCCA_SOURCE_GUARD = helper;
+      await expect(job.run({ repositoryId: 'repository-1' }, context)).rejects.toThrow('source changed');
+      expect(restic.backup).toHaveBeenCalledTimes(1);
+      expect(jobs.queue).not.toHaveBeenCalledWith(expect.objectContaining({ name: JobName.RepositoryPrune }));
+    } finally {
+      if (previous === undefined) {
+        delete process.env.YUCCA_SOURCE_GUARD;
+      } else {
+        process.env.YUCCA_SOURCE_GUARD = previous;
+      }
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
 
   it('refuses to start a backup once FUTO Backups has signed this server out', async () => {
     const { job, restic, context, backend, repositoryService } = makeJob();

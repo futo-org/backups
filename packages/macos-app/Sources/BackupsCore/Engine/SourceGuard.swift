@@ -14,9 +14,9 @@ public struct SourceGuard: Sendable {
     var errorDescription: String? { message }
   }
 
-  func check(repositoryID: String, folders: [String], before: String) async throws -> String {
+  func check(repositoryID: String, folders: [String], excludes: [String], before: String) async throws -> String {
     let command = ResticInvocation(
-      arguments: ["check-sources", stateDirectory.path, repositoryID, before] + folders, environment: [:])
+      arguments: ["check-sources", stateDirectory.path, repositoryID, before] + excludes.flatMap { ["--exclude", $0] } + folders, environment: [:])
     let result = try await helper.run(command) { _ in }
     let stamp = String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     guard result.exitCode == 0, stamp.count == 64 else {

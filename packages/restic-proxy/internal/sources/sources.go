@@ -26,7 +26,32 @@ func within(root, name string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
 }
 
-func observe(paths []string) (map[string]identity, error) {
+type exclusions []string
+
+func (rules exclusions) skip(mount string) bool {
+	excluded := false
+	for _, pattern := range rules {
+		include := strings.HasPrefix(pattern, "!")
+		pattern = strings.TrimPrefix(pattern, "!")
+		for dir := mount; ; dir = filepath.Dir(dir) {
+			candidate := dir
+			if strings.HasPrefix(pattern, "**/") {
+				candidate = filepath.Base(dir)
+			}
+			match, err := filepath.Match(filepath.FromSlash(strings.TrimPrefix(pattern, "**/")), candidate)
+			if err == nil && match {
+				excluded = !include
+				break
+			}
+			if filepath.Dir(dir) == dir {
+				break
+			}
+		}
+	}
+	return excluded
+}
+
+func observe(paths []string, rules exclusions) (map[string]identity, error) {
 	current := make(map[string]identity, len(paths))
 	for _, name := range paths {
 		if !filepath.IsAbs(name) {
@@ -40,7 +65,7 @@ func observe(paths []string) (map[string]identity, error) {
 		if err != nil {
 			return nil, fmt.Errorf("cannot identify the drive for %s: %w", name, err)
 		}
-		mounts, err := nested(root)
+		mounts, err := nested(root, rules)
 		if err != nil {
 			return nil, fmt.Errorf("cannot check mounted folders under %s: %w", name, err)
 		}
@@ -49,7 +74,7 @@ func observe(paths []string) (map[string]identity, error) {
 	return current, nil
 }
 
-func compare(previous, current map[string]identity) error {
+func compare(previous, current map[string]identity, rules exclusions) error {
 	for path, now := range current {
 		old, ok := previous[path]
 		if !ok {
@@ -59,7 +84,7 @@ func compare(previous, current map[string]identity) error {
 			return fmt.Errorf("the backup source at %s was replaced or disconnected", path)
 		}
 		for mount, id := range old.Mounts {
-			if now.Mounts[mount] != id {
+			if now.Mounts[mount] != id && !rules.skip(mount) {
 				return fmt.Errorf("the mounted folder at %s was replaced or disconnected", mount)
 			}
 		}
@@ -95,21 +120,29 @@ func Check(args []string) (string, error) {
 		return "", errors.New("expected state directory, repository, previous fingerprint and source paths")
 	}
 	dir, repo, before, paths := args[0], args[1], args[2], args[3:]
-	current, err := observe(paths)
+	var rules exclusions
+	for len(paths) >= 2 && paths[0] == "--exclude" {
+		rules = append(rules, paths[1])
+		paths = paths[2:]
+	}
+	if len(paths) == 0 {
+		return "", errors.New("missing source paths")
+	}
+	current, err := observe(paths, rules)
 	if err != nil {
 		return "", err
 	}
-	return check(filepath.Join(dir, "backup-sources", digest([]byte(repo))+".json"), before, current)
+	return check(filepath.Join(dir, "backup-sources", digest([]byte(repo))+".json"), before, current, rules...)
 }
 
-func check(path, before string, current map[string]identity) (string, error) {
+func check(path, before string, current map[string]identity, rules ...string) (string, error) {
 	var previous baseline
 	buf, err := os.ReadFile(path)
 	if err == nil {
 		if json.Unmarshal(buf, &previous) != nil || previous.Sources == nil {
 			return "", fmt.Errorf("unreadable backup source record %s", path)
 		}
-		if err := compare(previous.Sources, current); err != nil {
+		if err := compare(previous.Sources, current, rules); err != nil {
 			return "", fmt.Errorf("%w. Reconnect the original drive or verify the replacement before resetting %s", err, path)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {

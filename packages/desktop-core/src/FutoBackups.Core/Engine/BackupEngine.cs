@@ -250,9 +250,9 @@ public sealed partial class BackupEngine : IBackupEngine
             await Restic.RunAsync(ResticCommand.Unlock(session.Context), null, cancellation);
             cancellation.ThrowIfCancellationRequested();
             var folders = config.Folders.ToList();
-            var guard = Environment.SourceGuard;
-            var before = guard is null ? null : await guard.CheckAsync(repositoryId, folders, "-", cancellation);
             excludes = Exclusions.EndingWith(await Task.Run(() => Environment.AlwaysExcluded(folders), cancellation), config.Excludes, Style);
+            var guard = Environment.SourceGuard;
+            var before = guard is null ? null : await guard.CheckAsync(repositoryId, folders, excludes, "-", cancellation);
             cloudOnlyScan = Task.Run(() => Environment.CloudOnlyScanner.Scan(folders, excludes, scanCancellation.Token), CancellationToken.None);
             void ReadLive(string code, string text)
             {
@@ -411,7 +411,7 @@ public sealed partial class BackupEngine : IBackupEngine
 
             if (status == BackupStatus.Complete && guard is not null && before is not null)
             {
-                await guard.CheckAsync(repositoryId, folders, before, cancellation);
+                await guard.CheckAsync(repositoryId, folders, excludes, before, cancellation);
             }
 
             var pruneInterrupted = false;

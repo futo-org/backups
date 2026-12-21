@@ -70,3 +70,17 @@ func TestSourceChangedBeforeFirstCommit(t *testing.T) {
 		t.Fatal("accepted damaged state")
 	}
 }
+
+func TestExcludedMountsDoNotBlockBackups(t *testing.T) {
+	root := t.TempDir()
+	mount := filepath.Join(root, "run", "tmp")
+	rules := exclusions{filepath.Join(root, "run")}
+	previous := map[string]identity{root: {Root: "drive", Mounts: map[string]string{mount: "tmpfs"}}}
+	current := map[string]identity{root: {Root: "drive"}}
+	if !rules.skip(mount) || rules.skip(filepath.Join(root, "running")) || compare(previous, current, rules) != nil {
+		t.Fatal("ignored mount affected backup")
+	}
+	if append(rules, "!"+mount).skip(mount) {
+		t.Fatal("ignored re-inclusion")
+	}
+}

@@ -219,7 +219,7 @@ public actor BackupEngine {
           throw CloudOnlyError.everyFolderIsCloudOnly
         }
         let sourceGuard = environment.sourceGuard
-        let before = try await sourceGuard?.check(repositoryID: repositoryId, folders: config.folders, before: "-")
+        let before = try await sourceGuard?.check(repositoryID: repositoryId, folders: config.folders, excludes: config.excludes, before: "-")
         let relatives = folders.map { environment.dataVolumePath($0) }
         let snapshotMode = config.usesDiskSnapshots && relatives.contains { $0 != nil }
         var createdSnapshot: DiskSnapshot?
@@ -392,7 +392,7 @@ public actor BackupEngine {
         let retention = config.snapshotRetention
         let forgetInvocation = ResticCommand.forget(session.context, host: config.host, retention: retention)
         if status == .complete, let sourceGuard, let before {
-          _ = try await sourceGuard.check(repositoryID: repositoryId, folders: config.folders, before: before)
+          _ = try await sourceGuard.check(repositoryID: repositoryId, folders: config.folders, excludes: config.excludes, before: before)
         }
         if status == .complete, case .policy = retention, forgetInvocation == nil {
           message = "FUTO Backups kept the old snapshots because the snapshot retention setting is not valid"

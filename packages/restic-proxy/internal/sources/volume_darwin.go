@@ -29,7 +29,7 @@ func volume(path string) (string, error) {
 	return fmt.Sprintf("%x/%x", result.UUID, st.Ino), nil
 }
 
-func nested(root string) (map[string]string, error) {
+func nested(root string, rules exclusions) (map[string]string, error) {
 	count, err := unix.Getfsstat(nil, unix.MNT_NOWAIT)
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func nested(root string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, m := range mounts[:n] {
 		mount := unix.ByteSliceToString(m.Mntonname[:])
-		if mount == root || !within(root, mount) {
+		if mount == root || !within(root, mount) || rules.skip(mount) {
 			continue
 		}
 		id, err := volume(mount)
