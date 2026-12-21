@@ -74,6 +74,10 @@ msgstr "{0} per month"
 msgid "{0} per TB"
 msgstr "{0} per TB"
 
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "{0} per TB a month"
+msgstr "{0} per TB a month"
+
 #: ../../web/src/lib/components/PricingCard.svelte
 #: ../../web/src/lib/components/PricingCard.svelte
 msgid "{0} per TB after that"
@@ -529,6 +533,11 @@ msgstr "Also delete the backup data"
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Also delete the backups"
 msgstr "Also delete the backups"
+
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "Always free"
+msgstr "Always free"
 
 #: src/lib/components/backends/BackendItem.svelte
 msgid "An S3-compatible server"
@@ -2040,6 +2049,7 @@ msgstr "Free during the beta. We start to charge on {0} (UTC)."
 
 #: src/lib/components/dashboard/DashboardCurrentUsage.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 msgid "Free until {0}"
 msgstr "Free until {0}"
 
@@ -2781,6 +2791,10 @@ msgstr "Metrics sync"
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "Metrics synced"
 msgstr "Metrics synced"
+
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "Minimum {0}/month with {1} included"
+msgstr "Minimum {0}/month with {1} included"
 
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
 msgid "Missed backups"
@@ -3934,6 +3948,10 @@ msgstr "Search snapshots"
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
 msgid "Secret"
 msgstr "Secret"
+
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "See FUTO Cloud pricing on {0}"
+msgstr "See FUTO Cloud pricing on {0}"
 
 #: ../../web/src/routes/+page.svelte
 msgid "See prices"
@@ -5219,6 +5237,10 @@ msgstr "You may reset and reconfigure your backups by selecting one of the follo
 #: ../../web/src/routes/testing-groups/join/+page.svelte
 msgid "You need a FUTO Backups account to join."
 msgstr "You need a FUTO Backups account to join."
+
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "You only pay your storage provider."
+msgstr "You only pay your storage provider."
 
 #: ../../web/src/lib/components/landing/PriceEstimator.svelte
 msgid "You pay"

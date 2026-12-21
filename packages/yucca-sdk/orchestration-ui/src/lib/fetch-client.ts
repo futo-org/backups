@@ -232,6 +232,20 @@ export type BillingDto = {
         minimumWaivedUntil?: string;
     };
 };
+export type BillingPricingDto = {
+    /** Price per terabyte-month for new subscriptions, in cents/minor unit. Null when it cannot be read. */
+    pricePerTerabyteMonth: string | null;
+    /** Currency of the price */
+    currency: string | null;
+    /** The least usage a period with any usage is charged for */
+    minimumMegabyteMonths: number;
+    /** What the least usage costs, in cents/minor unit. Null charges it at the price. */
+    minimumMegabyteMonthsCharge: number | null;
+    /** When usage starts being charged, in UTC */
+    startsAt: string | null;
+    /** The FUTO Backups web app, where the full pricing is published */
+    webUrl: string;
+};
 export type BillingCountriesDto = {
     countries: {
         /** ISO 3166-1 alpha-2 code checkout accepts */
@@ -956,6 +970,17 @@ export function futoBackupsGetBilling(opts?: Oazapfts.RequestOpts) {
         status: 200;
         data: BillingDto;
     }>("/api/futo-backups/backend/billing", {
+        ...opts
+    }));
+}
+/**
+ * Get pricing
+ */
+export function futoBackupsGetBillingPricing(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingPricingDto;
+    }>("/api/futo-backups/backend/billing/pricing", {
         ...opts
     }));
 }

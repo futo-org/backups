@@ -1,6 +1,7 @@
 import {
   futoBackupsGetBilling,
   futoBackupsGetBillingCountries,
+  futoBackupsGetBillingPricing,
 } from '$lib/fetch-client';
 import { queryClient } from '$lib/query-client';
 import { pollUntilActive } from '$lib/utils/billing';
@@ -9,6 +10,7 @@ import { createQuery } from '@tanstack/svelte-query';
 export const billingKeys = {
   all: ['billing'] as const,
   countries: ['billing', 'countries'] as const,
+  pricing: ['billing', 'pricing'] as const,
 };
 
 export const isBillingUnavailable = (error: unknown) =>
@@ -32,6 +34,15 @@ export const useBillingCountries = () =>
     () => ({
       queryKey: billingKeys.countries,
       queryFn: () => futoBackupsGetBillingCountries(),
+    }),
+    () => queryClient,
+  );
+
+export const usePricing = () =>
+  createQuery(
+    () => ({
+      queryKey: billingKeys.pricing,
+      queryFn: () => futoBackupsGetBillingPricing(),
     }),
     () => queryClient,
   );

@@ -9,6 +9,7 @@ export const adoptRepositories = jest.fn();
 export const getAuth = jest.fn();
 export const getBilling = jest.fn();
 export const getBillingCountries = jest.fn();
+export const getBillingPricing = jest.fn();
 export const startBillingCheckout = jest.fn();
 export const createBillingSubscription = jest.fn();
 export const confirmBillingSubscription = jest.fn();

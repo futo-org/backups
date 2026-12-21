@@ -3,12 +3,14 @@ import { NotFoundException } from '@nestjs/common';
 
 jest.unstable_mockModule('@futo-org/backups-api-client', () => import('../../test/mocks/yucca-api-client.js'));
 
-const { createBillingSubscription, getBilling, startBillingCheckout } = await import('@futo-org/backups-api-client');
+const { createBillingSubscription, getBilling, getBillingPricing, startBillingCheckout } =
+  await import('@futo-org/backups-api-client');
 const { YuccaBackend } = await import('../backends/yucca.backend.js');
 const { BackendType } = await import('../enum.js');
 const { BillingService } = await import('./billing.service.js');
 const { LoggingRepository } = await import('../repositories/logging.repository.js');
 const { CloudSignedOutError } = await import('../utils/errors.js');
+const { yuccaWellKnown } = await import('../wellKnown.js');
 
 const cloudConfiguration = { type: BackendType.Yucca, url: 'https://backups.test', accessToken: 'token' } as const;
 
@@ -23,6 +25,7 @@ describe(BillingService.name, () => {
   afterEach(() => {
     jest.restoreAllMocks();
     jest.mocked(getBilling).mockReset();
+    jest.mocked(getBillingPricing).mockReset();
     jest.mocked(startBillingCheckout).mockReset();
     jest.mocked(createBillingSubscription).mockReset();
   });
@@ -46,6 +49,34 @@ describe(BillingService.name, () => {
       const service = makeService(new YuccaBackend({ ...cloudConfiguration, accessToken: 'revoked-billing' }));
 
       await expect(service.getBilling()).rejects.toThrow(CloudSignedOutError);
+    });
+  });
+
+  describe('getPricing', () => {
+    const pricing = {
+      pricePerTerabyteMonth: '650',
+      currency: 'usd',
+      minimumMegabyteMonths: 0,
+      minimumMegabyteMonthsCharge: null,
+      startsAt: '2027-01-15T00:00:00.000Z',
+    };
+
+    it('reads the price from the connected FUTO Backups account', async () => {
+      jest.mocked(getBillingPricing).mockResolvedValue(pricing);
+
+      await expect(makeService(new YuccaBackend(cloudConfiguration)).getPricing()).resolves.toEqual({
+        ...pricing,
+        webUrl: 'https://backups.test',
+      });
+      expect(getBillingPricing).toHaveBeenCalledWith({ baseUrl: 'https://backups.test' });
+    });
+
+    it('reads the price from the default FUTO Backups without an account', async () => {
+      jest.spyOn(yuccaWellKnown, 'getBaseUrl').mockResolvedValue('https://backups.futo.cloud');
+      jest.mocked(getBillingPricing).mockResolvedValue(pricing);
+
+      await expect(makeService().getPricing()).resolves.toEqual({ ...pricing, webUrl: 'https://backups.futo.cloud' });
+      expect(getBillingPricing).toHaveBeenCalledWith({ baseUrl: 'https://backups.futo.cloud' });
     });
   });
 
