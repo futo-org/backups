@@ -39,7 +39,7 @@ const createJobRepository = (db: Kysely<DB>, events = noEvents) =>
     {} as never,
     {} as never,
     {} as never,
-    {} as never,
+    new DatabaseRepository(db, new StorageRepository(), LoggingRepository.create()),
   );
 
 const createService = (
