@@ -205,6 +205,23 @@ export type BillingDto = {
         /** When storage stops being free. Null when it never does. */
         endsAt: string | null;
     } | null;
+    storageCredits?: {
+        available: number;
+        covered: number;
+        periodEnd: string | null;
+        minimum: number;
+        access: boolean;
+        history: {
+            id: string;
+            source: "staff" | "offer" | "purchase";
+            createdAt: string;
+            endsAt: string | null;
+            revokedAt: string | null;
+            amount: number;
+            spent: number;
+            available: number;
+        }[];
+    };
     /** Limited storage available without a subscription, including when over quota. */
     storageAllowance?: {
         /** Free decimal GB shared by the family. Omitted for unlimited storage. */

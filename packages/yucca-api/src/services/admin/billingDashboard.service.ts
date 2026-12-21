@@ -7,7 +7,7 @@ import { BillingDashboardRepository } from 'src/repositories/billingDashboard.re
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingStatus } from 'src/schema/enum.js';
 import { BillingService } from 'src/services/billing.service.js';
-import { isBackupAllowed } from 'src/utils/billing.js';
+import { isBackupAllowed, isPaymentFailed } from 'src/utils/billing.js';
 import { isCovered } from 'src/utils/entitlement.js';
 import { amountForMegabyteMonths, chargedMegabyteMonths } from 'src/utils/usageMath.js';
 
@@ -171,9 +171,9 @@ export class BillingDashboardService {
       return created;
     };
 
-    for (const { currency, megabyteMonths, days, entitledDays, unitAmountDecimal } of usage) {
+    for (const { currency, megabyteMonths, funded, days, entitledDays, unitAmountDecimal } of usage) {
       const charged = chargedMegabyteMonths(
-        [{ megabyteMonths, entitled: days > 0 && days === entitledDays }],
+        [{ megabyteMonths, funded, entitled: days > 0 && days === entitledDays }],
         env.BILLING_MINIMUM_MEGABYTE_MONTHS,
         env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE,
         unitAmountDecimal,
@@ -266,12 +266,19 @@ export class BillingDashboardService {
 
   private async getCoveredUserIds(userIds: string[], now: Date) {
     const familyPayers = await this.dashboard.getFamilyPayers(userIds);
-    const payerIds = [...new Set(familyPayers.values())];
-    const [grants, payerSubscriptions] = await Promise.all([
-      this.billing.getCurrentEntitlements([...new Set([...userIds, ...payerIds])], now),
+    const payerIds = [...new Set([...userIds, ...familyPayers.values()])];
+    const [grants, payerSubscriptions, holders] = await Promise.all([
+      this.billing.getCurrentEntitlements(payerIds, now),
       this.dashboard.getLatestSubscriptions(payerIds),
+      this.dashboard.getCreditHolderIds(payerIds),
     ]);
-    const isEntitled = (id: string) => isCovered(grants.get(id)?.withoutSubscription);
+    const prepaid = new Set<string>();
+    for (const id of holders) {
+      if (!isPaymentFailed(payerSubscriptions.get(id)) && (await this.billing.hasCreditAccess(id, now))) {
+        prepaid.add(id);
+      }
+    }
+    const isEntitled = (id: string) => prepaid.has(id) || isCovered(grants.get(id)?.withoutSubscription);
 
     return new Set(
       userIds.filter((userId) => {

@@ -14,6 +14,7 @@ import { EntitlementGrant } from 'src/utils/entitlement.js';
 type Recipient = { id: string; email: string; disabled: boolean };
 type Grant = Pick<EntitlementGrant, 'freeGigabytes' | 'requiresSubscription' | 'keepMinimum' | 'endsAt'> & {
   id: string;
+  isCredit?: boolean;
 };
 
 @Injectable()

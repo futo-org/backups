@@ -14,6 +14,8 @@ import {
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
+  StorageCreditIssueDto,
+  StorageCreditResultDto,
   UserBillingCancelDto,
   UserBillingEntitlementCreateDto,
   UserBillingEntitlementCreatedDto,
@@ -215,6 +217,28 @@ export class UserController {
     @Body() { reason }: UserBillingReasonDto,
   ): Promise<void> {
     return this.billingAdmin.resendStatement({ userId, staffSub: auth.sub, reason, invoiceId });
+  }
+
+  @Post('/:id/billing/credits')
+  @AuthRoute()
+  @ApiCreatedResponse({ type: StorageCreditResultDto })
+  issueStorageCredits(
+    @Auth() auth: AuthDto,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: StorageCreditIssueDto,
+  ): Promise<StorageCreditResultDto> {
+    return this.billingEntitlements.issueStorageCredits(auth, id, dto);
+  }
+
+  @Post('/:id/billing/credits/:creditId/revoke')
+  @AuthRoute()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  revokeStorageCredits(
+    @Auth() auth: AuthDto,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('creditId', ParseUUIDPipe) creditId: string,
+  ) {
+    return this.billingEntitlements.revokeStorageCredits(auth, id, creditId);
   }
 
   @Get('/:id/billing/entitlements')

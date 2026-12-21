@@ -154,6 +154,26 @@ const StorageAllowanceSchema = z.object({
   endsAt: isoDatetimeToDate.nullable().describe('When storage stops being free. Null when it never does.'),
 });
 
+export const StorageBalanceSchema = z.object({
+  available: z.int(),
+  covered: z.int(),
+  periodEnd: isoDatetimeToDate.nullable(),
+  minimum: z.int(),
+  access: z.boolean(),
+  history: z.array(
+    z.object({
+      id: z.uuid(),
+      source: z.enum(['staff', 'offer', 'purchase']),
+      createdAt: isoDatetimeToDate,
+      endsAt: isoDatetimeToDate.nullable(),
+      revokedAt: isoDatetimeToDate.nullable(),
+      amount: z.int(),
+      spent: z.int(),
+      available: z.int(),
+    }),
+  ),
+});
+
 const BillingSchema = z
   .object({
     enabled: z.boolean().describe('Whether this deployment takes payments'),
@@ -219,6 +239,7 @@ const BillingSchema = z
     entitlement: StorageAllowanceSchema.nullable().describe(
       'Free storage covering all current usage without a subscription.',
     ),
+    storageCredits: StorageBalanceSchema.optional(),
     storageAllowance: StorageAllowanceSchema.optional().describe(
       'Limited storage available without a subscription, including when over quota.',
     ),

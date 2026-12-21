@@ -22,7 +22,7 @@ import { StorageOfferService } from 'src/services/storageOffer.service.js';
 import { StorageOfferEmailService } from 'src/services/worker/storageOfferEmail.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 import { entitlementAt } from 'src/utils/entitlement.js';
-import { addUtcDays, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
+import { addUtcDays, dayMegabyteMonths, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import * as adminModule from '../src/modules/admin.module.js';
@@ -241,6 +241,280 @@ describe('Billing entitlements (e2e)', () => {
       adminApp.get(StorageGrantEmailService),
     ).sendDue();
 
+  it('allows only staff to issue or withdraw credits and protects retries and the private reason', async () => {
+    const path = `/api/user/${userId}/billing/credits`;
+    const data = {
+      gigabyteMonths: 12_000,
+      reason: 'private staff note',
+      requestId: 'bd26ac1b-a116-4382-88e5-c9593ecab2ae',
+      endsAt: null,
+      emailTemplate: 'generic',
+    };
+    await admin().post(path).send(data).expect(401);
+    await admin()
+      .post(path)
+      .set('Cookie', adminCookie)
+      .send({ ...data, source: 'purchase' })
+      .expect(400);
+    await admin()
+      .post(path)
+      .set('Cookie', adminCookie)
+      .send({ ...data, endsAt: longAgo.toISOString() })
+      .expect(400);
+    const first = await grant(path, data);
+    const retry = await grant(path, data);
+    expect(retry.id).toBe(first.id);
+    expect(email.send).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(email.send.mock.calls)).not.toContain(data.reason);
+    expect(JSON.stringify(email.send.mock.calls)).toContain('12 TB-months');
+    expect(await getBilling()).toMatchObject({ storageCredits: { available: 12_000_000 } });
+    await admin().post(`${path}/${first.id}/revoke`).set('Cookie', adminCookie).expect(204);
+    expect(await getBilling()).toMatchObject({ storageCredits: { available: 0 } });
+  });
+
+  const seed = async (amount: number) => {
+    env.BILLING_STARTS_AT = at(yesterday, 0);
+    env.BILLING_MINIMUM_MEGABYTE_MONTHS = 500_000;
+    env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = 300;
+    await db
+      .insertInto('storageCredits')
+      .values({
+        userId,
+        source: 'staff',
+        megabyteMonths: amount,
+        reference: 'example',
+        createdAt: at(yesterday, 0),
+        createdBy: 'staff',
+        reason: 'private',
+      })
+      .execute();
+    await store(userId, [
+      [at(yesterday, 12), 100_000],
+      [at(today, 0), 100_000],
+    ]);
+  };
+
+  describe('storage credit metering', () => {
+    it('covers a card-free account after using the last credits for the minimum', async () => {
+      await seed(500_000);
+      await usage.runJobs(new Date());
+      await usage.runJobs(new Date());
+      expect(await getBilling().then(({ storageCredits }) => storageCredits)).toMatchObject({
+        access: true,
+        available: 0,
+        history: [{ spent: 500_000 }],
+      });
+      expect(await usageRecord(userId)).toBeUndefined();
+      await createRepository().expect(201);
+    });
+
+    it('reserves unmetered storage against the remaining balance without spending it twice', async () => {
+      await seed(500_000);
+      await usage.runJobs(new Date());
+      const repository = await testUtils.createRepository(userId);
+      await testUtils.setConnectionBillableBytes(repository.connectionId, 20_000_000 * MB);
+      expect(await getBilling()).toMatchObject({ storageCredits: { access: false, available: 0 } });
+      await createRepository().expect(403);
+      expect(await db.selectFrom('storageCreditDebits').selectAll().execute()).toHaveLength(1);
+    });
+
+    it('charges only the owner for a family and leaves a member’s credits untouched', async () => {
+      await seed(1_000_000);
+      const { user: member } = await testUtils.createUser('Member', 'member@example.com', 'member');
+      await testUtils.setFeatureOverride(member.id, 'billing', true);
+      await testUtils.createFamilyStay(member.id, userId, longAgo);
+      await db
+        .insertInto('storageCredits')
+        .values({
+          userId: member.id,
+          source: 'staff',
+          megabyteMonths: 500_000,
+          reference: 'member',
+          createdAt: at(yesterday, 0),
+          createdBy: 'staff',
+          reason: 'test',
+        })
+        .execute();
+      await store(member.id, [
+        [at(yesterday, 12), 250_000],
+        [at(today, 0), 250_000],
+      ]);
+      await usage.runJobs(new Date());
+      expect(await getBilling()).toMatchObject({ storageCredits: { available: 500_000 } });
+      expect(await db.selectFrom('storageCreditDebits').selectAll().execute()).toHaveLength(1);
+      const owner = await db
+        .selectFrom('storageCreditDays')
+        .select(['userIds', 'byteDays'])
+        .where('userId', '=', userId)
+        .executeTakeFirstOrThrow();
+      expect(owner.userIds).toContain(member.id);
+      expect(Number(owner.byteDays)).toBe(350_000 * MB);
+    });
+
+    it('keeps the discount on a recorded invoice after the wallet is deleted', async () => {
+      await seed(250_000);
+      await subscribeDirectly(userId, at(yesterday, 0));
+      await usage.runJobs(new Date());
+      await db.deleteFrom('repositories').where('userId', '=', userId).execute();
+      await db
+        .updateTable('billingSubscriptions')
+        .set({ endedAt: new Date() })
+        .where('providerSubscriptionId', '=', `sub_${userId}`)
+        .execute();
+      await admin().delete(`/api/user/${userId}`).set('Cookie', adminCookie).expect(204);
+      expect(await db.selectFrom('storageCredits').selectAll().execute()).toHaveLength(0);
+      const usageRecord = await db.selectFrom('billingUsageRecords').selectAll().executeTakeFirstOrThrow();
+      expect(Number(usageRecord.creditFunded)).toBe(250_000);
+    });
+
+    it('uses a mid-period top-up against the open period without paying the base twice', async () => {
+      await seed(500_000);
+      env.BILLING_STARTS_AT = at(dayBefore, 0);
+      await subscribeDirectly(userId, at(dayBefore, 0));
+      await store(userId, [
+        [at(dayBefore, 12), 150_000],
+        [at(today, 0), 150_000],
+      ]);
+      await usage.runJobs(at(yesterday, 14));
+      expect(await getBilling()).toMatchObject({ estimate: { amount: 300 } });
+      await usage.runJobs(new Date());
+      expect(await getBilling()).toMatchObject({ estimate: { amount: 0 } });
+      expect(provider.meterEvents.at(-1)?.megabyteMonths).toBe(0);
+      expect(await db.selectFrom('storageCreditDebits').selectAll().execute()).toHaveLength(1);
+    });
+
+    it.each([
+      [500_000, 0],
+      [250_000, 150],
+    ])('covers the existing empty subscription minimum with %i credits', async (amount, cents) => {
+      await seed(amount);
+      await db.deleteFrom('repositoryMeterHistory').execute();
+      await subscribeDirectly(userId, at(yesterday, 0));
+      await usage.runJobs(new Date());
+      expect(await getBilling()).toMatchObject({ storageCredits: { available: 0 }, estimate: { amount: cents } });
+      expect(Math.round(provider.meterEvents[0].megabyteMonths * 0.0006)).toBe(cents);
+    });
+
+    it.each([28, 31])('deducts credits from exactly the same daily units for a %i-day subscription', async (days) => {
+      await seed(1000);
+      await subscribeDirectly(userId, at(dayBefore, 0));
+      env.BILLING_STARTS_AT = at(dayBefore, 0);
+      await db
+        .updateTable('billingSubscriptions')
+        .set({ currentPeriodEnd: at(addUtcDays(dayBefore, days), 0) })
+        .where('providerSubscriptionId', '=', `sub_${userId}`)
+        .execute();
+      await store(userId, [
+        [at(dayBefore, 12), 20_000_000],
+        [at(yesterday, 12), 20_000_000],
+        [at(today, 0), 20_000_000],
+      ]);
+      await usage.runJobs(new Date());
+      const expected = dayMegabyteMonths(20_000_000 * MB) + dayMegabyteMonths(20_100_000 * MB) - 1000;
+      expect(await getBilling()).toMatchObject({
+        storageCredits: { available: 0 },
+        estimate: { megabyteMonths: expected },
+      });
+      expect(provider.meterEvents.at(-1)?.megabyteMonths).toBe(expected);
+    });
+
+    it('meters delayed credit-only, subscribed and credit-only days in order without reusing the reserve', async () => {
+      await seed(2_000_000);
+      const before = addUtcDays(today, -3);
+      env.BILLING_STARTS_AT = at(before, 0);
+      await db
+        .updateTable('storageCredits')
+        .set({ createdAt: at(before, 0) })
+        .where('userId', '=', userId)
+        .execute();
+      await store(userId, [
+        [at(before, 12), 100_000],
+        [at(dayBefore, 12), 100_000],
+        [at(yesterday, 12), 100_000],
+        [at(today, 0), 100_000],
+      ]);
+      await subscribeDirectly(userId, at(dayBefore, 0));
+      await db
+        .updateTable('billingSubscriptions')
+        .set({ endedAt: at(yesterday, 0), status: BillingStatus.Inactive })
+        .where('providerSubscriptionId', '=', `sub_${userId}`)
+        .execute();
+      await usage.runJobs(new Date());
+      await usage.runJobs(new Date());
+      const days = await db
+        .selectFrom('storageCreditDays')
+        .selectAll()
+        .where('userId', '=', userId)
+        .orderBy('day')
+        .execute();
+      expect(days.map((d) => !!d.usageRecordId)).toEqual([false, true, false]);
+      expect(days.map((d) => toUtcDay(d.periodStart))).toEqual([before, dayBefore, yesterday]);
+      const debits = await db
+        .selectFrom('storageCreditDebits')
+        .innerJoin('storageCreditDays', 'storageCreditDays.id', 'storageCreditDebits.dayId')
+        .select('megabyteMonths')
+        .orderBy('day')
+        .execute();
+      const amounts = debits.map((d) => Number(d.megabyteMonths));
+      expect(amounts).toEqual([500_000, expect.any(Number), 500_000]);
+      expect(amounts[1]).toBeGreaterThan(0);
+      expect(amounts[1]).toBeLessThan(500_000);
+    });
+
+    it.each([
+      [1_000_000, 201],
+      [20_000_000, 403],
+    ])(
+      'reserves a departing family member’s %i MB against the owner’s remaining credits',
+      async (megabytes, status) => {
+        await seed(500_000);
+        await usage.runJobs(new Date());
+        const member = await testUtils.createUser('Member', 'member@example.org', 'member');
+        await testUtils.setFeatureOverride(member.user.id, 'billing', true);
+        await testUtils.createFamilyStay(member.user.id, userId, longAgo, new Date());
+        await testUtils.setConnectionBillableBytes(member.connection.id, megabytes * MB);
+        const session = `yucca-access-token=${member.session.accessToken}`;
+        const { coveredUntil } = await getBilling(session);
+        expect(!!coveredUntil).toBe(status === 201);
+        await createRepository(session).expect(status);
+        await createRepository().expect(status);
+      },
+    );
+
+    it('leaves a small balance untouched until it can fund a new period', async () => {
+      await seed(499_999);
+      await usage.runJobs(new Date());
+      expect(await getBilling().then(({ storageCredits }) => storageCredits)).toMatchObject({
+        access: false,
+        available: 499_999,
+      });
+      await createRepository().expect(403);
+    });
+
+    it('applies a recurring allowance before spending any credit', async () => {
+      await seed(500_000);
+      await entitle({ userId, freeGigabytes: 100 });
+      await usage.runJobs(new Date());
+      expect(await getBilling()).toMatchObject({ storageCredits: { available: 500_000 } });
+    });
+
+    it.each([
+      [500_000, 0],
+      [250_000, 150],
+    ])('applies %i credits once to a subscriber and reports the same residual charge', async (amount, charge) => {
+      await seed(amount);
+      await subscribeDirectly(userId, at(yesterday, 0));
+      await usage.runJobs(new Date());
+      await usage.runJobs(new Date());
+      const status = await getBilling();
+      expect(status.storageCredits.available).toBe(0);
+      expect(status.estimate.amount).toBe(charge);
+      expect(provider.meterEvents).toHaveLength(1);
+      expect(Math.round(provider.meterEvents[0].megabyteMonths * 0.0006)).toBe(charge);
+      expect(await db.selectFrom('storageCreditDebits').selectAll().execute()).toHaveLength(1);
+    });
+  });
+
   describe('Discord storage offers', () => {
     const path = '/api/billing/storage-offers';
     const botPath = '/api/internal/discord/storage-offers';
@@ -286,6 +560,30 @@ describe('Billing entitlements (e2e)', () => {
         .set('Cookie', adminCookie)
         .send({ ...offer, expectedRevision: 1, expectedClaimCount: 1, upgradeCount: 0, ...changes })
         .expect(status);
+
+    it('issues one credit lot with its own expiry and never upgrades it into a recurring grant', async () => {
+      const creditExpiresAt = future().toISOString();
+      const id = await create({ isCredit: true, freeGigabytes: 12_000, creditExpiresAt });
+      await link();
+      expect(await bot(id, 'preview')).toMatchObject({ allowance: '12 TB-months of one-time storage credits' });
+      const result = await Promise.all([bot(id, 'claim'), bot(id, 'claim')]);
+      expect(result.map((r) => r.status).toSorted()).toEqual(['already_granted', 'claimed']);
+      expect(await getBilling().then(({ storageCredits }) => storageCredits)).toMatchObject({
+        available: 12_000_000,
+        history: [{ source: 'offer', endsAt: creditExpiresAt }],
+      });
+      expect(await db.selectFrom('billingEntitlements').selectAll().execute()).toEqual([]);
+      const claims = await admin().get(`${path}/${id}/claims`).set('Cookie', adminCookie).expect(200);
+      expect(claims.body.claims).toMatchObject([
+        { creditId: expect.any(String), freeGigabytes: 12_000, endsAt: creditExpiresAt },
+      ]);
+      await edit(id, { freeGigabytes: 100 }, 400);
+      await edit(id, { isCredit: true, freeGigabytes: 13_000, creditExpiresAt });
+      await sendDue();
+      expect(email.send).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(email.send.mock.calls)).toContain('12 TB-months');
+      expect(await getBilling()).toMatchObject({ storageCredits: { available: 12_000_000 } });
+    });
 
     it('applies new terms only after the member confirms the latest revision', async () => {
       const id = await create();
@@ -583,6 +881,7 @@ describe('Billing entitlements (e2e)', () => {
           userId: null,
           email: null,
           entitlementId: null,
+          creditId: null,
           endsAt: null,
           requiresSubscription: null,
           keepMinimum: null,

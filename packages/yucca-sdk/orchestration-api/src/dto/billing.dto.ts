@@ -97,6 +97,27 @@ const BillingSchema = z
     entitlement: StorageAllowanceSchema.nullable().describe(
       'Free storage covering all current usage without a subscription.',
     ),
+    storageCredits: z
+      .object({
+        available: z.int(),
+        covered: z.int(),
+        periodEnd: z.string().nullable(),
+        minimum: z.int(),
+        access: z.boolean(),
+        history: z.array(
+          z.object({
+            id: z.uuid(),
+            source: z.enum(['staff', 'offer', 'purchase']),
+            createdAt: z.string(),
+            endsAt: z.string().nullable(),
+            revokedAt: z.string().nullable(),
+            amount: z.int(),
+            spent: z.int(),
+            available: z.int(),
+          }),
+        ),
+      })
+      .optional(),
     storageAllowance: StorageAllowanceSchema.optional().describe(
       'Limited storage available without a subscription, including when over quota.',
     ),

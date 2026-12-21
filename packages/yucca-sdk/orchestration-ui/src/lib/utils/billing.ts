@@ -3,8 +3,21 @@ import type { BillingDto } from '$lib/fetch-client';
 
 export type CheckoutState = 'pending' | 'complete' | null;
 
-export const isStorageCovered = (billing: Pick<BillingDto, 'entitlement'>) =>
-  !!billing.entitlement && !billing.entitlement.overQuota;
+export const isStorageCovered = (
+  billing: Pick<
+    BillingDto,
+    | 'entitlement'
+    | 'storageCredits'
+    | 'payer'
+    | 'inactiveReason'
+    | 'paymentFailedAt'
+  >,
+) =>
+  (!!billing.entitlement && !billing.entitlement.overQuota) ||
+  (!billing.payer &&
+    !billing.paymentFailedAt &&
+    billing.inactiveReason !== 'payment_failed' &&
+    !!billing.storageCredits?.access);
 
 export const isBillingOpen = (
   billing: Pick<BillingDto, 'status' | 'payer' | 'inactiveReason'>,

@@ -152,6 +152,9 @@ export class BillingDashboardRepository {
       .select((eb) => [
         'billingSubscriptions.id as subscriptionId',
         'billingSubscriptions.currency',
+        sql<string>`(array_agg("billingUsageRecords"."creditFunded" ORDER BY "billingUsageRecords".day DESC))[1]`.as(
+          'funded',
+        ),
         eb.fn.sum<string>('billingUsageRecords.megabyteMonths').as('megabyteMonths'),
         eb.fn.countAll<string>().as('days'),
         eb.fn.countAll<string>().filterWhere('billingUsageRecords.entitled', '=', true).as('entitledDays'),
@@ -177,6 +180,7 @@ export class BillingDashboardRepository {
       megabyteMonths: toCount(row.megabyteMonths),
       days: toCount(row.days),
       entitledDays: toCount(row.entitledDays),
+      funded: Number(row.funded ?? 0),
     }));
   }
 
@@ -382,6 +386,19 @@ export class BillingDashboardRepository {
       .execute();
 
     return new Map(rows.map(({ userId, ownerId }) => [userId, ownerId]));
+  }
+
+  async getCreditHolderIds(userIds: string[]) {
+    if (userIds.length === 0) {
+      return [];
+    }
+    const holders = await this.db
+      .selectFrom('storageCredits')
+      .select('userId')
+      .distinct()
+      .where('userId', 'in', userIds)
+      .execute();
+    return holders.map(({ userId }) => userId);
   }
 
   async getLatestSubscriptions(userIds: string[]) {

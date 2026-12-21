@@ -186,7 +186,7 @@
           ><a href="?offer={offer.id}" class="font-semibold hover:underline">{offer.name}</a>
           <div class="mt-1 text-[13px] opacity-70">{audience(offer)}</div>
         </td>
-        <td data-label="Storage per claim" class="font-medium">{allowance(offer.freeGigabytes)}</td>
+        <td data-label="Storage per claim" class="font-medium">{allowance(offer.freeGigabytes, offer.isCredit)}</td>
         <td data-label="Subscription">{subscriptionLabel(offer)}</td>
         <td data-label="Claims"
           ><a
@@ -195,7 +195,11 @@
             href="?offer={offer.id}">{offer.claimCount}<Icon icon={mdiChevronRight} size="1.1rem" /></a
           ></td
         >
-        <td data-label="Expires">{expiry(offer.endsAt)}</td>
+        <td data-label="Expires"
+          >{#if offer.isCredit}<span class="block">Claims · {expiry(offer.endsAt)}</span><span
+              class="block text-xs opacity-75">Credits · {expiry(offer.creditExpiresAt ?? null)}</span
+            >{:else}{expiry(offer.endsAt)}{/if}</td
+        >
         <td data-label="Status">{@render state(current, current === 'Open')}</td>
         <td>
           {#if current === 'Open'}

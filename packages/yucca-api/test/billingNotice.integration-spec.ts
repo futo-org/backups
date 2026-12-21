@@ -137,6 +137,30 @@ describe('Billing notices (e2e)', () => {
     env.BILLING_STARTS_AT = null;
   });
 
+  it('warns once about expiring credits, then once when backups actually pause', async () => {
+    const user = await createPayer();
+    await db
+      .insertInto('storageCredits')
+      .values({
+        userId: user.id,
+        source: 'staff',
+        megabyteMonths: 1_000_000,
+        reference: 'example',
+        createdBy: 'admin',
+        reason: 'private',
+        createdAt: before(2),
+        endsAt: before(-2),
+      })
+      .execute();
+    await notify(startsAt);
+    await notify(before(-1));
+    await notify(before(-2));
+    await notify(before(-3));
+    expect(subjects()).toEqual(['Storage credits expire soon', 'Storage credits cannot cover your backups']);
+    expect(sent()[0].textBody).not.toContain('private');
+    expect(sent()[1].textBody).toContain('New backups and restores are paused');
+  });
+
   describe('when billing is turned on', () => {
     it('emails the payer once with when billing starts, their usage and what it would cost', async () => {
       await createPayer();

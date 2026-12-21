@@ -194,6 +194,36 @@ export class BillingMetricsRepository {
     };
   }
 
+  async storageCredits(now: Date) {
+    // Aggregate each lot before joining it to its offer so multiple debits never multiply issuance.
+    const { rows } = await sql<{ id: string; issued: string; spent: string; available: string }>`
+      with sources as (
+        select id::text from "storageOffers" where "isCredit"
+        union all values ('direct')
+      ), spent as (
+        select "creditId",sum("megabyteMonths") as amount from "storageCreditDebits" group by "creditId"
+      ), lots as (
+        select case when c.source = 'staff' then 'direct' else cl."offerId"::text end as bucket,
+               c."megabyteMonths" as issued,coalesce(s.amount,0) as spent,
+               case when c."revokedAt" is null and (c."endsAt" is null or c."endsAt" > ${now})
+                    then c."megabyteMonths" - coalesce(s.amount,0) else 0 end as available
+        from "storageCredits" c
+        left join "storageOfferClaims" cl on cl."creditId" = c.id
+        left join spent s on s."creditId" = c.id
+        where c.source in ('staff','offer') and c."createdAt" <= ${now}
+      )
+      select sources.id, coalesce(sum(issued),0) as issued, coalesce(sum(spent),0) as spent,
+             coalesce(sum(available),0) as available
+      from sources left join lots on lots.bucket=sources.id group by sources.id
+    `.execute(this.db);
+    return rows.map(({ id, issued, spent, available }) => ({
+      id,
+      issued: Number(issued),
+      spent: Number(spent),
+      available: Number(available),
+    }));
+  }
+
   async countNoticesByKind(since: Date) {
     const rows = await this.db
       .selectFrom('billingNotices')

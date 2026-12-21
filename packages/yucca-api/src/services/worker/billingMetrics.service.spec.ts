@@ -35,6 +35,7 @@ describe(BillingMetricsService.name, () => {
     sumOutstandingStatements: jest.fn<() => Promise<unknown>>(),
     sumRecentStatements: jest.fn<(from: Date, until: Date) => Promise<unknown>>(),
     getUsageReportingHealth: jest.fn<() => Promise<unknown>>(),
+    storageCredits: jest.fn<() => Promise<unknown>>(),
     countNoticesByKind: jest.fn<(since: Date) => Promise<unknown>>(),
     getOpenSubscriptions: jest.fn<() => Promise<unknown>>(),
   };
@@ -76,8 +77,21 @@ describe(BillingMetricsService.name, () => {
     metrics.sumOutstandingStatements.mockResolvedValue([]);
     metrics.sumRecentStatements.mockResolvedValue([]);
     metrics.getUsageReportingHealth.mockResolvedValue({ unreported: 0, failing: 0, oldestCreatedAt: null });
+    metrics.storageCredits.mockResolvedValue([]);
     metrics.countNoticesByKind.mockResolvedValue([]);
     metrics.getOpenSubscriptions.mockResolvedValue([]);
+  });
+
+  it('exposes credit amounts separately from free storage bytes, using only the source and kind', async () => {
+    metrics.storageCredits.mockResolvedValue([
+      { id: 'offer-id', issued: 1_000_000, spent: 500_000, available: 350_000 },
+    ]);
+    await service().sync();
+    expect(gauges.billing_storage_credit_megabyte_months.record.mock.calls).toEqual([
+      [1_000_000, { offer_id: 'offer-id', kind: 'issued' }],
+      [500_000, { offer_id: 'offer-id', kind: 'spent' }],
+      [350_000, { offer_id: 'offer-id', kind: 'available' }],
+    ]);
   });
 
   describe('billing_subscriptions', () => {

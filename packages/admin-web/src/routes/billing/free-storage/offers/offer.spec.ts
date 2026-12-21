@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { discordIds, offerChanges, offerStatus, upgradeSummary } from './offer';
+import { discordIds, offerChanges, offerDate, offerStatus, upgradeSummary } from './offer';
 
 describe('Discord offer recipients', () => {
   const first = '818547369012345678';
@@ -18,6 +18,12 @@ describe('Discord offer recipients', () => {
 });
 
 describe('Offer status', () => {
+  it('retains non-midnight expiry times on unrelated edits and uses UTC midnight for new dates', () => {
+    const original = '2027-04-11T18:45:10.000Z';
+    expect(offerDate('2027-04-11', original)?.toISOString()).toBe(original);
+    expect(offerDate('2027-04-12', original)?.toISOString()).toBe('2027-04-12T00:00:00.000Z');
+    expect(offerDate('', original)).toBeNull();
+  });
   it('closes at the exact end time and records a staff closure separately', () => {
     const endsAt = '2027-04-01T00:00:00.000Z';
     const end = Date.parse(endsAt);
@@ -38,9 +44,22 @@ describe('Editing Discord offers', () => {
     name: 'Supporters',
     emailTemplate: null,
   };
+  it('shows the credit amount and keeps the claim deadline separate from credit expiry', () => {
+    const offer = { ...terms, isCredit: true, endsAt: '2027-04-01T00:00:00Z', creditExpiresAt: null };
+    const changes = offerChanges(undefined, offer);
+    expect(changes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ field: 'Storage', after: '500 GB-months' }),
+        expect.objectContaining({ field: 'Claims close (UTC)', after: '1 Apr 2027' }),
+        expect.objectContaining({ field: 'Credits expire (UTC)', after: 'Never' }),
+      ]),
+    );
+    expect(offerStatus({ ...offer, closedAt: null }, Date.parse(offer.endsAt))).toBe('Expired');
+  });
   const claim = {
     ...terms,
     freeGigabytes: 250,
+    creditId: null,
     entitlementId: 'grant',
     userId: 'account',
     email: null,

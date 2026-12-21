@@ -1,4 +1,4 @@
-import { billableBytes, MS_PER_DAY } from '@common/server';
+import { billableBytes, FeatureFlags, MS_PER_DAY, stagesGranting } from '@common/server';
 import { LoggerRepository } from '@common/server/otel';
 import { Injectable } from '@nestjs/common';
 import { BILLING_GRACE_PERIOD_DAYS, NEVER_METERED, RECONCILE_DAYS } from 'src/constants.js';
@@ -7,6 +7,8 @@ import { BillingEntitlementRepository } from 'src/repositories/billingEntitlemen
 import { BillingProviderRepository, ProviderPrice } from 'src/repositories/billingProvider.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
+import { EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
+import { StorageCreditRepository } from 'src/repositories/storageCredit.repository.js';
 import { BillingInactiveReason, BillingStatus } from 'src/schema/enum.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
@@ -33,6 +35,8 @@ export class BillingUsageService {
     private readonly usage: BillingUsageRepository,
     private readonly provider: BillingProviderRepository,
     private readonly entitlements: BillingEntitlementRepository,
+    private readonly credits: StorageCreditRepository,
+    private readonly audience: EmailAudienceRepository,
     private readonly logger: LoggerRepository,
   ) {}
 
@@ -102,7 +106,70 @@ export class BillingUsageService {
       return (initial ?? status) === BillingStatus.Active;
     };
 
-    for (const subscription of subscriptions) {
+    const creditPayers = await this.credits.payers();
+    const enabled = new Set<string>();
+    if (creditPayers.size > 0 && env.BILLING_STARTS_AT && env.BILLING_STARTS_AT < now) {
+      const flag = FeatureFlags.billing;
+      const audience = await this.audience.usersWithFlag(flag.key, flag.default, stagesGranting(flag.stage), false);
+      for (const { userId } of audience) {
+        if (userId && creditPayers.has(userId)) {
+          enabled.add(userId);
+        }
+      }
+    }
+
+    // A payer may start or end a subscription while readings are delayed. Walk each
+    // gap before the next subscription and stop at the first unrecorded paid day.
+    const recordCreditGap = async (userId: string, until: string) => {
+      const wallet = creditPayers.get(userId);
+      if (!wallet || !enabled.has(userId) || !env.BILLING_STARTS_AT) {
+        return true;
+      }
+      const { first, latest } = wallet;
+      const from = [toUtcDay(env.BILLING_STARTS_AT), latest ? addUtcDays(toUtcDay(latest), 1) : toUtcDay(first)]
+        .toSorted()
+        .at(-1)!;
+      if (from >= until) {
+        return true;
+      }
+      const stays = await this.usage.getFamilyStays(userId, startOfUtcDay(from));
+      const ownerGrants = await this.entitlements.getGrants([userId]);
+      const rules = ownerGrants.get(userId) ?? [];
+      for (const day of utcDaysBetween(from, until)) {
+        const paid = subscriptionOn(userId, day);
+        if (paid) {
+          if (!paid.lastRecordedDay || paid.lastRecordedDay < day) {
+            return false;
+          }
+          continue;
+        }
+        const start = startOfUtcDay(day);
+        const end = startOfUtcDay(addUtcDays(day, 1));
+        const present = stays.filter((s) => s.joinedAt < end && (!s.leftAt || s.leftAt > start));
+        const family = await this.usage.getFamilyUserIdsDuring(userId, start, end);
+        const billed = await this.usage.getBilledUserIds(day);
+        const userIds = family.filter((id) => {
+          const owner = present.find((s) => s.userId === id)?.ownerId;
+          return !billed.has(id) && (!owner || owner === userId) && !subscriptionOn(id, day);
+        });
+        const clusters = userIds.length > 0 ? await this.usage.getStorageClusterCodes(userIds) : [];
+        if (clusters.some((cluster) => (meteredUntil.get(cluster) ?? NEVER_METERED) < end)) {
+          return false;
+        }
+        const bytes = userIds.length > 0 ? await this.billableBytesForDay(userIds, start, end) : 0;
+        const allowance = entitlementDuring(
+          rules.filter((g) => !g.requiresSubscription),
+          start,
+          end,
+        );
+        const excessBytes = chargeableBytes(bytes, allowance);
+        await this.credits.record({ userId, day: start, userIds, excessBytes });
+        wallet.latest = start;
+      }
+      return true;
+    };
+
+    for (const subscription of subscriptions.toSorted((a, b) => a.startedAt.getTime() - b.startedAt.getTime())) {
       const ownerId = subscription.userId;
 
       if (!ownerId || subscription.status === BillingStatus.New) {
@@ -127,6 +194,9 @@ export class BillingUsageService {
         : firstUsageDayFrom(subscription.startedAt);
       const billingStartDay = env.BILLING_STARTS_AT ? toUtcDay(env.BILLING_STARTS_AT) : firstDay;
       const from = [firstDay, billingStartDay].toSorted().at(-1) ?? firstDay;
+      if (!(await recordCreditGap(ownerId, [from, today].toSorted()[0]))) {
+        continue;
+      }
       const stays = await this.usage.getFamilyStays(ownerId, startOfUtcDay(from));
       const familyIds = [...new Set([ownerId, ...stays.map(({ userId }) => userId)])];
       const grants = await this.entitlements.getGrants([...familyIds, ...stays.map((stay) => stay.ownerId)]);
@@ -189,17 +259,52 @@ export class BillingUsageService {
         const familyGrant = ownerPayerId && ownerPayerId !== ownerId ? dayGrants.get(ownerPayerId) : null;
         const entitlement = dayGrants.get(ownerId) ?? familyGrant;
         const excess = chargeableBytes(bytes, entitlement);
-        await this.usage.createUsageRecord({
+        const entitled = (!!familyGrant && userIds.length === 0) || waivesMinimum(bytes, entitlement);
+        const record = {
           billingSubscriptionId: subscription.id,
-          day,
           userIds,
           billableBytes: bytes,
-          entitled: (!!familyGrant && userIds.length === 0) || waivesMinimum(bytes, entitlement),
+          entitled,
           megabyteMonths: dayMegabyteMonths(excess),
           unitAmountDecimal: price.unitAmountDecimal,
           currency: price.currency,
-        });
+        };
+        const wallet = creditPayers.get(ownerId);
+        if (!env.BILLING_STARTS_AT || !wallet || wallet.first >= dayEnd) {
+          await this.usage.createUsageRecord({ ...record, day });
+          continue;
+        }
+        const noon = new Date(dayStart.getTime() + MS_PER_DAY / 2);
+        const cycle =
+          noon >= subscription.currentPeriodStart && noon < subscription.currentPeriodEnd
+            ? subscription
+            : await this.subscriptions.getStatementPeriod(subscription.id, noon);
+        if (!cycle) {
+          break;
+        }
+        const periodStart = startOfUtcDay(
+          firstUsageDayFrom('periodStart' in cycle ? cycle.periodStart : cycle.currentPeriodStart),
+        );
+        const periodEnd = startOfUtcDay(
+          firstUsageDayFrom('periodEnd' in cycle ? cycle.periodEnd : cycle.currentPeriodEnd),
+        );
+        await this.credits.record(
+          {
+            userId: ownerId,
+            day: dayStart,
+            userIds,
+            excessBytes: excess,
+          },
+          {
+            period: { periodStart, periodEnd, anchorDay: periodStart.getUTCDate() },
+            record: { ...record, day: dayStart },
+          },
+        );
+        wallet.latest = dayStart;
       }
+    }
+    for (const userId of enabled) {
+      await recordCreditGap(userId, today);
     }
   }
 

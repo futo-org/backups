@@ -1,4 +1,4 @@
-import { revokeBillingEntitlement, type BillingEntitlementDto } from '$lib/api/fetch-client';
+import { revokeBillingEntitlement, revokeStorageCredits, type BillingEntitlementDto } from '$lib/api/fetch-client';
 import { handleError } from '$lib/utils/handle-error';
 import { modalManager, toastManager } from '@immich/ui';
 
@@ -21,3 +21,23 @@ export const confirmRevokeEntitlement = async (entitlement: Pick<BillingEntitlem
     handleError(error, 'Failed to revoke free storage');
   }
 };
+
+export async function withdrawStorageCredit(userId: string, creditId: string) {
+  const confirmed = await modalManager.showDialog({
+    title: 'Withdraw unused credits',
+    prompt: 'Withdraw the remaining credits from this top-up? Storage already covered will stay covered.',
+    confirmText: 'Withdraw credits',
+    confirmColor: 'danger',
+  });
+  if (!confirmed) {
+    return false;
+  }
+  try {
+    await revokeStorageCredits(userId, creditId);
+    toastManager.success('Unused credits withdrawn');
+    return true;
+  } catch (error) {
+    handleError(error, 'Failed to withdraw credits');
+    return false;
+  }
+}

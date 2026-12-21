@@ -1,5 +1,6 @@
 import { isoDatetimeToDate, storageGrantTemplates } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
+import { StorageBalanceSchema } from 'src/dto/billing.dto.js';
 import {
   BillingInactiveReason,
   BillingNoticeKind,
@@ -153,6 +154,7 @@ const BillingEntitlementListSchema = z
 
 const UserBillingEntitlementsSchema = z
   .object({
+    storageCredits: StorageBalanceSchema.optional(),
     familyOwnerId: z.uuid().optional().describe("When present, the family owner's grants determine current storage."),
     current: z
       .object({
@@ -339,3 +341,24 @@ const BillingPaymentFailureDetailsSchema = z
 
 export class BillingOverviewDto extends createZodDto(BillingOverviewSchema) {}
 export class BillingPaymentFailureDetailsDto extends createZodDto(BillingPaymentFailureDetailsSchema) {}
+
+export class StorageCreditIssueDto extends createZodDto(
+  z
+    .strictObject({
+      requestId: z.uuid(),
+      gigabyteMonths: FreeGigabytesSchema,
+      endsAt: isoDatetimeToDate.nullable(),
+      reason: StaffReasonSchema,
+      emailTemplate: z.enum(storageGrantTemplates).optional(),
+    })
+    .meta({ id: 'StorageCreditIssueDto' }),
+) {}
+export class StorageCreditResultDto extends createZodDto(
+  z
+    .object({
+      id: z.uuid(),
+      created: z.boolean(),
+      emailStatus: z.enum(['queued', 'failed', 'skipped']).optional(),
+    })
+    .meta({ id: 'StorageCreditResultDto' }),
+) {}

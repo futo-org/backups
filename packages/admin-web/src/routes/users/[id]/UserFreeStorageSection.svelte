@@ -7,7 +7,7 @@
   } from '$lib/api/fetch-client';
   import EntitlementGrantModal from '$lib/billing/EntitlementGrantModal.svelte';
   import { describeFreeStorage, entitlementStatus, storageAllowance } from '$lib/billing/entitlement';
-  import { confirmRevokeEntitlement } from '$lib/billing/revoke';
+  import { confirmRevokeEntitlement, withdrawStorageCredit } from '$lib/billing/revoke';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import { formatDateTime, formatRelative, formatUtcDate } from '$lib/utils/format';
   import { handleError } from '$lib/utils/handle-error';
@@ -43,12 +43,20 @@
     }
   };
 
-  const grant = async () => {
-    const result = await modalManager.show(EntitlementGrantModal, { user, familyMember: !!data?.familyOwnerId });
+  const grant = async (credit = false) => {
+    const result = await modalManager.show(EntitlementGrantModal, {
+      user,
+      familyMember: !!data?.familyOwnerId,
+      creditBalance: credit ? (data?.storageCredits?.available ?? 0) : undefined,
+    });
     if (!result) {
       return;
     }
-    if (result === 'failed') {
+    if (credit) {
+      if (result === 'failed') toastManager.warning('Credits issued. Email delivery could not be confirmed.');
+      else if (result === 'skipped') toastManager.warning('Credits issued. The notification was skipped.');
+      else toastManager.success('Storage credits issued');
+    } else if (result === 'failed') {
       toastManager.warning('Storage granted. We could not confirm that the email was sent.');
     } else if (result === 'skipped') {
       toastManager.warning('Storage granted without email. Email is disabled or the address is suppressed.');
@@ -69,7 +77,8 @@
 
 <UserSection title="Free storage" class={className}>
   {#snippet actions()}
-    <Button size="small" variant="outline" leadingIcon={mdiGiftOutline} disabled={!data} onclick={grant}
+    <Button size="small" variant="outline" disabled={!data} onclick={() => grant(true)}>Issue credits</Button>
+    <Button size="small" variant="outline" leadingIcon={mdiGiftOutline} disabled={!data} onclick={() => grant()}
       >Grant free storage</Button
     >
   {/snippet}
@@ -95,6 +104,58 @@
           No allowance in use
         {/if}
       </p>
+      {#if data.storageCredits}
+        {@const balance = data.storageCredits}
+        <div class="space-y-3 rounded-lg border p-4 text-sm">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 class="font-medium">Storage credits</h3>
+            <strong class="text-base tabular-nums"
+              >{(balance.available / 1000).toLocaleString()} GB-months available</strong
+            >
+          </div>
+          {#if balance.covered && balance.periodEnd}
+            <p>
+              {(balance.covered / 1000).toLocaleString()} GB-months already funded through {formatUtcDate(
+                balance.periodEnd,
+              )} UTC.
+            </p>
+          {/if}
+          <div class="divide-y">
+            {#each balance.history as lot (lot.id)}
+              <div class="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <p class="font-medium">
+                    {(lot.amount / 1000).toLocaleString()} GB-months · {lot.source === 'staff'
+                      ? 'Direct grant'
+                      : lot.source === 'offer'
+                        ? 'Discord offer'
+                        : 'Purchase'}
+                  </p>
+                  <p class="text-xs opacity-75">
+                    {formatUtcDate(lot.createdAt)} · {(lot.spent / 1000).toLocaleString()} used · {lot.revokedAt
+                      ? 'Withdrawn'
+                      : lot.endsAt
+                        ? (Date.parse(lot.endsAt) <= Date.now() ? 'Expired ' : 'Expires ') +
+                          formatUtcDate(lot.endsAt) +
+                          ' UTC'
+                        : 'Never expires'}
+                  </p>
+                </div>
+                {#if lot.available > 0 && lot.source !== 'purchase'}
+                  <Button
+                    variant="ghost"
+                    color="danger"
+                    size="small"
+                    onclick={async () => {
+                      if (await withdrawStorageCredit(user.id, lot.id)) await load();
+                    }}>Withdraw unused</Button
+                  >
+                {/if}
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/if}
       {#if data.entitlements.length > 0}
         <div class="overflow-x-auto">
           <Table

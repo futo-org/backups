@@ -29,6 +29,7 @@
     minimumMegabyteMonths: number;
     minimumMegabyteMonthsCharge: number | null;
     billableBytes?: number;
+    hasCredits?: boolean;
     freeGigabytes?: number;
     keepMinimum?: boolean;
     minimumWaivedGigabytes?: number;
@@ -40,6 +41,7 @@
     minimumMegabyteMonths,
     minimumMegabyteMonthsCharge,
     billableBytes = 0,
+    hasCredits = false,
     freeGigabytes = 0,
     keepMinimum = false,
     minimumWaivedGigabytes = 0,
@@ -138,7 +140,11 @@
 
 <Card class="h-full">
   <CardHeader>
-    <CardTitle>{$t`Pricing`}</CardTitle>
+    <CardTitle
+      >{hasCredits
+        ? $t`Subscription prices before credits`
+        : $t`Pricing`}</CardTitle
+    >
   </CardHeader>
   <CardBody>
     <Stack gap={6}>

@@ -25,6 +25,7 @@ import { RepositoryRepository } from 'src/repositories/repository.repository.js'
 import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { RgwFleetRepository } from 'src/repositories/rgwFleet.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
+import { StorageCreditRepository } from 'src/repositories/storageCredit.repository.js';
 import { StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
 import { TestingGroupRepository } from 'src/repositories/testingGroup.repository.js';
 import { TicketRepository } from 'src/repositories/ticket.repository.js';
@@ -75,6 +76,7 @@ export const providers = [
   BillingCustomerRepository,
   BillingEntitlementRepository,
   BillingSubscriptionRepository,
+  StorageCreditRepository,
   BillingUsageRepository,
   { provide: BillingProviderRepository, useClass: BillingProviderStripeRepository },
   BillingService,

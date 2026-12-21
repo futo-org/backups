@@ -40,6 +40,7 @@ import { RepositoryMetricsHistoryTable } from './tables/repositoryMetricsHistory
 import { RepositoryScheduleTable } from './tables/repositorySchedule.table.js';
 import { SessionTable } from './tables/session.table.js';
 import { SettingsTable } from './tables/settings.table.js';
+import { StorageCreditDayTable, StorageCreditDebitTable, StorageCreditTable } from './tables/storageCredit.table.js';
 import { StorageOfferTable } from './tables/storageOffer.table.js';
 import { StorageOfferClaimTable } from './tables/storageOfferClaim.table.js';
 import { StorageOfferGrantHistoryTable } from './tables/storageOfferGrantHistory.table.js';
@@ -103,6 +104,9 @@ export class ImmichDatabase {
     BillingTaxEvidenceTable,
     BillingProviderEventTable,
     BillingEntitlementTable,
+    StorageCreditTable,
+    StorageCreditDayTable,
+    StorageCreditDebitTable,
     StorageOfferTable,
     StorageOfferClaimTable,
     StorageOfferGrantHistoryTable,
@@ -162,6 +166,9 @@ export interface DB {
   billingTaxEvidence: BillingTaxEvidenceTable;
   billingProviderEvents: BillingProviderEventTable;
   billingEntitlements: BillingEntitlementTable;
+  storageCredits: StorageCreditTable;
+  storageCreditDays: StorageCreditDayTable;
+  storageCreditDebits: StorageCreditDebitTable;
   storageOffers: StorageOfferTable;
   storageOfferClaims: StorageOfferClaimTable;
   storageOfferGrantHistory: StorageOfferGrantHistoryTable;

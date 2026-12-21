@@ -25,6 +25,9 @@ export class BillingUsageRecordTable {
   @Column({ type: 'bigint' })
   megabyteMonths!: number;
 
+  @Column({ type: 'bigint', nullable: true })
+  creditFunded!: number | null;
+
   @Column()
   unitAmountDecimal!: string;
 
