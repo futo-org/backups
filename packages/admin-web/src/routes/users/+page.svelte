@@ -115,7 +115,7 @@
             </TableCell>
             <TableCell>{user.name || '—'}</TableCell>
             <TableCell>
-              <UserStatusBadge disabled={user.disabled} />
+              <UserStatusBadge disabled={user.disabled} deletionRequestedAt={user.deletionRequestedAt} />
             </TableCell>
             <TableCell title={formatDateTime(user.createdAt)}>{formatRelative(user.createdAt)}</TableCell>
           </TableRow>

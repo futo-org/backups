@@ -72,16 +72,31 @@ export class RgwRepository {
     }
   }
 
+  async purgeBucket(bucket: string): Promise<void> {
+    const response = await this.send('DELETE', '/admin/bucket', { bucket, 'purge-objects': 'true' });
+    if (response.status === 404) {
+      return;
+    }
+    await assertOk(response, '/admin/bucket');
+  }
+
   private async adminRequest(path: string, query: Record<string, string>): Promise<any> {
+    const response = await this.send('GET', path, query);
+    await assertOk(response, path);
+    return response.json();
+  }
+
+  private send(method: string, path: string, query: Record<string, string>): Promise<Response> {
     const url = new URL(this.endpoint.href);
     url.pathname = path;
     url.search = new URLSearchParams(query).toString();
 
-    const response = await this.aws.fetch(url.toString());
-    if (!response.ok) {
-      throw new Error(`RGW admin ${path} failed: ${response.status} ${response.statusText} — ${await response.text()}`);
-    }
-
-    return response.json();
+    return this.aws.fetch(url.toString(), { method });
   }
 }
+
+const assertOk = async (response: Response, path: string) => {
+  if (!response.ok) {
+    throw new Error(`RGW admin ${path} failed: ${response.status} ${response.statusText} — ${await response.text()}`);
+  }
+};

@@ -1,3 +1,4 @@
+import { Duration } from 'luxon';
 import { z } from 'zod';
 
 const schema = z.object({
@@ -5,6 +6,13 @@ const schema = z.object({
 
   RADOS_ACCESS_KEY_ID: z.string().optional(),
   RADOS_SECRET_ACCESS_KEY: z.string().optional(),
+
+  // Must outlast the restic JWT lifetime (JWT_EXPIRES_IN on yucca-api): a token minted before the
+  // deletion request could otherwise re-create a purged bucket.
+  ACCOUNT_DELETION_DELAY_HOURS: z.coerce
+    .number()
+    .default(24)
+    .transform((hours) => Duration.fromObject({ hours })),
 
   // Only used by the integration test harness to reach RGW directly.
   RADOS_ENDPOINT: z

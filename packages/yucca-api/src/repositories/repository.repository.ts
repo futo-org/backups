@@ -128,6 +128,14 @@ export class RepositoryRepository {
       .select(scheduleJson);
   }
 
+  getStorageByUser(userId: string) {
+    return this.db
+      .selectFrom('repositories')
+      .select(['id', 'storageClusterCode'])
+      .where('userId', '=', userId)
+      .execute();
+  }
+
   getAll() {
     return this.db.selectFrom('repositories').select(['id', 'userId', 'siteCode', 'storageClusterCode']).execute();
   }

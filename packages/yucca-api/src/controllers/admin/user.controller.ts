@@ -32,6 +32,7 @@ import {
 import { SessionListResponseDto } from 'src/dto/admin/session.dto.js';
 import { SupportLogSessionListResponseDto } from 'src/dto/admin/supportLog.dto.js';
 import {
+  UserAccountDeletionRequestDto,
   UserDiscordLinkDto,
   UserDiscordLinkRequestDto,
   UserGetResponseDto,
@@ -90,6 +91,17 @@ export class UserController {
   @HttpCode(HttpStatus.NO_CONTENT)
   deleteUser(@Param('id') id: string): Promise<void> {
     return this.user.delete(id);
+  }
+
+  @Post('/:id/account-deletion')
+  @AuthRoute()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteUserAccount(
+    @Auth() auth: AuthDto,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UserAccountDeletionRequestDto,
+  ): Promise<void> {
+    return this.user.deleteAccount(auth, id, dto);
   }
 
   @Put('/:id/discord')

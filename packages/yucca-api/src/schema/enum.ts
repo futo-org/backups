@@ -3,6 +3,7 @@ export enum AuditAction {
   DisableWorm = 'repository.disable-worm',
   LiftFamilyWait = 'family.lift-wait',
   BillingAdmin = 'billing.admin',
+  DeleteAccount = 'account.delete',
 }
 
 export enum BackupNotificationFrequency {

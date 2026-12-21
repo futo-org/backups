@@ -6,7 +6,13 @@ import { UserTable } from './user.table.js';
 
 export type AuditLogDetail =
   | { ticket: { id: string; validAt: Date | null }; repository: Record<string, unknown> }
-  | { staffSub: string; reason: string; billingAction?: BillingStaffAction; invoiceId?: string };
+  | { staffSub: string; reason: string; billingAction?: BillingStaffAction; invoiceId?: string }
+  | {
+      staffSub: string;
+      reason: string;
+      user: { id: string; sub: string; email: string };
+      deleteFromAuthProvider: boolean;
+    };
 
 @Table({ name: 'auditLog' })
 export class AuditLogTable {

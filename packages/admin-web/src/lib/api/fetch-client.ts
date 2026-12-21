@@ -332,6 +332,8 @@ export type UserDto = {
     email: string;
     disabled: boolean;
     createdAt: string;
+    /** Set once staff asked to delete the account and its data */
+    deletionRequestedAt: string | null;
 };
 export type UserListResponseDto = {
     items: UserDto[];
@@ -351,6 +353,11 @@ export type UserUpdateRequestDto = {
 };
 export type UserUpdateResponseDto = {
     user: UserDto;
+};
+export type UserAccountDeletionRequestDto = {
+    reason: string;
+    /** Also delete the account at the identity provider (Clerk) */
+    deleteFromAuthProvider: boolean;
 };
 export type UserDiscordLinkRequestDto = {
     discordUserId: string;
@@ -1273,6 +1280,13 @@ export function deleteUser(id: string, opts?: Oazapfts.RequestOpts) {
         ...opts,
         method: "DELETE"
     }));
+}
+export function deleteUserAccount(id: string, userAccountDeletionRequestDto: UserAccountDeletionRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/account-deletion`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: userAccountDeletionRequestDto
+    })));
 }
 export function linkUserDiscord(id: string, userDiscordLinkRequestDto: UserDiscordLinkRequestDto, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{

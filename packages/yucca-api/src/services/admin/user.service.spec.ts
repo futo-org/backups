@@ -1,10 +1,14 @@
-import { NotFoundException } from '@nestjs/common';
+import { jest } from '@jest/globals';
+import { ConflictException, NotFoundException, NotImplementedException } from '@nestjs/common';
+import { AuditAction } from 'src/schema/enum.js';
 import { UserService } from 'src/services/admin/user.service.js';
 import { Mocks, newMocks } from '../../../test/mocks.js';
 
 describe(UserService.name, () => {
   let sut: UserService;
   let mocks: Mocks;
+  let billingAdmin: { closeForAccountDeletion: jest.Mock };
+  let clerk: { isConfigured: jest.Mock; deleteUser: jest.Mock };
 
   const user = { id: 'user-1', sub: 'sub-1', name: 'Someone', email: 'someone@example.test', disabled: false };
   const link = {
@@ -17,11 +21,15 @@ describe(UserService.name, () => {
 
   beforeEach(() => {
     mocks = newMocks();
+    billingAdmin = { closeForAccountDeletion: jest.fn() };
+    clerk = { isConfigured: jest.fn().mockReturnValue(true), deleteUser: jest.fn() };
     sut = new UserService(
       mocks.user as never,
       mocks.session as never,
       mocks.discordLink as never,
       mocks.billingAccount as never,
+      billingAdmin as never,
+      clerk as never,
     );
   });
 
@@ -101,6 +109,60 @@ describe(UserService.name, () => {
       mocks.discordLink.unlink.mockResolvedValue(true);
 
       await expect(sut.unlinkDiscord('user-1')).resolves.toBeUndefined();
+    });
+  });
+
+  describe('update', () => {
+    it('refuses to re-enable an account that is being deleted', async () => {
+      mocks.user.get.mockResolvedValue({ ...user, disabled: true, deletionRequestedAt: new Date() } as never);
+
+      await expect(sut.update('user-1', { disabled: false })).rejects.toBeInstanceOf(ConflictException);
+      expect(mocks.user.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleteAccount', () => {
+    const auth = { sub: 'staff-sub' } as never;
+
+    beforeEach(() => {
+      mocks.user.get.mockResolvedValue(user as never);
+    });
+
+    it('closes billing, disables the account and records who asked', async () => {
+      await sut.deleteAccount(auth, 'user-1', { reason: 'GDPR request', deleteFromAuthProvider: false });
+
+      expect(billingAdmin.closeForAccountDeletion).toHaveBeenCalledWith({
+        userId: 'user-1',
+        staffSub: 'staff-sub',
+        reason: 'GDPR request',
+      });
+      expect(mocks.user.requestDeletion).toHaveBeenCalledWith('user-1', {
+        action: AuditAction.DeleteAccount,
+        userId: 'user-1',
+        detail: {
+          staffSub: 'staff-sub',
+          reason: 'GDPR request',
+          user: { id: 'user-1', sub: 'sub-1', email: 'someone@example.test' },
+          deleteFromAuthProvider: false,
+        },
+      });
+      expect(clerk.deleteUser).not.toHaveBeenCalled();
+    });
+
+    it('deletes the Clerk user by sub when asked', async () => {
+      await sut.deleteAccount(auth, 'user-1', { reason: 'GDPR request', deleteFromAuthProvider: true });
+
+      expect(clerk.deleteUser).toHaveBeenCalledWith('sub-1');
+    });
+
+    it('refuses before changing anything when Clerk is not configured', async () => {
+      clerk.isConfigured.mockReturnValue(false);
+
+      await expect(
+        sut.deleteAccount(auth, 'user-1', { reason: 'GDPR request', deleteFromAuthProvider: true }),
+      ).rejects.toBeInstanceOf(NotImplementedException);
+      expect(billingAdmin.closeForAccountDeletion).not.toHaveBeenCalled();
+      expect(mocks.user.requestDeletion).not.toHaveBeenCalled();
     });
   });
 });

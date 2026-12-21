@@ -15,6 +15,8 @@ const schema = z
     COLUMBO_URL: z.string().default(''),
     INTERNAL_SECRET: z.string().default(''),
 
+    CLERK_SECRET_KEY: z.string().startsWith('sk_').optional(),
+
     OIDC_ADMIN_ISSUER: z.url().transform((url) => new URL(url)),
     OIDC_ADMIN_CLIENT_ID: z.string(),
     OIDC_ADMIN_CLIENT_SECRET: z.string(),

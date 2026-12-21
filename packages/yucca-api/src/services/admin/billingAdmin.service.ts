@@ -57,6 +57,35 @@ export class BillingAdminService {
     await this.sync.syncSubscription(id, 'staff billing operation');
   }
 
+  async closeForAccountDeletion(request: StaffRequest) {
+    if (!this.provider.isEnabled()) {
+      return;
+    }
+
+    const customer = await this.customers.getCustomerByUser(request.userId);
+    if (!customer || customer.provider !== this.provider.name) {
+      return;
+    }
+
+    for (const checkout of await this.customers.getOpenCheckouts(customer.id)) {
+      await this.provider.closeCheckout(checkout.providerCheckoutId);
+      await this.customers.markCheckoutClosed(checkout.id);
+    }
+
+    const subscription = await this.subscriptions.getLatestSubscription(customer.id);
+    if (!subscription || !isOpen(subscription)) {
+      return;
+    }
+
+    await this.subscriptions.recordStaffAction(request.userId, {
+      staffSub: request.staffSub,
+      reason: request.reason,
+      billingAction: BillingStaffAction.CancelNow,
+    });
+    await this.provider.cancelNowAndInvoice(subscription.providerSubscriptionId);
+    await this.sync.syncSubscription(subscription.providerSubscriptionId, 'staff billing operation');
+  }
+
   async reactivate(request: StaffRequest) {
     await this.getOpenSubscriptionId(await this.record(request, BillingStaffAction.Reactivate));
     await this.sync.keep(request.userId);
