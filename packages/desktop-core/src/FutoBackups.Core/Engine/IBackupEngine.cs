@@ -24,6 +24,9 @@ public interface IBackupEngine
     Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation) =>
         BackupAsync(config, onActivity, support, cancellation);
 
+    Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation, CancellationToken kill) =>
+        BackupAsync(config, onActivity, support, isInterrupted, cancellation);
+
     Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default);
 
     Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default);

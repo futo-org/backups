@@ -39,7 +39,7 @@ public sealed class HelperDiskSnapshots(SnapshotHelper helper, Func<TimeSpan, Ca
     {
         ArgumentNullException.ThrowIfNull(request);
         await EnsureCurrentAsync(cancellation).ConfigureAwait(false);
-        var helperRequest = new BackupRequest(request.Folders, request.Writable, request.Arguments, request.Environment, request.OnStdoutLine, request.OnStderrLine);
+        var helperRequest = new BackupRequest(request.Folders, request.Writable, request.Arguments, request.Environment, request.OnStdoutLine, request.OnStderrLine) { Kill = request.Kill };
         var backup = await RetryBusyAsync(token => helper.StartBackupAsync(helperRequest, token), cancellation).ConfigureAwait(false);
         var gate = new Lock();
         var settled = false;

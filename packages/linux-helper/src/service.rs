@@ -1,11 +1,13 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::io;
 use std::os::fd::{AsFd, OwnedFd as StdOwnedFd};
 use std::pin::Pin;
+use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tokio::sync::{Notify, oneshot};
+use tokio::sync::{Notify, Semaphore, oneshot};
 use zbus::export::futures_core::Stream;
 use zbus::message::{Flags, Header};
 use zbus::names::{BusName, OwnedUniqueName};
@@ -15,7 +17,7 @@ use zbus::{Connection, DBusError, Fd, OwnedObjectPath, fdo, interface};
 use crate::caller::CallerProcess;
 use crate::constants::{
     ACTION_CLEAN_UP, ACTION_CONFIRM_OWNER, ACTION_SNAPSHOT, BUS_NAME, CANCEL_GRACE, IDLE_CHECK_INTERVAL, IDLE_EXIT,
-    JOB_PATH_PREFIX, LEFTOVER_RETRY_DELAY, LEFTOVER_RETRY_MAX_DELAY, OBJECT_PATH, PROTOCOL, VERSION,
+    JOB_PATH_PREFIX, LEFTOVER_RETRY_DELAY, LEFTOVER_RETRY_MAX_DELAY, OBJECT_PATH, PROTOCOL, SIGNAL_SPACING, VERSION,
 };
 use crate::engine::{Engine, Launched, Request, StartError};
 use crate::journal::Cleaned;
@@ -56,10 +58,37 @@ impl From<fdo::Error> for HelperError {
     }
 }
 
+struct Cancels {
+    requests: Semaphore,
+    client_left: AtomicBool,
+}
+
+impl Cancels {
+    fn new() -> Self {
+        Cancels { requests: Semaphore::new(0), client_left: AtomicBool::new(false) }
+    }
+
+    fn request(&self) {
+        self.requests.add_permits(1);
+    }
+
+    fn client_left(&self) {
+        if !self.client_left.swap(true, Ordering::SeqCst) {
+            self.request();
+        }
+    }
+
+    async fn requested(&self) {
+        if let Ok(permit) = self.requests.acquire().await {
+            permit.forget();
+        }
+    }
+}
+
 struct RunningJob {
     id: String,
     client: Option<OwnedUniqueName>,
-    cancel: Arc<Notify>,
+    cancel: Arc<Cancels>,
 }
 
 #[derive(Default)]
@@ -86,7 +115,7 @@ impl Slots {
         Ok(())
     }
 
-    fn reserve(&self, uid: u32, cancel: Arc<Notify>) -> Result<Slot<'_>, HelperError> {
+    fn reserve(&self, uid: u32, cancel: Arc<Cancels>) -> Result<Slot<'_>, HelperError> {
         let mut jobs = self.lock();
         self.require_running()?;
         if jobs.contains_key(&uid) {
@@ -108,7 +137,7 @@ impl Slots {
     fn cancel_client(&self, client: &str) {
         for job in self.lock().values() {
             if job.client.as_ref().is_some_and(|name| name.as_str() == client) {
-                job.cancel.notify_one();
+                job.cancel.client_left();
             }
         }
     }
@@ -117,7 +146,7 @@ impl Slots {
         let jobs = self.lock();
         self.stopping.store(true, Ordering::SeqCst);
         for job in jobs.values() {
-            job.cancel.notify_one();
+            job.cancel.request();
         }
     }
 }
@@ -597,7 +626,7 @@ impl Helper {
         let _busy = self.state.busy();
         let mut caller = self.state.folder_caller(connection, &header, deadline).await?;
         let uid = caller.uid;
-        let cancel = Arc::new(Notify::new());
+        let cancel = Arc::new(Cancels::new());
         let slot = self.state.slots.reserve(uid, cancel.clone())?;
         let process = caller
             .process
@@ -620,7 +649,7 @@ impl Helper {
             answer = authorization => {
                 answer.map_err(|_| HelperError::Failed("the snapshot authorization did not answer in time".into()))??;
             }
-            () = cancel.notified() => {
+            () = cancel.requested() => {
                 self.state.slots.require_running()?;
                 return Err(HelperError::Failed("the backup was cancelled before it started".into()));
             }
@@ -750,7 +779,7 @@ fn cleanup_reply(cleaned: Cleaned) -> Result<u32, HelperError> {
 
 pub struct JobObject {
     owner: u32,
-    cancel: Arc<Notify>,
+    cancel: Arc<Cancels>,
 }
 
 #[interface(name = "org.futo.Backups.Helper1.Job")]
@@ -764,7 +793,7 @@ impl JobObject {
         if caller.uid != self.owner && caller.uid != 0 {
             return Err(HelperError::AccessDenied("not your backup".into()));
         }
-        self.cancel.notify_one();
+        self.cancel.request();
         Ok(())
     }
 
@@ -803,25 +832,14 @@ async fn run_job(
     path: OwnedObjectPath,
     client: OwnedUniqueName,
     launched: Launched,
-    cancel: Arc<Notify>,
+    cancel: Arc<Cancels>,
 ) {
     let mut job = launched.hand_off();
     if !still_connected(&connection, &client).await {
-        cancel.notify_one();
+        cancel.client_left();
     }
-    let status = tokio::select! {
-        status = &mut job.exit => status,
-        () = cancel.notified() => {
-            namespace::signal(&job.pidfd, libc::SIGINT);
-            match tokio::time::timeout(CANCEL_GRACE, &mut job.exit).await {
-                Ok(status) => status,
-                Err(_) => {
-                    namespace::signal(&job.pidfd, libc::SIGKILL);
-                    (&mut job.exit).await
-                }
-            }
-        }
-    };
+    let status =
+        wait_for_exit(&mut job.exit, &cancel, CANCEL_GRACE, |signal| namespace::signal(&job.pidfd, signal)).await;
     let exit_code = match status {
         Ok(Ok(status)) => namespace::exit_code(&status),
         Ok(Err(error)) => {
@@ -866,6 +884,34 @@ async fn run_job(
     };
     let _busy = state.busy();
     state.slots.finish(uid, notify_and_remove).await;
+}
+
+// restic started with --graceful-stop takes its first SIGINT as a request to stop safely and the next one as a cancel,
+// but two SIGINTs sent back to back reach it as one, so a repeated Cancel waits until SIGNAL_SPACING has passed.
+async fn wait_for_exit(
+    exit: &mut oneshot::Receiver<io::Result<ExitStatus>>,
+    cancel: &Cancels,
+    grace: Duration,
+    signal: impl Fn(libc::c_int),
+) -> Result<io::Result<ExitStatus>, oneshot::error::RecvError> {
+    tokio::select! {
+        status = &mut *exit => return status,
+        () = cancel.requested() => signal(libc::SIGINT),
+    }
+    let deadline = tokio::time::sleep(grace);
+    tokio::pin!(deadline);
+    loop {
+        tokio::select! {
+            status = &mut *exit => return status,
+            () = async {
+                tokio::time::sleep(SIGNAL_SPACING).await;
+                cancel.requested().await;
+            } => signal(libc::SIGINT),
+            () = &mut deadline => break,
+        }
+    }
+    signal(libc::SIGKILL);
+    exit.await
 }
 
 async fn next<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
@@ -1069,6 +1115,8 @@ pub async fn serve(engine: Engine) -> zbus::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::process::ExitStatusExt;
+
     use super::*;
 
     struct FakeCleanup {
@@ -1208,12 +1256,15 @@ mod tests {
             assert!(!state.slots.stopping.load(Ordering::SeqCst));
             assert!(release.try_recv().is_err());
             let busy = state.busy();
-            let cancel = Arc::new(Notify::new());
+            let cancel = Arc::new(Cancels::new());
             let slot = state.slots.reserve(1000, cancel.clone()).unwrap();
             if terminate_during_cleanup {
                 stop.send(()).unwrap();
-                tokio::time::timeout(Duration::from_secs(1), cancel.notified()).await.expect("job not cancelled");
-                assert!(matches!(state.slots.reserve(1001, Arc::new(Notify::new())), Err(HelperError::Unsupported(_))));
+                tokio::time::timeout(Duration::from_secs(1), cancel.requested()).await.expect("job not cancelled");
+                assert!(matches!(
+                    state.slots.reserve(1001, Arc::new(Cancels::new())),
+                    Err(HelperError::Unsupported(_))
+                ));
                 assert!(release.try_recv().is_err());
                 cleanup.finish_call();
                 advance(Duration::from_secs(1)).await;
@@ -1248,19 +1299,19 @@ mod tests {
     #[test]
     fn releases_a_slot_that_was_never_committed() {
         let slots = Slots::default();
-        let slot = slots.reserve(1000, Arc::new(Notify::new())).unwrap();
-        assert!(matches!(slots.reserve(1000, Arc::new(Notify::new())), Err(HelperError::Busy(_))));
+        let slot = slots.reserve(1000, Arc::new(Cancels::new())).unwrap();
+        assert!(matches!(slots.reserve(1000, Arc::new(Cancels::new())), Err(HelperError::Busy(_))));
         drop(slot);
         assert!(slots.lock().is_empty());
-        assert!(slots.reserve(1000, Arc::new(Notify::new())).is_ok());
+        assert!(slots.reserve(1000, Arc::new(Cancels::new())).is_ok());
     }
 
     #[test]
     fn keeps_a_committed_slot_until_it_is_released() {
         let slots = Slots::default();
-        slots.reserve(1000, Arc::new(Notify::new())).unwrap().commit("0123456789abcdef".into(), name());
+        slots.reserve(1000, Arc::new(Cancels::new())).unwrap().commit("0123456789abcdef".into(), name());
         assert_eq!(slots.lock().get(&1000).map(|job| job.id.as_str()), Some("0123456789abcdef"));
-        assert!(matches!(slots.reserve(1000, Arc::new(Notify::new())), Err(HelperError::Busy(_))));
+        assert!(matches!(slots.reserve(1000, Arc::new(Cancels::new())), Err(HelperError::Busy(_))));
         slots.release(1000);
         assert!(slots.lock().is_empty());
     }
@@ -1269,7 +1320,7 @@ mod tests {
     async fn a_client_can_reserve_its_next_backup_on_finished() {
         let slots = Slots::default();
         let uid = 1000;
-        slots.reserve(uid, Arc::new(Notify::new())).unwrap().commit("first".into(), name());
+        slots.reserve(uid, Arc::new(Cancels::new())).unwrap().commit("first".into(), name());
         let (finished, signal) = tokio::sync::oneshot::channel();
         let (allow_removal, removal) = tokio::sync::oneshot::channel();
 
@@ -1280,7 +1331,7 @@ mod tests {
             }),
             async {
                 signal.await.unwrap();
-                slots.reserve(uid, Arc::new(Notify::new())).unwrap().commit("next".into(), name());
+                slots.reserve(uid, Arc::new(Cancels::new())).unwrap().commit("next".into(), name());
                 allow_removal.send(()).unwrap();
             },
         );
@@ -1290,24 +1341,140 @@ mod tests {
     #[test]
     fn cancels_the_jobs_of_a_departed_client() {
         let slots = Slots::default();
-        let cancel = Arc::new(Notify::new());
+        let cancel = Arc::new(Cancels::new());
         slots.reserve(1000, cancel.clone()).unwrap().commit("0123456789abcdef".into(), name());
         slots.cancel_client(":1.42");
-        let notified = cancel.notified();
-        tokio::pin!(notified);
-        assert!(notified.as_mut().enable());
+        assert_eq!(cancel.requests.available_permits(), 1);
     }
 
     #[test]
     fn refuses_new_slots_once_stopping() {
         let slots = Slots::default();
-        let cancel = Arc::new(Notify::new());
+        let cancel = Arc::new(Cancels::new());
         slots.reserve(1000, cancel.clone()).unwrap().commit("0123456789abcdef".into(), name());
         slots.stop();
-        assert!(matches!(slots.reserve(1001, Arc::new(Notify::new())), Err(HelperError::Unsupported(_))));
-        let notified = cancel.notified();
-        tokio::pin!(notified);
-        assert!(notified.as_mut().enable());
+        assert!(matches!(slots.reserve(1001, Arc::new(Cancels::new())), Err(HelperError::Unsupported(_))));
+        assert_eq!(cancel.requests.available_permits(), 1);
+    }
+
+    type Exit = Result<io::Result<ExitStatus>, oneshot::error::RecvError>;
+
+    fn exited(code: i32) -> io::Result<ExitStatus> {
+        Ok(ExitStatus::from_raw(code << 8))
+    }
+
+    fn code(status: Exit) -> i32 {
+        namespace::exit_code(&status.unwrap().unwrap())
+    }
+
+    fn recorded_signals() -> (impl Fn(libc::c_int), tokio::sync::mpsc::UnboundedReceiver<libc::c_int>) {
+        let (sent, signals) = tokio::sync::mpsc::unbounded_channel();
+        (
+            move |signal| {
+                let _ = sent.send(signal);
+            },
+            signals,
+        )
+    }
+
+    #[tokio::test]
+    async fn an_exit_without_a_cancel_is_reported_as_is() {
+        let (exits, mut exit) = oneshot::channel();
+        exits.send(exited(3)).unwrap();
+        let (signal, mut signals) = recorded_signals();
+
+        let status = wait_for_exit(&mut exit, &Cancels::new(), Duration::from_secs(30), signal).await;
+
+        assert_eq!(code(status), 3);
+        assert!(signals.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_cancel_asks_restic_to_stop_and_waits_for_it_within_the_grace() {
+        let (exits, mut exit) = oneshot::channel();
+        let (signal, mut signals) = recorded_signals();
+        let cancel = Cancels::new();
+        cancel.request();
+
+        let (status, ()) = tokio::join!(wait_for_exit(&mut exit, &cancel, Duration::from_secs(30), signal), async {
+            assert_eq!(signals.recv().await, Some(libc::SIGINT));
+            exits.send(exited(130)).unwrap();
+        });
+
+        assert_eq!(code(status), 130);
+        assert!(signals.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_restic_that_ignores_the_stop_is_killed_after_the_grace() {
+        let (exits, mut exit) = oneshot::channel();
+        let (signal, mut signals) = recorded_signals();
+        let cancel = Cancels::new();
+        cancel.request();
+        let started = Instant::now();
+
+        let (status, ()) = tokio::join!(wait_for_exit(&mut exit, &cancel, Duration::from_millis(300), signal), async {
+            assert_eq!(signals.recv().await, Some(libc::SIGINT));
+            assert_eq!(signals.recv().await, Some(libc::SIGKILL));
+            exits.send(Ok(ExitStatus::from_raw(libc::SIGKILL))).unwrap();
+        });
+
+        assert_eq!(code(status), -libc::SIGKILL);
+        assert!(started.elapsed() >= Duration::from_millis(300));
+    }
+
+    #[tokio::test]
+    async fn a_second_cancel_during_the_grace_interrupts_restic_again() {
+        let (exits, mut exit) = oneshot::channel();
+        let (signal, mut signals) = recorded_signals();
+        let cancel = Cancels::new();
+        cancel.request();
+
+        let (status, ()) = tokio::join!(wait_for_exit(&mut exit, &cancel, Duration::from_secs(30), signal), async {
+            assert_eq!(signals.recv().await, Some(libc::SIGINT));
+            cancel.request();
+            assert_eq!(signals.recv().await, Some(libc::SIGINT));
+            exits.send(exited(130)).unwrap();
+        });
+
+        assert_eq!(code(status), 130);
+        assert!(signals.try_recv().is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn two_cancels_made_before_the_wait_still_escalate_with_spaced_signals() {
+        let (exits, mut exit) = oneshot::channel();
+        let (sent, mut signals) = tokio::sync::mpsc::unbounded_channel();
+        let signal = move |signal| sent.send((signal, tokio::time::Instant::now())).unwrap();
+        let cancel = Cancels::new();
+        cancel.request();
+        cancel.request();
+
+        let (status, ()) = tokio::join!(wait_for_exit(&mut exit, &cancel, Duration::from_secs(30), signal), async {
+            let (first, first_at) = signals.recv().await.unwrap();
+            let (second, second_at) = signals.recv().await.unwrap();
+            assert_eq!((first, second), (libc::SIGINT, libc::SIGINT));
+            assert!(second_at - first_at >= SIGNAL_SPACING);
+            exits.send(exited(130)).unwrap();
+        });
+
+        assert_eq!(code(status), 130);
+    }
+
+    #[test]
+    fn a_client_that_leaves_cancels_its_job_once() {
+        let cancel = Cancels::new();
+
+        cancel.client_left();
+        cancel.client_left();
+        cancel.request();
+
+        assert_eq!(cancel.requests.available_permits(), 2);
+    }
+
+    #[test]
+    fn restic_gets_thirty_seconds_to_stop_before_it_is_killed() {
+        assert_eq!(CANCEL_GRACE, Duration::from_secs(30));
     }
 
     #[test]

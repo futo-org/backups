@@ -678,6 +678,83 @@ public sealed class SnapshotHelperTests
     }
 
     [Fact]
+    public async Task AStartStoppedAndKilledBeforeItsReplyIsCancelledTwiceOnceItStarts()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { Timing = FinishTiming.WhenReleased });
+        using var cancellation = new CancellationTokenSource();
+        using var kill = new CancellationTokenSource();
+        var start = session.Helper.StartBackupAsync(session.Request() with { Kill = kill.Token }, cancellation.Token);
+        await Bounded(session.Fake.Held);
+
+        await cancellation.CancelAsync();
+        await kill.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Bounded(start));
+        session.Fake.ReleaseReply();
+
+        await Bounded(Eventually(() => session.Fake.Cancels == 2));
+    }
+
+    [Fact]
+    public async Task AKillWhileTheJobWindsDownCancelsItAgain()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { Timing = FinishTiming.WindDownWhenReleased, StdoutLines = ["started"], ExitCode = 130 });
+        var stdout = new Lines();
+        using var cancellation = new CancellationTokenSource();
+        using var kill = new CancellationTokenSource();
+        var backup = await Bounded(session.Helper.StartBackupAsync(session.Request(stdout.Add) with { Kill = kill.Token }, cancellation.Token));
+        await Bounded(stdout.SeenAsync("started"));
+        await cancellation.CancelAsync();
+        await Bounded(session.Fake.Cancelled);
+
+        await kill.CancelAsync();
+        await Bounded(Eventually(() => session.Fake.Cancels == 2));
+        session.Fake.FinishNow();
+
+        Assert.Equal(130, (await Bounded(backup.Completion)).ExitCode);
+        Assert.Equal(2, session.Fake.Cancels);
+    }
+
+    [Fact]
+    public async Task AKillWithoutAStopCancelsTheJobAndEscalatesAtOnce()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { Timing = FinishTiming.WindDownWhenReleased, StdoutLines = ["started"], ExitCode = 130 });
+        var stdout = new Lines();
+        using var kill = new CancellationTokenSource();
+        var backup = await Bounded(session.Helper.StartBackupAsync(session.Request(stdout.Add) with { Kill = kill.Token }, TestContext.Current.CancellationToken));
+        await Bounded(stdout.SeenAsync("started"));
+
+        await kill.CancelAsync();
+        await Bounded(Eventually(() => session.Fake.Cancels == 2));
+        session.Fake.FinishNow();
+
+        Assert.Equal(130, (await Bounded(backup.Completion)).ExitCode);
+        Assert.Equal(2, session.Fake.Cancels);
+    }
+
+    [Fact]
+    public async Task AJobThatNeverWindsDownIsGivenUpOnceTheCancelGraceAndTheCallTimeoutHavePassed()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { Timing = FinishTiming.WindDownWhenReleased, StdoutLines = ["started"], ExitCode = 130 });
+        var helper = new SnapshotHelper(session.Client, TimeSpan.FromSeconds(1)) { CancelGrace = TimeSpan.FromMilliseconds(500) };
+        var stdout = new Lines();
+        using var cancellation = new CancellationTokenSource();
+        var backup = await Bounded(helper.StartBackupAsync(session.Request(stdout.Add), cancellation.Token));
+        await Bounded(stdout.SeenAsync("started"));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Bounded(backup.Completion));
+        Assert.True(clock.Elapsed >= TimeSpan.FromMilliseconds(1400), $"gave up after {clock.Elapsed}");
+        Assert.Equal(1, session.Fake.Cancels);
+        Assert.Equal(TimeSpan.FromSeconds(30), session.Helper.CancelGrace);
+    }
+
+    [Fact]
     public async Task AHelperThatLeavesTheBusMidJobFailsTheBackup()
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");

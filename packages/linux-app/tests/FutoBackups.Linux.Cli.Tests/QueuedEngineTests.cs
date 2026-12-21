@@ -10,6 +10,18 @@ namespace FutoBackups.Linux.Cli.Tests;
 public sealed class QueuedEngineTests
 {
     [Fact]
+    public async Task AQueuedBackupForwardsTheForceStopToken()
+    {
+        using var kill = new CancellationTokenSource();
+        var inner = new FakeEngine();
+        IBackupEngine engine = new QueuedEngine(inner);
+
+        await engine.BackupAsync(EngineFixture.Config, _ => { }, null, null, TestContext.Current.CancellationToken, kill.Token);
+
+        Assert.Equal(kill.Token, inner.Kill);
+    }
+
+    [Fact]
     public async Task ClaimingOperationsWaitInOrderWhileListingsProceed()
     {
         var cancellation = TestContext.Current.CancellationToken;

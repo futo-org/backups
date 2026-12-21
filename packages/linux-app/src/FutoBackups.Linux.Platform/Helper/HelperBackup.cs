@@ -7,7 +7,10 @@ public sealed record BackupRequest(
     IReadOnlyDictionary<string, string> Environment,
     Action<string> OnStdoutLine,
     Action<string> OnStderrLine,
-    bool AllowInteractiveAuthorization = false);
+    bool AllowInteractiveAuthorization = false)
+{
+    public CancellationToken Kill { get; init; }
+}
 
 public sealed record HelperBackup(string Job, Task<HelperBackupResult> Completion, Task OutputEnded);
 

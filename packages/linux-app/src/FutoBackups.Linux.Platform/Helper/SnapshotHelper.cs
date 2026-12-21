@@ -34,11 +34,12 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
 
     private static readonly TimeSpan DefaultCallTimeout = TimeSpan.FromSeconds(25);
     private static readonly TimeSpan PromptTimeout = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan HelperCancelGrace = TimeSpan.FromSeconds(10);
 
     private readonly TimeSpan timeout = callTimeout ?? DefaultCallTimeout;
 
     internal Func<string, SafeFileHandle> OpenDirectory { get; init; } = Descriptors.OpenDirectory;
+
+    internal TimeSpan CancelGrace { get; init; } = TimeSpan.FromSeconds(30);
 
     public async Task<bool> IsAvailableAsync() => await GetAvailabilityAsync().ConfigureAwait(false) == true;
 
@@ -210,7 +211,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
             }
             catch (OperationCanceledException)
             {
-                _ = AbandonStartAsync(issuing);
+                _ = AbandonStartAsync(issuing, request.Kill);
                 throw;
             }
             finally
@@ -218,7 +219,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
                 output.ReleaseWriters();
             }
 
-            var started = await AwaitStartAsync(call, request.AllowInteractiveAuthorization ? PromptTimeout : timeout, cancellation).ConfigureAwait(false);
+            var started = await AwaitStartAsync(call, request.AllowInteractiveAuthorization ? PromptTimeout : timeout, cancellation, request.Kill).ConfigureAwait(false);
             watch.Expect(started);
             try
             {
@@ -230,7 +231,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
                 throw new SnapshotHelperLostException("The snapshot helper started the backup but could not be watched", error);
             }
 
-            return new HelperBackup(started.Job, CompleteAsync(started, watch, output, cancellation), output.Ended);
+            return new HelperBackup(started.Job, CompleteAsync(started, watch, output, cancellation, request.Kill), output.Ended);
         }
         catch
         {
@@ -319,7 +320,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
         }
     }
 
-    private async Task<StartedJob> AwaitStartAsync(Task<StartedJob> call, TimeSpan bound, CancellationToken cancellation)
+    private async Task<StartedJob> AwaitStartAsync(Task<StartedJob> call, TimeSpan bound, CancellationToken cancellation, CancellationToken kill)
     {
         try
         {
@@ -327,7 +328,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
         }
         catch (OperationCanceledException)
         {
-            _ = CancelOnceStartedAsync(call);
+            _ = CancelOnceStartedAsync(call, kill);
             throw;
         }
         catch (DBusErrorReplyException error) when (error.ErrorName is not (NoReplyError or TimeoutError or TimedOutError))
@@ -336,7 +337,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
         }
         catch (Exception error) when (error is DBusExceptionBase or TimeoutException)
         {
-            _ = CancelOnceStartedAsync(call);
+            _ = CancelOnceStartedAsync(call, kill);
             throw new SnapshotHelperLostException("The answer to StartBackup was lost, so the backup may have started; it is cancelled if it did", error);
         }
     }
@@ -344,35 +345,56 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
     private static void Observe(Task task) =>
         _ = task.ContinueWith(static faulted => faulted.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
-    private async Task AbandonStartAsync(Task<Task<StartedJob>> issuing)
+    private async Task AbandonStartAsync(Task<Task<StartedJob>> issuing, CancellationToken kill)
     {
         try
         {
-            await CancelOnceStartedAsync(await issuing.ConfigureAwait(false)).ConfigureAwait(false);
+            await CancelOnceStartedAsync(await issuing.ConfigureAwait(false), kill).ConfigureAwait(false);
         }
         catch (Exception error) when (error is IOException or OperationCanceledException or ObjectDisposedException or DBusExceptionBase)
         {
         }
     }
 
-    private async Task CancelOnceStartedAsync(Task<StartedJob> call)
+    private async Task CancelOnceStartedAsync(Task<StartedJob> call, CancellationToken kill)
     {
         try
         {
-            await CancelJobAsync(await call.ConfigureAwait(false)).ConfigureAwait(false);
+            var job = await call.ConfigureAwait(false);
+            var cancelling = CancelJobAsync(job);
+            if (await KilledWithinAsync(CancelGrace, kill).ConfigureAwait(false))
+            {
+                await CancelJobAsync(job).ConfigureAwait(false);
+            }
+
+            await cancelling.ConfigureAwait(false);
         }
         catch (DBusExceptionBase)
         {
         }
     }
 
-    private async Task<HelperBackupResult> CompleteAsync(StartedJob job, JobWatch watch, BackupOutput output, CancellationToken cancellation)
+    private static async Task<bool> KilledWithinAsync(TimeSpan grace, CancellationToken kill)
+    {
+        if (!kill.CanBeCanceled) return false;
+        try
+        {
+            await Task.Delay(grace, kill).ConfigureAwait(false);
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            return true;
+        }
+    }
+
+    private async Task<HelperBackupResult> CompleteAsync(StartedJob job, JobWatch watch, BackupOutput output, CancellationToken cancellation, CancellationToken kill)
     {
         using (watch)
         {
             try
             {
-                return await SettleAsync(job, watch, output, cancellation).ConfigureAwait(false);
+                return await SettleAsync(job, watch, output, cancellation, kill).ConfigureAwait(false);
             }
             finally
             {
@@ -381,12 +403,14 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
         }
     }
 
-    private async Task<HelperBackupResult> SettleAsync(StartedJob job, JobWatch watch, BackupOutput output, CancellationToken cancellation)
+    private async Task<HelperBackupResult> SettleAsync(StartedJob job, JobWatch watch, BackupOutput output, CancellationToken cancellation, CancellationToken kill)
     {
         var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var killing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using (cancellation.Register(() => stopping.TrySetResult()).ConfigureAwait(false))
+        await using (kill.Register(() => killing.TrySetResult()).ConfigureAwait(false))
         {
-            var first = await Task.WhenAny(watch.Finished, stopping.Task, output.Failed).ConfigureAwait(false);
+            var first = await Task.WhenAny(watch.Finished, stopping.Task, killing.Task, output.Failed).ConfigureAwait(false);
             if (first == watch.Finished)
             {
                 if (watch.Finished.IsFaulted) await CancelJobAsync(job).ConfigureAwait(false);
@@ -403,11 +427,20 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
                 return result;
             }
 
-            await CancelJobAsync(job).ConfigureAwait(false);
-            await Task.WhenAny(Task.WhenAll(watch.Finished, output.Drained), Task.Delay(HelperCancelGrace + timeout, CancellationToken.None)).ConfigureAwait(false);
+            var cancelling = CancelJobAsync(job);
+            var woundDown = Task.WhenAll(watch.Finished, output.Drained);
+            var givingUp = Task.Delay(CancelGrace + timeout, CancellationToken.None);
+            if (await Task.WhenAny(woundDown, givingUp, killing.Task).ConfigureAwait(false) == killing.Task)
+            {
+                await CancelJobAsync(job).ConfigureAwait(false);
+                await Task.WhenAny(woundDown, givingUp).ConfigureAwait(false);
+            }
+
+            await cancelling.ConfigureAwait(false);
+
             if (output.Failure is { } failure) ExceptionDispatchInfo.Throw(failure);
             if (watch.Finished.IsCompletedSuccessfully && output.Drained.IsCompletedSuccessfully) return await watch.Finished.ConfigureAwait(false);
-            throw new OperationCanceledException(cancellation);
+            throw new OperationCanceledException(cancellation.IsCancellationRequested ? cancellation : kill);
         }
     }
 
