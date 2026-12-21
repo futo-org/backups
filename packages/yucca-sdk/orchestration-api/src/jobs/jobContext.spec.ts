@@ -281,6 +281,64 @@ describe(JobContext.name, () => {
     });
   });
 
+  it('reports the files the backup resumed from an interrupted one while it runs', () => {
+    const context = createContext();
+
+    context.log({
+      message_type: 'status',
+      percent_done: 0.1,
+      bytes_done: 40 * megabyte,
+      total_bytes: 400 * megabyte,
+      files_resumed: 3,
+      bytes_resumed: 40 * megabyte,
+    } as JobLogEvent);
+
+    expect(context.progress).toMatchObject({ filesResumed: 3, bytesResumed: 40 * megabyte });
+  });
+
+  it("records the files the backup resumed from an interrupted one in the job's summary", () => {
+    const context = createContext();
+
+    context.log({
+      message_type: 'summary',
+      files_new: 22,
+      files_changed: 3,
+      total_files_processed: 100,
+      total_bytes_processed: 3000 * megabyte,
+      data_added: 25 * megabyte,
+      files_resumed: 3,
+      bytes_resumed: 40 * megabyte,
+      snapshot_id: 'abc',
+    } as JobLogEvent);
+
+    expect(context.outcome.summary).toMatchObject({ type: 'backup', filesResumed: 3, bytesResumed: 40 * megabyte });
+  });
+
+  it('reports no resumed files for a backup that resumed nothing', () => {
+    const context = createContext();
+
+    context.log(status(0, 40 * megabyte, 400 * megabyte));
+    expect(context.progress?.filesResumed).toBeUndefined();
+    expect(context.progress?.bytesResumed).toBeUndefined();
+
+    context.log({
+      message_type: 'summary',
+      files_new: 22,
+      files_changed: 3,
+      total_files_processed: 100,
+      total_bytes_processed: 3000 * megabyte,
+      snapshot_id: 'abc',
+    } as JobLogEvent);
+    expect(context.outcome.summary).toEqual({
+      type: 'backup',
+      filesNew: 22,
+      filesChanged: 3,
+      totalFilesProcessed: 100,
+      totalBytesProcessed: 3000 * megabyte,
+      snapshotId: 'abc',
+    });
+  });
+
   it('measures progress against the size of the previous backup when restic skips its scan', () => {
     const context = createContext();
     context.expectTotalBytes(1000 * megabyte);

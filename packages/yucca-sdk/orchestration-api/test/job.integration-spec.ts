@@ -397,6 +397,64 @@ describe(JobRepository.name, () => {
     await expect(jobs.get(id)).resolves.toMatchObject({ progress: undefined });
   });
 
+  it('reports the files a backup resumed from an interrupted one while it runs and once it finishes', async () => {
+    const jobs = ctx.module.get(JobRepository);
+    const { repository } = await ctx.module
+      .get(RepositoryService)
+      .createRepository({ name: 'Resumed', worm: false, paths: ['/tmp/resumed'] }, ctx.backendId);
+    const started = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    ctx.resticMock.backup.mockImplementationOnce(async (...args: unknown[]) => {
+      const log = args[4] as (event: object) => void;
+      log({
+        message_type: 'status',
+        percent_done: 0.5,
+        total_bytes: 100,
+        bytes_done: 50,
+        files_resumed: 3,
+        bytes_resumed: 40,
+      });
+      started.resolve();
+      await released.promise;
+      log({
+        message_type: 'summary',
+        files_new: 5,
+        files_changed: 0,
+        total_files_processed: 5,
+        total_bytes_processed: 100,
+        data_added: 60,
+        files_resumed: 3,
+        bytes_resumed: 40,
+        snapshot_id: 'snapshot-resumed',
+      });
+      return { snapshot_id: 'snapshot-resumed' } as never;
+    });
+
+    const id = await jobs.queue({ name: JobName.RepositoryBackup, data: { repositoryId: repository.id } });
+    await started.promise;
+
+    const resumed = { filesResumed: 3, bytesResumed: 40 };
+    await expect(jobs.get(id)).resolves.toMatchObject({ progress: resumed });
+
+    const events: GatewayEvent[] = [];
+    const record = (event: GatewayEvent) => events.push(event);
+    ctx.events.on(record);
+    try {
+      jobs.publishProgress();
+    } finally {
+      ctx.events.off(record);
+    }
+
+    expect(events).toEqual([
+      { type: 'JobTick', jobId: id, repositoryId: repository.id, progress: expect.objectContaining(resumed) },
+    ]);
+
+    released.resolve();
+
+    await expect(jobs.wait(id)).resolves.toMatchObject({ outcome: { summary: resumed } });
+    await expect(getJob(id)).resolves.toMatchObject({ outcome: { summary: resumed } });
+  });
+
   it('keeps a job inserted later but queued earlier behind newer jobs', async () => {
     const jobs = ctx.module.get(JobRepository);
 

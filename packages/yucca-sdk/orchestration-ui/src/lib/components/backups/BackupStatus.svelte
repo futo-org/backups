@@ -42,6 +42,7 @@
     details?: Snippet;
     currentFiles?: string[];
     resumed?: boolean;
+    resumedFiles?: string;
     onRetry?: () => void;
     onCancel?: () => void;
   };
@@ -60,6 +61,7 @@
     details,
     currentFiles = [],
     resumed = false,
+    resumedFiles,
     onRetry,
     onCancel,
   }: Props = $props();
@@ -194,6 +196,10 @@
 
     {#if resumed}
       <Text color="muted">{$t`Resumed after interruption`}</Text>
+    {/if}
+
+    {#if resumedFiles && (backupState === "running" || backupState === "complete" || backupState === "warned")}
+      <Text color="muted" class="tabular-nums">{resumedFiles}</Text>
     {/if}
 
     {#if backupState === "warned" && warningCount > 0}

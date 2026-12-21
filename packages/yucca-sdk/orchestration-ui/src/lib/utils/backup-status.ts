@@ -170,6 +170,25 @@ export const formatTransferred = (progress: JobProgressDto | undefined) => {
   });
 };
 
+export const formatResumed = (
+  resumed: Pick<JobProgressDto, 'filesResumed' | 'bytesResumed'> | undefined,
+) => {
+  if (!resumed?.filesResumed) {
+    return;
+  }
+
+  return gt({
+    message:
+      '{num, plural, one {# file ({size}) resumed from the interrupted backup} other {# files ({size}) resumed from the interrupted backup}}',
+    comment:
+      'Files an earlier, interrupted backup had already uploaded, so this backup did not read them again, and their total size, for example 1,204 files (3.2 GB) resumed from the interrupted backup',
+    values: {
+      num: resumed.filesResumed,
+      size: formatBytes(resumed.bytesResumed ?? 0, getLocale()),
+    },
+  });
+};
+
 export const formatPercent = (progress: JobProgressDto | undefined) =>
   progress && !progress.scanning
     ? `${Math.round(progress.percentDone * 100)}%`

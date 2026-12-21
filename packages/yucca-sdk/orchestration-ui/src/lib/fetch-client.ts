@@ -414,6 +414,8 @@ export type JobProgressDto = {
     bytesDone?: number;
     totalBytes?: number;
     bytesPerSecond?: number;
+    filesResumed?: number;
+    bytesResumed?: number;
     currentFiles: string[];
 };
 export type BackupRunDto = {
@@ -468,6 +470,8 @@ export type JobSummaryDto = {
     totalFilesProcessed: number;
     totalBytesProcessed: number;
     dataAdded?: number;
+    filesResumed?: number;
+    bytesResumed?: number;
     snapshotId?: string;
 } | {
     "type": "restore";

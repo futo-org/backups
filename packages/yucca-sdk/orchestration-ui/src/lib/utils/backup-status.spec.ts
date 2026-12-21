@@ -8,6 +8,7 @@ import {
   applyBackupJobCreate,
   applyBackupJobTick,
   applyBackupJobUpdate,
+  formatResumed,
   formatTransferred,
   getBackupState,
   getRunningBadgeText,
@@ -256,6 +257,26 @@ describe('formatTransferred', () => {
     expect(formatTransferred(progress({ totalBytes: undefined }))).toBe(
       '430 MB',
     );
+  });
+});
+
+describe('formatResumed', () => {
+  it('counts the files resumed from the interrupted backup with their size', () => {
+    expect(
+      formatResumed({ filesResumed: 1204, bytesResumed: 3_200_000_000 }),
+    ).toBe('1,204 files (3.2 GB) resumed from the interrupted backup');
+  });
+
+  it('says file for a single resumed file', () => {
+    expect(formatResumed({ filesResumed: 1, bytesResumed: 5 * MB })).toBe(
+      '1 file (5 MB) resumed from the interrupted backup',
+    );
+  });
+
+  it('says nothing when no files were resumed', () => {
+    expect(formatResumed(undefined)).toBeUndefined();
+    expect(formatResumed({})).toBeUndefined();
+    expect(formatResumed({ filesResumed: 0, bytesResumed: 0 })).toBeUndefined();
   });
 });
 

@@ -13,7 +13,11 @@
     useJob,
     useJobEventHandler,
   } from "$lib/services/job.service";
-  import { formatSpeed, formatTransferred } from "$lib/utils/backup-status";
+  import {
+    formatResumed,
+    formatSpeed,
+    formatTransferred,
+  } from "$lib/utils/backup-status";
   import { formatDuration } from "$lib/utils/format";
   import { now } from "$lib/utils/now";
   import FormatBytes from "$lib/components/util/FormatBytes.svelte";
@@ -170,6 +174,13 @@
       unreadable={job?.outcome?.unreadable}
       currentFiles={job?.progress?.currentFiles}
       resumed={job?.resumed}
+      resumedFiles={formatResumed(
+        backupState === "running"
+          ? job?.progress
+          : summary?.type === "backup"
+            ? summary
+            : undefined,
+      )}
       onRetry={retry}
       onCancel={job ? () => void handleCancelJob(job.id, type) : undefined}
     >
