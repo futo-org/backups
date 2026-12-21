@@ -12,6 +12,7 @@ struct StatusSummary {
   var title: String
   var subtitle: String
   var compactSubtitle: String?
+  var detail: String?
   var symbol: String
   var tint: Color
   var progress: Double?
@@ -32,11 +33,13 @@ struct StatusSummary {
       self.init(
         title: "Finishing backup", subtitle: "Uploading the last changes", symbol: "arrow.up", tint: Brand.accent,
         busy: true, action: .cancel, menuBarBadge: .running)
+      detail = progress?.resumed?.text { Format.bytes($0) }
       return
     case .backingUp:
       self.init(
         title: "Backing up", subtitle: progress.map(Self.transferred) ?? "", symbol: "arrow.up", tint: Brand.accent,
         progress: progress?.percentDone ?? 0, action: .cancel, menuBarBadge: .running)
+      detail = progress?.resumed?.text { Format.bytes($0) }
       return
     case .preparing:
       self.init(
@@ -95,10 +98,12 @@ struct StatusSummary {
         subtitle: (["Last backup \(when)"] + [protected].compactMap { $0 }).joined(separator: " · "),
         symbol: "checkmark", tint: .green, action: .backUp, menuBarBadge: .idle)
       compactSubtitle = protected ?? "All folders backed up"
+      detail = lastRun.resumed?.text { Format.bytes($0) }
     case .warn:
       self.init(
         title: "Backed up with warnings", subtitle: lastRun.message ?? "FUTO Backups could not read some files.",
         symbol: "exclamationmark", tint: .orange, action: .backUp, menuBarBadge: .alert)
+      detail = lastRun.resumed?.text { Format.bytes($0) }
     case .failed, .incomplete:
       self.init(
         title: "Last backup failed",

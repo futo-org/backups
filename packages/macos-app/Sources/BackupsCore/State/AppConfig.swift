@@ -10,11 +10,13 @@ public struct RunRecord: Codable, Equatable, Sendable {
   public var message: String?
   public var cloudOnlySkipped: CloudOnlySkip?
   public var warnings: BackupWarnings?
+  public var filesResumed: Int?
+  public var bytesResumed: Int64?
 
   public init(
     startedAt: Date, finishedAt: Date, status: BackupStatus, snapshotId: String? = nil,
     filesNew: Int? = nil, dataAdded: Int64? = nil, message: String? = nil, cloudOnlySkipped: CloudOnlySkip? = nil,
-    warnings: BackupWarnings? = nil
+    warnings: BackupWarnings? = nil, filesResumed: Int? = nil, bytesResumed: Int64? = nil
   ) {
     self.startedAt = startedAt
     self.finishedAt = finishedAt
@@ -25,6 +27,8 @@ public struct RunRecord: Codable, Equatable, Sendable {
     self.message = message
     self.cloudOnlySkipped = cloudOnlySkipped
     self.warnings = warnings
+    self.filesResumed = filesResumed
+    self.bytesResumed = bytesResumed
   }
 }
 

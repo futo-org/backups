@@ -500,6 +500,7 @@ public actor BackupEngine {
     let endStatus = status
     let endMessage = (status == .failed || status == .warn) ? message : nil
     let keptWarnings = status == .warn ? warnings.flatMap { $0.total > 0 ? $0 : nil } : nil
+    let resumed = status == .complete || status == .warn ? summary?.resumed : nil
     if let endAPI = api {
       outbox.enqueue {
         try? await endAPI.submitBackupEnd(
@@ -530,7 +531,8 @@ public actor BackupEngine {
     return RunRecord(
       startedAt: startedAt, finishedAt: finishedAt, status: status, snapshotId: summary?.snapshotId,
       filesNew: summary?.filesNew, dataAdded: summary?.dataAdded, message: message,
-      cloudOnlySkipped: cloudOnlySkipped.flatMap { $0.count > 0 ? $0 : nil }, warnings: keptWarnings)
+      cloudOnlySkipped: cloudOnlySkipped.flatMap { $0.count > 0 ? $0 : nil }, warnings: keptWarnings,
+      filesResumed: resumed?.count, bytesResumed: resumed?.bytes)
   }
 
   private func runBackupCommand(

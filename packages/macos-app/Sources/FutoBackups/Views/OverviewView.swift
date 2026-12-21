@@ -247,6 +247,12 @@ struct StatusHero: View {
           .lineLimit(3)
           .copyable(status.subtitle)
           .fixedSize(horizontal: false, vertical: true)
+        if let detail = status.detail {
+          Text(detail)
+            .font(.system(size: 14))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
         HStack(spacing: 10) {
           switch status.action {
           case .backUp:
