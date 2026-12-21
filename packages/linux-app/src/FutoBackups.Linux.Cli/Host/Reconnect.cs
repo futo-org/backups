@@ -12,7 +12,7 @@ namespace FutoBackups.Linux.Cli.Host;
 
 internal sealed class Reconnect(Profile profile, InstanceServices services, TimeProvider clock, Random random)
 {
-    public async Task<IReadOnlyList<BackupDefinition>> PrepareAsync(AppConfig config, DeviceRepositories device, string key,
+    public async Task<IReadOnlyList<BackupDefinition>?> TryPrepareAsync(AppConfig config, DeviceRepositories device, string key,
         Func<AppConfig, AppConfig> applyExcludes, CancellationToken cancellation)
     {
         if (config.RepositoryId is not null || config.TelemetryConsentedAt is null || PrivateStorage.Exists(profile.MachineFile) ||
@@ -30,6 +30,7 @@ internal sealed class Reconnect(Profile profile, InstanceServices services, Time
             device.Require(repository.Id, profile.Desktop.ConnectionType);
             cancellation.ThrowIfCancellationRequested();
             var result = await engine.UnlockExistingRepositoryAsync(repository.Id, key, stored is not null, config, cancellation);
+            if (result == ExistingBackupUnlock.WrongKey && stored is null) return null;
             if (result != ExistingBackupUnlock.Unlocked) throw CommandFailure.Input(Text.ErrorKeyDoesNotOpenBackup);
         }
 

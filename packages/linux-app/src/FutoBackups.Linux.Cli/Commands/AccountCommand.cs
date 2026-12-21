@@ -51,8 +51,8 @@ internal sealed class AccountCommand(AccountHost host, string version, ITerminal
             if (state.Config?.RepositoryId is null) CheckKeyOptions();
         }
 
-        var device = command.Value(Verbs.DeviceName) ?? state.Config?.Host ?? await ui.PromptAsync(Text.CliDeviceName, host.Device);
-        if (!BackupOptions.ValidDevice(device)) throw CommandFailure.Usage(Text.CliInvalidDevice);
+        var device = await ui.PromptAsync(command.Value(Verbs.DeviceName) ?? state.Config?.Host, Text.CliDeviceName, host.Device,
+            value => BackupOptions.ValidDevice(value) ? value : throw CommandFailure.Usage(Text.CliInvalidDevice));
         if (state.Config is { } existing && existing.Host != device && (signedIn || existing.RepositoryId is not null))
         {
             throw CommandFailure.Input(Text.CliDeviceFixed);

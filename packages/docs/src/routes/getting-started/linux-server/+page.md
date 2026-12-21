@@ -71,6 +71,8 @@ sudo futo-backups-cli setup
 5. Choose a backup name, folder, schedule and how long to keep snapshots. The defaults back up `/` as `system` once a night, at a time between 01:00 and 04:55 in the server's time zone, and keep snapshots for 60 days.
 6. Setup asks whether to enable and start the service, then whether to run the first backup now. Pressing Enter accepts each prompt. To review what root will upload first, answer `n` to both and follow the next two sections. If you accept both, setup starts the first backup for you.
 
+If you mistype an answer, setup explains what to enter and asks that question again. It keeps your earlier answers. If you want to rename a backup after setup, use `sudo futo-backups-cli backup rename OLD NEW`. This changes the backup name and leaves the device name alone.
+
 If you're moving from the [standalone container](/getting-started/standalone), set up a new backup. The CLI does not import the container's settings. Keep the container's data and recovery key until you have checked your new backup and restored a file from it.
 
 ### Check what will be backed up

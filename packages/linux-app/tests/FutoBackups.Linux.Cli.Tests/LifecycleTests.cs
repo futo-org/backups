@@ -504,7 +504,10 @@ public sealed class LifecycleTests : IDisposable
     {
         remote.Add(new("old", "desktop", false, "here", "linux"));
         terminal.Interactive = true;
-        terminal.Lines.Enqueue("n");
+        terminal.Lines.Enqueue("nope");
+        terminal.Lines.Enqueue("No");
+        terminal.Lines.Enqueue("DEVICE");
+        terminal.Lines.Enqueue("");
         terminal.Lines.Enqueue("new-host");
         terminal.Lines.Enqueue("");
         terminal.Lines.Enqueue("");
@@ -518,6 +521,7 @@ public sealed class LifecycleTests : IDisposable
             return Task.FromResult<RepositorySetup>(new RepositorySetup.Ready("fresh"));
         };
         await ExpectAsync(ExitCode.Done, "setup", "--accept-telemetry", "--device-name=device", "--import-key-file=-");
+        Assert.Empty(terminal.Lines);
         Assert.Equal("new-host", ProfileState.Load(profile).Machine!.Host);
         Assert.Equal("fresh", ProfileState.Load(profile).Config!.RepositoryId);
         Assert.Contains("desktop", Error, StringComparison.Ordinal);
@@ -633,6 +637,43 @@ public sealed class LifecycleTests : IDisposable
         Assert.False(Directory.Exists(profile.SetupDirectory));
         Assert.Equal("mail", ProfileState.Load(profile).Name);
         Assert.Single(engine.Imports);
+    }
+
+    [Fact]
+    public async Task ReconnectOnlyRepeatsTheHiddenPromptForMalformedAndIncorrectKeys()
+    {
+        remote.Add(new("a", "mail", false, connection, "linux"));
+        terminal.Interactive = true;
+        terminal.Lines.Enqueue("maybe");
+        terminal.Lines.Enqueue("");
+        var wrong = RepositoryKeys.GenerateMasterKey();
+        var attempts = new Queue<string>(["typo", wrong, EngineFixture.MasterKey]);
+        terminal.Hidden = attempts.Dequeue;
+
+        await ExpectAsync(ExitCode.Done, "setup", "--accept-telemetry", "--device-name=device");
+        Assert.Empty(attempts);
+        Assert.Empty(terminal.Lines);
+        Assert.Equal(["a", "a"], checks);
+        Assert.Equal(EngineFixture.MasterKey, Key);
+        Assert.Single(engine.Imports);
+        Assert.Contains(Text.ErrorInvalidRecoveryKey, Error, StringComparison.Ordinal);
+        Assert.Contains(Text.ErrorKeyDoesNotOpenBackup, Error, StringComparison.Ordinal);
+        Assert.DoesNotContain(wrong, Output + Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task WrongImportedKeyNeverFallsBackToAnInteractivePrompt()
+    {
+        remote.Add(new("a", "mail", false, connection, "linux"));
+        terminal.Interactive = true;
+        terminal.Input = RepositoryKeys.GenerateMasterKey();
+        await ExpectAsync(ExitCode.InputNeeded, "setup", "--accept-telemetry", "--device-name=device",
+            "--reconnect-existing", "--import-key-file=-");
+        Assert.Equal(["a"], checks);
+        Assert.Empty(engine.Imports);
+        Assert.Null(Key);
+        Assert.DoesNotContain(Text.CliReconnectKey, Error, StringComparison.Ordinal);
+        Assert.DoesNotContain(terminal.Input, Output + Error, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

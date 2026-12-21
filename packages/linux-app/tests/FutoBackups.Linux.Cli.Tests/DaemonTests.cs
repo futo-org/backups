@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 
+using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Cli.Commands;
 using FutoBackups.Linux.Cli.Host;
 using FutoBackups.Linux.Cli.Ipc;
@@ -104,6 +105,30 @@ public sealed class DaemonTests
         var result = json.RootElement.GetProperty("result");
         Assert.Equal("work", result.GetProperty("backup").GetString());
         Assert.Equal(2, result.GetProperty("backups").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task TyposAtTheServiceAndRunPromptsDoNotRestartSetupOrChooseTheDefault()
+    {
+        await using var fixture = new ControlFixture();
+        var connector = new HostConnector(fixture.Client, () => ProfileLock.TryAcquire(fixture.Profile), fixture.Clock);
+        var commands = new List<string?>();
+        var runtime = new ServiceRuntime(connector, new FakeHost().CreateDaemon(fixture), (command, terminal) =>
+        {
+            commands.Add(command.Verb);
+            terminal.Setup = new(true, true, "work");
+            return Task.FromResult(0);
+        });
+        fixture.Capture.Interactive = true;
+        foreach (var answer in new[] { "maybe", "N", "later", "no" }) fixture.Capture.Lines.Enqueue(answer);
+        var app = new CliApp(fixture.Capture, () => 0, "1.2.3", runtime.RunAsync);
+
+        Assert.Equal(0, await app.RunAsync(["setup"], Cancellation));
+        Assert.Equal(["setup"], commands);
+        Assert.Empty(fixture.Capture.Lines);
+        var prompts = fixture.Capture.Error.ToString()!;
+        Assert.Equal(2, prompts.Split(Text.CliEnableServicePrompt, StringSplitOptions.None).Length - 1);
+        Assert.Equal(2, prompts.Split(Text.CliFirstRunPrompt, StringSplitOptions.None).Length - 1);
     }
 
     [Fact]

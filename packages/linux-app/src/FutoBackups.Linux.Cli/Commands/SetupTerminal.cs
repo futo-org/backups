@@ -39,12 +39,27 @@ internal sealed class SetupTerminal(ITerminal terminal, CommandLine command)
         if (!await AgreeAsync(Text.CliAgreeTelemetry)) throw CommandFailure.Input(Text.CliTelemetryRequired);
     }
 
-    public async Task<string> PromptAsync(string prompt, string fallback)
+    public async Task<T> PromptAsync<T>(string? supplied, string prompt, string fallback, Func<string, T> parse)
     {
-        if (!Interactive) return fallback;
-        terminal.Error.Write(Format(prompt, fallback));
-        var answer = (await terminal.ReadAsync(InputKind.Line))?.Trim() ?? throw CommandFailure.Input(Text.CliInputEnded);
-        return answer.Length == 0 ? fallback : answer;
+        if (supplied is not null || !Interactive) return parse(supplied ?? fallback);
+        while (true)
+        {
+            var answer = await LineAsync(Format(prompt, fallback));
+            try
+            {
+                return parse(answer.Length == 0 ? fallback : answer);
+            }
+            catch (CommandFailure failure) when (failure.Exit == ExitCode.Usage)
+            {
+                terminal.Error.WriteLine(failure.Message);
+            }
+        }
+    }
+
+    private async Task<string> LineAsync(string prompt)
+    {
+        terminal.Error.Write(prompt);
+        return (await terminal.ReadAsync(InputKind.Line))?.Trim() ?? throw CommandFailure.Input(Text.CliInputEnded);
     }
 
     public void Excludes(int count)
@@ -66,11 +81,7 @@ internal sealed class SetupTerminal(ITerminal terminal, CommandLine command)
         if (!Interactive) throw CommandFailure.Input(Text.CliKeyFlagRequired);
         if (!model.HasMasterKey && await AgreeAsync(Text.CliHasKey))
         {
-            while (true)
-            {
-                if (RepositoryKeys.NormalizedMasterKey(await HiddenAsync(Text.CliEnterKey)) is { } imported) return imported;
-                terminal.Error.WriteLine(Text.ErrorInvalidRecoveryKey);
-            }
+            return await EnterKeyAsync(Text.CliEnterKey);
         }
 
         var key = await ReadKeyAsync(model);
@@ -105,11 +116,27 @@ internal sealed class SetupTerminal(ITerminal terminal, CommandLine command)
 
     public async Task<bool> AgreeAsync(string prompt, bool defaultYes = false)
     {
-        terminal.Error.Write(prompt);
-        var answer = (await terminal.ReadAsync(InputKind.Line))?.Trim() ?? throw CommandFailure.Input(Text.CliInputEnded);
-        if (answer.Length == 0) return defaultYes;
-        return string.Equals(answer, Text.CliYesShort, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(answer, Text.CliYesLong, StringComparison.OrdinalIgnoreCase);
+        while (true)
+        {
+            var answer = await LineAsync(prompt);
+            if (answer.Length == 0) return defaultYes;
+            if (answer.Equals(Text.CliYesShort, StringComparison.OrdinalIgnoreCase) ||
+                answer.Equals(Text.CliYesLong, StringComparison.OrdinalIgnoreCase)) return true;
+            if (command.Verb != Verbs.Setup || answer.Equals(Text.CliNoShort, StringComparison.OrdinalIgnoreCase) ||
+                answer.Equals(Text.CliNoLong, StringComparison.OrdinalIgnoreCase)) return false;
+            terminal.Error.WriteLine(Text.CliYesOrNo);
+        }
+    }
+
+    public async Task<string> EnterKeyAsync(string prompt, string? stored = null)
+    {
+        while (true)
+        {
+            var key = RepositoryKeys.NormalizedMasterKey(await HiddenAsync(prompt));
+            if (key is null) terminal.Error.WriteLine(Text.ErrorInvalidRecoveryKey);
+            else if (stored is not null && !RepositoryKeys.Matches(key, stored)) terminal.Error.WriteLine(Text.CliDifferentKey);
+            else return key;
+        }
     }
 
     public async Task<string> HiddenAsync(string prompt)
