@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.48.0](https://github.com/futo-org/backups/compare/v1.47.0...v1.48.0) (2026-12-21)
+
+
+### Features
+
+* **billing:** issue storage credits directly and through Discord offers ([#712](https://github.com/futo-org/backups/issues/712)) ([df1d048](https://github.com/futo-org/backups/commit/df1d0489bf4854706373b43773f8dc3e2ba95de9))
+
 ## [1.47.0](https://github.com/futo-org/backups/compare/v1.46.0...v1.47.0) (2026-12-21)
 
 
