@@ -320,6 +320,49 @@ describe('Postgres orchestration schema', () => {
     await rm(statePath, { recursive: true });
   });
 
+  it.each([true, false])('queues one backup when a retry races a manual start, retry first: %s', async (retryFirst) => {
+    const jobs = new JobRepository(
+      db,
+      {} as never,
+      new Reflector(),
+      { hasLock: () => false } as never,
+      new StorageRepository(),
+      { publish: () => {} } as never,
+      LoggingRepository.create(),
+      {} as never,
+      {} as never,
+      new SupportContextRepository(),
+      new DatabaseRepository(db, new StorageRepository(), LoggingRepository.create()),
+    );
+    const repositoryId = `race-${retryFirst}`;
+    const retryAt = new Date().toISOString();
+    await db
+      .insertInto('futo_backups_jobs')
+      .values({
+        name: JobName.RepositoryBackup,
+        repositoryId,
+        data: { repositoryId, scheduleId: 'schedule', retryAt },
+        status: JobStatus.Failed,
+        logFilePath: 'logs/jobs/failure.jsonl',
+      })
+      .execute();
+    const [retry] = await jobs.pendingUploadRetries(repositoryId);
+    expect(retry).toMatchObject({ repositoryId, retryAt, retryAttempt: 1 });
+    if (retryFirst) {
+      await jobs.queueUploadRetry(retry);
+    }
+    const manualId = await jobs.queue({ name: JobName.RepositoryBackup, data: { repositoryId } });
+    await jobs.queueUploadRetry(retry);
+    const queued = await db
+      .selectFrom('futo_backups_jobs')
+      .select('id')
+      .where('repositoryId', '=', repositoryId)
+      .where('status', '=', JobStatus.Queued)
+      .execute();
+    expect(queued).toEqual([{ id: manualId }]);
+    expect(await jobs.pendingUploadRetries(repositoryId)).toEqual([]);
+  });
+
   it('records jobs for remote repositories and gives tied timestamps a stable insertion order', async () => {
     const queuedAt = new Date('2026-10-27T13:00:00.000Z');
     const job = {
