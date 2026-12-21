@@ -30,18 +30,31 @@ internal sealed class OperationOutput(ITerminal terminal, bool json)
 
     public OperationReply Lines(string[] lines) => Result(lines, CliJsonContext.Default.Lines, lines);
 
-    public OperationReply Completed(CompletedOperation completed)
+    public OperationReply Completed(CompletedOperation completed, string name)
     {
         var restore = completed.Run.Kind == RunKind.Restore;
-        var view = RunView.From(completed.Run, restore ? [.. completed.Restored] : null, restore ? completed.StoppedEarly : null);
+        var view = RunView.From(completed.Run, restore ? [.. completed.Restored] : null, restore ? completed.StoppedEarly : null, name);
         return Result(view, CliJsonContext.Default.Run, RunLines(view).Concat(completed.Restored), completed.Exit);
     }
 
     public static IEnumerable<string> RunLines(RunView run)
     {
-        yield return Format(Text.CliRunLine, run.StartedAt, run.Kind, run.Status);
+        yield return Format(Text.CliRunLine, Timestamp(run.FinishedAt), run.Backup ?? string.Empty, run.Kind, run.Status);
+        if (Source(run.ReadMode) is { } source) yield return source;
         if (run.Message is not null) yield return run.Message;
     }
+
+    public static string Timestamp(DateTimeOffset value) => value.ToLocalTime().ToString(Text.CliRunTimestamp, CultureInfo.InvariantCulture);
+
+    public static string? Source(BackupReadMode? mode) => mode switch
+    {
+        BackupReadMode.Live => Text.CliSourceLive,
+        BackupReadMode.Snapshots => Text.CliSourceSnapshots,
+        BackupReadMode.Mixed => Text.CliSourceMixed,
+        BackupReadMode.HelperMissing => Text.CliSourceMissing,
+        BackupReadMode.Disabled => Text.CliSourceDisabled,
+        _ => null,
+    };
 
     public void Progress(OperationProgress progress) => Progress(progress, null);
 

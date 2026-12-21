@@ -37,7 +37,7 @@ internal sealed partial class ScheduledHost
         {
             if (detach) return await AcceptedAsync();
             var existing = await backups.Operations(instance).ObserveRunAsync(output.Progress, terminal.Disconnected, followers.Token);
-            return await output.Completed(existing).SendAsync();
+            return await output.Completed(existing, instance.Name).SendAsync();
         }
 
         var target = detach ? new CommandTerminal(TextWriter.Null, TextWriter.Null, false, false,

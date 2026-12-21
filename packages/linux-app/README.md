@@ -117,6 +117,20 @@ idle so systemd can start the updated binary. Removing the CLI stops and disable
 `/var/lib/futo-backups/service/` because it can contain the recovery key. Use `sudo futo-backups-cli unlink` before
 removing the CLI if you want to unlink the machine.
 
+### Terminal manager
+
+Run `sudo futo-backups-cli` in an interactive terminal to open the backup manager. The explicit commands
+`tui`, `dashboard` and `status --follow` also open it. Use 1–6 for the views, Enter for actions, ? for help
+and Q to quit. Setup and key verification return to the standard CLI prompts. See the
+[Linux server guide](../docs/src/routes/getting-started/linux-server/+page.md#manage-backups-in-a-terminal)
+for the controls and fallback behaviour.
+
+See the [live backup view](docs/terminal-manager.png) and [settings](docs/terminal-settings.png) with sample data.
+
+The manager uses [XenoAtom.Terminal.UI](https://github.com/XenoAtom/XenoAtom.Terminal.UI) and the same commands
+and service connection as the CLI. The `lin:cli-compat` task exercises the native binary in a pseudo-terminal,
+including terminal restoration and plain output.
+
 ### Build and test
 
 ```sh

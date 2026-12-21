@@ -794,6 +794,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         }
     }
 
+    public Task StorageRefresh { get; private set; } = Task.CompletedTask;
+
     public async Task RefreshStorageAsync()
     {
         if (!SignedIn || Config.RepositoryId is not { } repositoryId || sessionToken is not { } listedWith) return;

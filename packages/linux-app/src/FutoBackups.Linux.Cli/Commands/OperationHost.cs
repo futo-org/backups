@@ -57,7 +57,7 @@ internal sealed class OperationHost(AccountHost host, string version, ITerminal 
         await using var set = named.CreateSet(machineChange ? null : name, scheduled: false);
         await set.StartAsync(cancellation);
         if (status is not null) return StatusOutput.Reply(terminal, command, status, set.Instances, host.Clock.GetUtcNow(), host.StatusProbe);
-        if (list) return List(set.Instances);
+        if (list) return await ListAsync(set.Instances, cancellation);
         return await set.ExecuteAsync(async instances =>
         {
             if (command.Has(Verbs.All)) return await RunAllAsync(named, instances, cancellation);
@@ -94,8 +94,8 @@ internal sealed class OperationHost(AccountHost host, string version, ITerminal 
     {
         var machine = MachineSettings.From(instance.Config);
         var operations = named.Operations(instance);
-        var request = new OperationCommand(terminal, command, host.Profile, host.Clock);
-        var reply = add ? output.Completed(await operations.RunAsync(output.Progress, cancellation))
+        var request = new OperationCommand(terminal, command, host.Profile, host.Clock, instance.Name);
+        var reply = add ? output.Completed(await operations.RunAsync(output.Progress, cancellation), instance.Name)
             : await request.ExecuteAsync(operations, cancellation);
         await instance.FlushAsync();
         if (ChangesMachine && MachineSettings.From(instance.Config) != machine) await named.SyncMachineAsync(instance, instances);
@@ -105,11 +105,19 @@ internal sealed class OperationHost(AccountHost host, string version, ITerminal 
     public bool ChangesMachine => command.Verb == Verbs.Settings && command.Arguments is
         [Verbs.Throttle or Verbs.UploadConnections or Verbs.ReadConcurrency, _];
 
-    public OperationReply List(IReadOnlyList<AppModelInstance> instances)
+    public async Task<OperationReply> ListAsync(IReadOnlyList<AppModelInstance> instances, CancellationToken cancellation)
     {
-        var views = instances.Select(item => BackupView.From(item.Name, item.Config)).ToArray();
-        return output.Result(views, CliJsonContext.Default.Backups, views.Select(view => Format(Text.CliBackupDescription,
-            view.Name, view.RepositoryId, view.Paused ? Format(Text.CliSchedulePaused, view.Schedule) : view.Schedule)));
+        try
+        {
+            await Task.WhenAll(instances.Select(item => item.Model.StorageRefresh))
+                .WaitAsync(TimeSpan.FromSeconds(2), host.Clock, cancellation);
+        }
+        catch (TimeoutException)
+        {
+        }
+
+        var views = instances.Select(BackupView.From).ToArray();
+        return output.Result(views, CliJsonContext.Default.Backups, views.SelectMany(HumanRenderer.BackupLines));
     }
 
     public async Task<OperationReply> RunAllAsync(NamedBackups named, IReadOnlyList<AppModelInstance> instances, CancellationToken cancellation,
@@ -126,9 +134,9 @@ internal sealed class OperationHost(AccountHost host, string version, ITerminal 
                 starting?.Invoke(instance);
                 var completed = await named.Operations(instance).RunAsync(progress => output.Progress(progress, instance.Name), cancellation);
                 await instance.FlushAsync();
-                var view = RunView.From(completed.Run);
+                var view = RunView.From(completed.Run, name: instance.Name);
                 results.Add(new NamedRun(instance.Name, view, null));
-                lines.AddRange(RunLines(view).Select(line => Format(Text.CliRunNamed, instance.Name, line)));
+                lines.AddRange(RunLines(view));
                 if (completed.Exit == ExitCode.Cancelled)
                 {
                     exit = ExitCode.Cancelled;

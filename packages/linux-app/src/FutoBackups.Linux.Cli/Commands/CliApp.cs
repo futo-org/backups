@@ -9,18 +9,20 @@ using FutoBackups.Linux.Cli.Syntax;
 
 namespace FutoBackups.Linux.Cli.Commands;
 
-internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, string version, RunCommand run)
+internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, string version, RunCommand run, TimeProvider? clock = null)
 {
     public CliApp(ITerminal terminal, Func<uint> effectiveUserId, string version, MachineDiagnostics diagnostics, AccountHost host)
-        : this(terminal, effectiveUserId, version, new LocalCommands(diagnostics, host, version).RunOnceAsync)
+        : this(terminal, effectiveUserId, version, new LocalCommands(diagnostics, host, version).RunOnceAsync, host.Clock)
     {
     }
 
     public async Task<int> RunAsync(string[] args, CancellationToken cancellation = default)
     {
+        if (args.Length == 0 && terminal is IDashboardScreen { Available: true }) args = [Verbs.Tui];
         var command = CommandLine.Parse(args);
         try
         {
+            if (command.NonInteractive && terminal is IDashboardScreen screen) screen.UsePlainOutput();
             return await ExecuteAsync(args, command, cancellation);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -42,6 +44,22 @@ internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, str
         if (effectiveUserId() != CliConstants.RootUserId)
         {
             return Error(command, Verbs.RootRequired, string.Format(CultureInfo.CurrentCulture, Text.CliRootRequired, Verbs.Executable));
+        }
+
+        if (command.Verb is Verbs.Dashboard or Verbs.Tui || command.Verb == Verbs.Status && command.Has(Verbs.Follow))
+        {
+            if (!command.NonInteractive && terminal is IDashboardScreen { Available: true } screen)
+            {
+                var result = await new Dashboard(terminal, screen, run, clock ?? TimeProvider.System).WatchAsync(command, cancellation);
+                if (result is { } exit) return exit;
+            }
+
+            if (command.Verb is Verbs.Dashboard or Verbs.Tui)
+            {
+                args = Dashboard.StatusArguments(command, watch: false);
+                command = CommandLine.Parse(args);
+                if (command.Error is { } invalid) return Error(command, Verbs.Usage, invalid);
+            }
         }
 
         var io = new CommandTerminal(terminal.Output, terminal.Error, terminal.Interactive && !command.NonInteractive,

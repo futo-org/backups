@@ -103,9 +103,9 @@ sudo systemctl enable --now futo-backups.service
 sudo futo-backups-cli run -b system
 ```
 
-The first command starts the service and enables it at boot. The second starts a backup of `system` and shows progress until it finishes.
+The first command starts the service and enables it at boot. The second starts a backup of `system` and shows progress until it finishes. When the transfer reaches 100%, the service may still need to prune old snapshots. Wait for the final result.
 
-Check the result. History includes failed attempts. The snapshot list shows the copies available to restore.
+Check the result. History shows the backup name, finish time and result, including failed attempts. The snapshot list shows the copies available to restore.
 
 ```bash
 sudo futo-backups-cli status
@@ -122,7 +122,7 @@ sudo futo-backups-cli run -b system --detach
 sudo futo-backups-cli status -b system --follow
 ```
 
-Press Ctrl+C to stop watching. Once the service has accepted a backup or restore, it continues even if you press Ctrl+C or disconnect. To stop the job itself, request cancellation and check the history after it stops.
+Once the service has accepted a backup or restore, it continues even if you press Ctrl+C or disconnect. To stop the job itself, request cancellation and check the history after it stops.
 
 ```bash
 sudo futo-backups-cli cancel -b system
@@ -133,11 +133,32 @@ With the service running, `cancel -b NAME` stops the active job for that backup.
 
 Without the service, `run` and `restore` work in the current terminal. Keep the session open until the command finishes. Ctrl+C cancels a local job. The `--detach` and `--follow` options and the `cancel` command require the service.
 
+### Manage backups in a terminal
+
+Run `sudo futo-backups-cli` without a command to open the full-screen manager. You can also use `tui`, `dashboard` or `status --follow`. For one backup, run `sudo futo-backups-cli tui -b system`.
+
+Choose a backup with the up and down arrows. Press Enter for its actions. Use the number keys or the left and right arrows to switch views.
+
+| View | What you can do |
+| --- | --- |
+| **1 Backups** | Watch progress and check the last run, next run and storage use. Press R to run, P to pause or resume the schedule, C to cancel a job or A to add a backup. |
+| **2 History** | Choose a run and press Enter for details. |
+| **3 Snapshots** | Press Enter to browse, Backspace to go up or R to restore the selected snapshot, folder or file. Choose an empty destination folder. |
+| **4 Settings** | Change the schedule, retention, folders, exclusions, disk snapshots and transfer limits. |
+| **5 Doctor** | Check the service, snapshot helper and connection. Press Enter to read a result. |
+| **6 Account** | Set up backups, sign in or out, verify the recovery key or unlink this machine. |
+
+Confirmations start on Cancel. Press Tab to select Confirm, then Enter to proceed. Setup, sign-in and recovery key verification use the regular command-line prompts. Use a private terminal because setup may display your recovery key. Press Enter when prompted to return to the manager.
+
+Press **?** for help, **F5** to refresh or reconnect, **Esc** to go back and **Q** to quit. Quitting leaves jobs accepted by the service running. Without the service the manager shows local status. Refresh with F5 to see changes.
+
+The manager needs an interactive terminal with full-screen support and at least 40 columns and 12 rows. With redirected input or output, in a limited terminal, or with `--json` or `--non-interactive`, `tui` and `dashboard` print one status report. Use `status --follow --non-interactive` for a plain text stream or `status --follow --json` for a JSON stream.
+
 ### Disk snapshots
 
 On Btrfs, ZFS and LVM thin volumes, the helper can give the backup a read-only view of your files at one point in time. Install the management tools for your filesystem. The helper removes the temporary disk snapshot after the run. Your encrypted backup stays on FUTO's storage.
 
-If a disk snapshot is unavailable, for example on a plain ext4 or XFS partition, the engine can back up live files. You may see a warning even when the backup completed. Review the history and snapshot list before retrying.
+If a disk snapshot is unavailable, for example on a plain ext4 or XFS partition, the engine can back up live files. The run result and history show whether the backup read live files, disk snapshots or a mix of both when that information is available. Review the history and snapshot list before retrying.
 
 Use `sudo futo-backups-cli settings show -b system` to see whether disk snapshots are enabled. If cleanup is still pending, the helper retries it. Check the [service logs](#check-the-service) if the warning persists.
 
@@ -151,6 +172,8 @@ sudo futo-backups-cli backup list
 sudo futo-backups-cli run -b databases
 sudo futo-backups-cli snapshots -b databases
 ```
+
+`backups` and `backup list` show the same information. Each entry includes the name, repository ID, schedule, latest run, storage used and number of saved snapshots. The CLI labels estimates and shows when a value is unavailable.
 
 Use `-b NAME` or `--backup NAME` to select a backup when you have several. You can omit it when you have just one. Names use up to 32 lowercase letters, digits and hyphens, and cannot start with a hyphen. Use `run --all` to run every backup in name order. To start a new backup as soon as you add it, append `--run-now` to `backup add` and skip the separate `run` command.
 
@@ -237,7 +260,7 @@ sudo journalctl -u futo-backups.service -u futo-backups-helper.service --since t
 
 Use `status --check` for monitoring. It returns a nonzero exit code if setup is incomplete, the service is inactive, a backup is overdue or needs attention, or the last backup failed or was incomplete. Add `-b system` to check one backup. Use `history` for details of an individual run.
 
-`doctor` checks the helper, the service, server connectivity, clock synchronisation and private file permissions. Update the helper if it reports an old protocol. If your sign-in has expired, run `sudo futo-backups-cli login` and approve the new code.
+`doctor` checks the helper, the service, server connectivity, clock synchronisation and private file permissions. A missing optional helper produces a warning. Backups can still read live files. Update the helper if it reports an old protocol. If your sign-in has expired, run `sudo futo-backups-cli login` and approve the new code.
 
 ### Share diagnostics with support
 

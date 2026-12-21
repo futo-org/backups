@@ -98,6 +98,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Equal("abc123", record.SnapshotId);
         Assert.Equal(record.FinishedAt, record.DiskSnapshotsWorked?.At);
         Assert.Equal("backup", request.Arguments[0]);
+        Assert.Equal(BackupReadMode.Snapshots, record.ReadMode);
         Assert.Equal(DiskSnapshotTags.Full, TagOf(request.Arguments));
         Assert.Equal([Documents, Photos], request.Folders);
         Assert.Equal([Cache, Cache + "-tmp"], request.Writable);
@@ -147,6 +148,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
         Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal(BackupReadMode.Mixed, RunEntry.FromBackup(record, null, null).ReadMode);
         Assert.Equal([Documents], record.DiskSnapshotsWorked?.Units);
         Assert.Equal(record.FinishedAt, record.DiskSnapshotsWorked?.At);
         Assert.Null(record.Message);
@@ -178,6 +180,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
         Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal(BackupReadMode.Live, record.ReadMode);
         Assert.Equal(Text.DiskSnapshotsUnavailable + " " + detail, record.DiskSnapshotFallback?.Reason);
         Assert.Null(record.Message);
         Assert.Null(record.DiskSnapshotsWorked);
@@ -553,6 +556,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         var pruneFailure = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotDeleteOldSnapshots, ResticCommand.FailureMessage(new ResticResult(1, string.Empty, "repository is locked")));
         Assert.Equal((BackupStatus.Complete, pruneFailure), (record.Status, record.Message));
+        Assert.Equal(BackupReadMode.HelperMissing, record.ReadMode);
         Assert.Equal(Text.DiskSnapshotHelperMissing, record.DiskSnapshotFallback?.Reason);
         var history = RunEntry.FromBackup(record, null, null);
         Assert.Equal(BackupStatus.Warn, history.Result);

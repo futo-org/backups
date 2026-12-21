@@ -71,11 +71,22 @@ public sealed record DiskSnapshotsWorked(
     [property: JsonPropertyName("at")] DateTimeOffset At,
     [property: JsonPropertyName("units")] IReadOnlyList<string> Units);
 
+[JsonConverter(typeof(JsonStringEnumConverter<BackupReadMode>))]
+public enum BackupReadMode
+{
+    [JsonStringEnumMemberName("live")] Live,
+    [JsonStringEnumMemberName("snapshots")] Snapshots,
+    [JsonStringEnumMemberName("mixed")] Mixed,
+    [JsonStringEnumMemberName("helper-missing")] HelperMissing,
+    [JsonStringEnumMemberName("disabled")] Disabled,
+}
+
 public sealed record RunRecord
 {
     [JsonPropertyName("startedAt")] public DateTimeOffset StartedAt { get; init; }
     [JsonPropertyName("finishedAt")] public DateTimeOffset FinishedAt { get; init; }
     [JsonPropertyName("status")] public BackupStatus Status { get; init; }
+    [JsonPropertyName("readMode")] public BackupReadMode? ReadMode { get; init; }
     [JsonPropertyName("snapshotId")] public string? SnapshotId { get; init; }
     [JsonPropertyName("filesNew")] public int? FilesNew { get; init; }
     [JsonPropertyName("dataAdded")] public long? DataAdded { get; init; }

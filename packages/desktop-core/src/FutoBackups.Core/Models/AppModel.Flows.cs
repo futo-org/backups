@@ -1561,7 +1561,7 @@ public sealed partial class AppModel
             SettleSnapshots();
             if (text is not null)
             {
-                _ = RefreshStorageAsync();
+                StorageRefresh = RefreshStorageAsync();
             }
 
             return;
@@ -1584,7 +1584,7 @@ public sealed partial class AppModel
         SettleSnapshots();
         if (shown)
         {
-            _ = RefreshStorageAsync();
+            StorageRefresh = RefreshStorageAsync();
         }
     }
 

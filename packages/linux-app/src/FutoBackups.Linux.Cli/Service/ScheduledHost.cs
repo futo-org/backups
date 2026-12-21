@@ -101,7 +101,11 @@ internal sealed partial class ScheduledHost(AccountHost host, string version, Fu
         {
             await set.SessionSettled.WaitAsync(terminal.Disconnected);
             var operation = new OperationHost(host, version, terminal, command);
-            if (command.Verb is Verbs.Backups or Verbs.BackupField) return await operation.List(set.Instances).SendAsync();
+            if (command.Verb is Verbs.Backups or Verbs.BackupField)
+            {
+                var list = await operation.ListAsync(set.Instances, terminal.Disconnected);
+                return await list.SendAsync();
+            }
             var instance = command.Has(Verbs.All) ? null : Select(command, set.Instances, operation.ChangesMachine || command.Verb == Verbs.Key);
             if (command.Verb == Verbs.Cancel) return await CancelAsync(instance!, terminal, command);
             if (!hasEngine) throw CommandFailure.Failed(Text.CliMissingHelpers);

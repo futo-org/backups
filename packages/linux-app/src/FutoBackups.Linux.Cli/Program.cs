@@ -38,7 +38,7 @@ using var scheduled = new ScheduledHost(host, version, diagnostics.StatusAsync, 
     new MachineHost(DBusConnection.System, null, Verbs.Executable, () => Text.StatusBackingUp, () => false,
         post, task => _ = ObserveAsync(task), host.Clock));
 var service = ServiceRuntime.System(host.Profile, version, scheduled, local.ExecuteAsync, terminal);
-var app = new CliApp(terminal, NativeUser.GetEffectiveUserId, version, service.RunAsync);
+var app = new CliApp(terminal, NativeUser.GetEffectiveUserId, version, service.RunAsync, host.Clock);
 return Dispatcher.Run(() => app.RunAsync(args, cancellation.Token));
 
 static async Task ObserveAsync(Task task) => await task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);

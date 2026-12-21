@@ -2,6 +2,8 @@ using System.Text;
 
 using FutoBackups.Core.State;
 using FutoBackups.Linux.Cli.Ipc;
+using FutoBackups.Linux.Cli.Service;
+using FutoBackups.Linux.Cli.Syntax;
 
 namespace FutoBackups.Linux.Cli.Output;
 
@@ -13,11 +15,14 @@ internal interface ITerminal
     Task<string?> ReadAsync(InputKind kind);
 }
 
-internal sealed class ConsoleTerminal(CancellationToken cancellation) : ITerminal
+internal sealed class ConsoleTerminal(CancellationToken cancellation) : ITerminal, IDashboardScreen
 {
     public TextWriter Output => Console.Out;
     public TextWriter Error => Console.Error;
     public bool Interactive => !Console.IsInputRedirected && !Console.IsErrorRedirected;
+    public bool Available => Interactive && !Console.IsOutputRedirected && Dashboard.Supports(Environment.GetEnvironmentVariable(Verbs.TerminalType));
+    public void UsePlainOutput() => Environment.SetEnvironmentVariable(Verbs.TerminalType, Verbs.Dumb);
+    public XenoAtom.Terminal.TerminalSession Open() => XenoAtom.Terminal.Terminal.Open(options: new() { EnableOsc52Clipboard = false });
     public Task<string?> ReadAsync(InputKind kind) => Task.Run(() => kind switch
     {
         InputKind.Hidden => HiddenLine(),

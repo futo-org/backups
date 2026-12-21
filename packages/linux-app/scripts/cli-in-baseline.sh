@@ -40,6 +40,8 @@ docker run --rm -v "$work:/work" -w /work/src/packages/linux-app \
   ' bash "$arch" "$version" "$rid"
 
 build=$work/src/packages/linux-app/build
+docker run --rm --network none -i -v "$build/publish-cli/$rid:/cli:ro" "$image" \
+  python3 - /cli/futo-backups-cli < "$app/scripts/cli-terminal-test.py"
 bash "$app/scripts/cli-smoke.sh" "$build/publish-cli/$rid" "$build/publish-helper/$rid" "$version"
 for dir in publish-cli symbols-cli publish-helper; do
   mkdir -p "$app/build/$dir"
