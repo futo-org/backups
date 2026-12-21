@@ -20,7 +20,7 @@ func volume(path string) (string, error) {
 	return fmt.Sprintf("%x/%x/%x", fs.Type, fs.Fsid.Val, st.Ino), nil
 }
 
-func nested(root string) (map[string]string, error) {
+func nested(root string, rules exclusions) (map[string]string, error) {
 	buf, err := os.ReadFile("/proc/self/mountinfo")
 	if err != nil {
 		return nil, err
@@ -33,7 +33,7 @@ func nested(root string) (map[string]string, error) {
 			continue
 		}
 		mount := unescape.Replace(fields[4])
-		if mount == root || !within(root, mount) {
+		if mount == root || !within(root, mount) || rules.skip(mount) {
 			continue
 		}
 		id, err := volume(mount)

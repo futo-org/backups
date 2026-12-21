@@ -110,7 +110,14 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
         }
         const { stdout } = await promisify(execFile)(
           guard,
-          ['check-sources', statePath, repositoryId, before, ...paths],
+          [
+            'check-sources',
+            statePath,
+            repositoryId,
+            before,
+            ...excludePaths.flatMap((path) => ['--exclude', path]),
+            ...paths,
+          ],
           {
             signal: ctx.signal,
           },
