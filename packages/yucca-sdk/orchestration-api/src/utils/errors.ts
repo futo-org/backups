@@ -1,6 +1,7 @@
 import {
   type ErrorMessage,
   ResticBackupCommandCouldNotReadSourceDataError,
+  ResticInterruptedError,
   TryParseError,
 } from '@futo-org/restic-wrapper';
 import { BadRequestException, ConflictException, HttpException, ServiceUnavailableException } from '@nestjs/common';
@@ -62,8 +63,12 @@ export class ShutdownInterruptedError extends Error {
   }
 }
 
+export type Interruption = LeadershipLostError | ShutdownInterruptedError;
+
 const isInterruption = (error: unknown) =>
   error instanceof LeadershipLostError || error instanceof ShutdownInterruptedError;
+
+const isIncomplete = (error: unknown) => isInterruption(error) || error instanceof ResticInterruptedError;
 
 export class TaskWarningsError extends AggregateError {
   constructor(errors: Error[]) {
@@ -103,7 +108,7 @@ export function getTaskStatus(error?: unknown): TaskStatus {
     return TaskStatus.Cancelled;
   }
 
-  if (isInterruption(error)) {
+  if (isIncomplete(error)) {
     return TaskStatus.Incomplete;
   }
 
@@ -123,7 +128,7 @@ export function getJobStatus(error?: unknown): JobStatus {
     return JobStatus.Cancelled;
   }
 
-  if (isInterruption(error)) {
+  if (isIncomplete(error)) {
     return JobStatus.Incomplete;
   }
 

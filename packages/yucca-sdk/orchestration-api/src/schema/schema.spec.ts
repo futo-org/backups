@@ -297,6 +297,7 @@ describe('Postgres orchestration schema', () => {
       { begin: () => Promise.resolve() } as never,
       new SupportContextRepository(),
       new DatabaseRepository(db, new StorageRepository(), LoggingRepository.create()),
+      { interruptBackups: () => {} } as never,
     );
     jobs.onModuleInit();
 

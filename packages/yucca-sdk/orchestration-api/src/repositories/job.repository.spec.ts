@@ -1,6 +1,8 @@
+import { jest } from '@jest/globals';
 import { Reflector } from '@nestjs/core';
 import { Job } from '../decorators.js';
 import { JobName } from '../enum.js';
+import { ShutdownInterruptedError } from '../utils/errors.js';
 import { JobRepository } from './job.repository.js';
 
 @Job({ name: JobName.RepositorySnapshotForget })
@@ -40,7 +42,7 @@ class RestoreFromPointJob {
 
 class PlainService {}
 
-const makeRepository = (metatypes: Array<new () => object>) => {
+const makeRepository = (metatypes: Array<new () => object>, restic = {}) => {
   const discovery = {
     getProviders: () => metatypes.map((metatype) => ({ metatype, instance: new metatype() })),
   };
@@ -59,6 +61,7 @@ const makeRepository = (metatypes: Array<new () => object>) => {
     {} as never,
     {} as never,
     {} as never,
+    restic as never,
   );
 };
 
@@ -125,9 +128,18 @@ describe(JobRepository.name, () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
 
     await expect((repository as unknown as { dispatch: () => Promise<void> }).dispatch()).resolves.toBeUndefined();
     expect(logged).toEqual([['Failed to dispatch jobs:', error]]);
+  });
+
+  it('hands a shutdown to the backups restic is still running', async () => {
+    const restic = { interruptBackups: jest.fn() };
+
+    await makeRepository([], restic).beforeApplicationShutdown();
+
+    expect(restic.interruptBackups).toHaveBeenCalledWith(expect.any(ShutdownInterruptedError));
   });
 });

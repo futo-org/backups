@@ -26,13 +26,29 @@ cd "$ROOT"
 
 PF_PIDS=()
 ORCH_PGID=""
-cleanup() {
-  echo "==> cleanup"
+stop_orchestrator() {
+  [ -n "$ORCH_PGID" ] || return 0
+  # orchestration-api runs restic-proxy in a process group of its own, so the
+  # proxies are found through their parent while that is still alive.
+  local group proxies=()
+  group=$(pgrep -d, -g "$ORCH_PGID" || true)
+  [ -z "$group" ] || mapfile -t proxies < <(pgrep -P "$group" || true)
   # Kill only what WE started (a broad pkill would take out the user's own
   # port-forwards). Signal the orchestrator's whole process group: it is a
   # mise->pnpm->ts-node tree, and killing just the head orphans the node process
   # holding :22676, which then breaks the next run.
-  [ -n "$ORCH_PGID" ] && kill -- "-$ORCH_PGID" 2>/dev/null || true
+  kill -- "-$ORCH_PGID" 2>/dev/null || true
+  # orchestration-api's shutdown waits for a running restic to save its progress.
+  for _ in $(seq 1 90); do
+    kill -0 -- "-$ORCH_PGID" "${proxies[@]}" 2>/dev/null || return 0
+    sleep 1
+  done
+  echo "orchestration-api did not stop within 90s, killing it" >&2
+  kill -KILL -- "-$ORCH_PGID" "${proxies[@]}" 2>/dev/null || true
+}
+cleanup() {
+  echo "==> cleanup"
+  stop_orchestrator
   for p in "${PF_PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done
   # Restore the in-cluster rest_url in the topology. If this run is SIGKILLed
   # the override survives — the next run reapplies + reverts it.

@@ -84,6 +84,9 @@ export class ResticProxy {
           .join(','),
       },
       stdio: ['ignore', 'inherit', 'inherit', 'pipe'],
+      // Keeps a signal to node's process group (docker stop, Ctrl-C) from taking the proxy away from a restic that is
+      // still saving its progress; the proxy exits once node closes the control channel.
+      detached: true,
     });
 
     const lines = createInterface({ input: child.stdio[RESTIC_PROXY_READY_FD] as Readable });

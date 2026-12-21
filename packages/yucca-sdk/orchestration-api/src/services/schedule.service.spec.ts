@@ -40,6 +40,7 @@ const createJobRepository = (db: Kysely<DB>, events = noEvents) =>
     {} as never,
     {} as never,
     {} as never,
+    { interruptBackups: () => {} } as never,
   );
 
 const createService = (
