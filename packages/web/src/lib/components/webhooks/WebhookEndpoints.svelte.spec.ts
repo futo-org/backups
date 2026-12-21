@@ -4,6 +4,7 @@ import {
   updateWebhookEndpoint,
   type WebhookEndpointDto,
 } from '@futo-org/backups-api-client';
+import { invalidateAll } from '$app/navigation';
 import { modalManager } from '@immich/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -119,6 +120,26 @@ describe('WebhookEndpoints', () => {
 
     await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(2));
     expect(show.mock.calls[1][1]).toEqual({ secret: 'whsec_secret' });
+  });
+
+  it('shows the signing secret even when refreshing the list fails', async () => {
+    vi.mocked(invalidateAll).mockRejectedValueOnce(new Error('offline'));
+    const show = vi
+      .spyOn(modalManager, 'show')
+      .mockResolvedValueOnce({
+        endpoint: endpoint({}),
+        secret: 'whsec_secret',
+      } as never)
+      .mockResolvedValueOnce(undefined as never);
+    await render(WebhookEndpoints, { endpoints: [] });
+
+    await page.getByRole('button', { name: 'Add webhook' }).click();
+
+    await vi.waitFor(() => expect(invalidateAll).toHaveBeenCalled());
+    expect(show.mock.calls[1]![1]).toEqual({ secret: 'whsec_secret' });
+    await expect
+      .element(page.getByText('Unable to refresh your webhooks.'))
+      .toBeVisible();
   });
 
   it('pauses an active webhook', async () => {

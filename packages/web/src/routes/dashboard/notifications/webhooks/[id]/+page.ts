@@ -6,13 +6,11 @@ import {
 import { error } from '@sveltejs/kit';
 
 export const load: PageLoad = async ({ fetch, params }) => {
-  const [{ endpoints }, deliveries] = await Promise.all([
-    listWebhookEndpoints({ fetch }),
-    listWebhookDeliveries(params.id, {}, { fetch }).catch(() => null),
-  ]);
+  const { endpoints } = await listWebhookEndpoints({ fetch });
   const endpoint = endpoints.find(({ id }) => id === params.id);
-  if (!endpoint || !deliveries) {
+  if (!endpoint) {
     error(404, 'Webhook not found');
   }
+  const deliveries = await listWebhookDeliveries(params.id, {}, { fetch });
   return { endpoint, deliveries };
 };

@@ -1,9 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
-import { CursorPaginationDto } from 'src/dto/api/pagination.dto.js';
 import {
   WebhookDeliveryDto,
   WebhookDeliveryListResponseDto,
+  WebhookDeliveryPaginationDto,
   WebhookEndpointCreateRequestDto,
   WebhookEndpointDto,
   WebhookEndpointListResponseDto,
@@ -131,7 +131,11 @@ export class WebhookEndpointService {
     return toDeliveryDto(delivery);
   }
 
-  async listDeliveries(auth: AuthDto, id: string, query: CursorPaginationDto): Promise<WebhookDeliveryListResponseDto> {
+  async listDeliveries(
+    auth: AuthDto,
+    id: string,
+    query: WebhookDeliveryPaginationDto,
+  ): Promise<WebhookDeliveryListResponseDto> {
     await this.getOwned(auth, id);
     const page = await this.webhooks.getDeliveries({
       endpointId: id,

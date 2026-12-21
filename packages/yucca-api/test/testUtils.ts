@@ -543,6 +543,42 @@ export const testUtils = {
       .execute();
   },
 
+  setWebhookPreviousSecretExpiresAt: (endpointId: string, previousSecretExpiresAt: Date) => {
+    return getDb()
+      .updateTable('webhookEndpoints')
+      .set({ previousSecretExpiresAt })
+      .where('id', '=', endpointId)
+      .execute();
+  },
+
+  createWebhookDeliveries: async (endpointId: string, createdAt: string[]) => {
+    const rows = await getDb()
+      .insertInto('webhookDeliveries')
+      .values(
+        createdAt.map((timestamp, index) => ({
+          endpointId,
+          messageId: `msg_seeded_${index}`,
+          eventType: 'webhook.test',
+          payload: { type: 'webhook.test' },
+          status: WebhookDeliveryStatus.Succeeded,
+          createdAt: sql<Date>`${timestamp}::timestamptz`,
+        })),
+      )
+      .returning('id')
+      .execute();
+    return rows.map(({ id }) => id);
+  },
+
+  waitFor: async (condition: () => boolean, timeoutMs = 5000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (!condition()) {
+      if (Date.now() > deadline) {
+        throw new Error('Timed out waiting for condition');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  },
+
   setWebhookFailingSince: (endpointId: string, failingSince: Date) => {
     return getDb().updateTable('webhookEndpoints').set({ failingSince }).where('id', '=', endpointId).execute();
   },

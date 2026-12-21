@@ -14,10 +14,10 @@ import {
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { ZodSerializerDto } from 'nestjs-zod';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
-import { CursorPaginationDto } from 'src/dto/api/pagination.dto.js';
 import {
   WebhookDeliveryDto,
   WebhookDeliveryListResponseDto,
+  WebhookDeliveryPaginationDto,
   WebhookEndpointCreateRequestDto,
   WebhookEndpointDto,
   WebhookEndpointListResponseDto,
@@ -103,7 +103,7 @@ export class WebhookController {
   listWebhookDeliveries(
     @Auth() auth: AuthDto,
     @Param('id', ParseUUIDPipe) id: string,
-    @Query() query: CursorPaginationDto,
+    @Query() query: WebhookDeliveryPaginationDto,
   ): Promise<WebhookDeliveryListResponseDto> {
     return this.webhooks.listDeliveries(auth, id, query);
   }

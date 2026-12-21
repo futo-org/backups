@@ -50,5 +50,8 @@ describe(signSvixPayload.name, () => {
     );
     expect(signature.split(' ')).toHaveLength(2);
     expect(verifySvixSignature({ ...headers, signature }, vector.body, vector.secret, at)).toBe(true);
+    expect(
+      verifySvixSignature({ ...headers, signature }, vector.body, 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', at),
+    ).toBe(true);
   });
 });

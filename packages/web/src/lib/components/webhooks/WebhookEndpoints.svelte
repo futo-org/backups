@@ -52,8 +52,12 @@
     if (!created || !("secret" in created)) {
       return;
     }
-    await invalidateAll();
     await modalManager.show(WebhookSecretModal, { secret: created.secret });
+    try {
+      await invalidateAll();
+    } catch (error) {
+      handleError(error, $t`Unable to refresh your webhooks.`);
+    }
   };
 
   const run = async (action: () => Promise<unknown>, failure: string) => {

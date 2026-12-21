@@ -58,21 +58,26 @@ export class WebhookDeliveryService {
       const outcome = await this.webhookService.send(delivery, delivery.messageId, delivery.payload);
       const now = new Date();
       if (outcome.ok) {
-        await this.webhooks.recordAttempt(delivery.id, {
+        const recorded = await this.webhooks.recordAttempt(delivery.id, delivery.attempts, {
           ...outcome,
           status: WebhookDeliveryStatus.Succeeded,
           nextAttemptAt: null,
         });
-        await this.webhooks.markHealthy(delivery.endpointId);
+        if (recorded) {
+          await this.webhooks.markHealthy(delivery.endpointId);
+        }
         return;
       }
 
       const delay = WEBHOOK_RETRY_DELAYS_MS[delivery.attempts - 1];
-      await this.webhooks.recordAttempt(delivery.id, {
+      const recorded = await this.webhooks.recordAttempt(delivery.id, delivery.attempts, {
         ...outcome,
         status: delay === undefined ? WebhookDeliveryStatus.Failed : WebhookDeliveryStatus.Pending,
         nextAttemptAt: delay === undefined ? null : new Date(now.getTime() + delay),
       });
+      if (!recorded) {
+        return;
+      }
       const disabled = await this.webhooks.markFailing(
         delivery.endpointId,
         now,

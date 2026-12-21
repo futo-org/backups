@@ -1,5 +1,6 @@
 import { isoDatetimeToDate, singleLineText } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
+import { DEFAULT_PAGE_SIZE } from 'src/dto/api/pagination.dto.js';
 import { WebhookEventType } from 'src/enum.js';
 import { WebhookDeliveryStatus, WebhookDisabledReason } from 'src/schema/enum.js';
 import { MAX_WEBHOOK_URL_LENGTH } from 'src/utils/webhookUrl.js';
@@ -75,6 +76,13 @@ const WebhookDeliverySchema = z
   })
   .meta({ id: 'WebhookDeliveryDto' });
 
+const WebhookDeliveryPaginationSchema = z
+  .object({
+    cursor: z.uuid().optional().describe('The nextCursor of the previous page'),
+    limit: z.string().regex(/^\d+$/).optional().meta({ default: DEFAULT_PAGE_SIZE }),
+  })
+  .meta({ id: 'WebhookDeliveryPaginationDto' });
+
 const WebhookDeliveryListResponseSchema = z
   .object({
     items: z.array(WebhookDeliverySchema),
@@ -89,5 +97,6 @@ export class WebhookEndpointUpdateRequestDto extends createZodDto(WebhookEndpoin
 export class WebhookEndpointSecretResponseDto extends createZodDto(WebhookEndpointSecretResponseSchema, {
   codec: true,
 }) {}
+export class WebhookDeliveryPaginationDto extends createZodDto(WebhookDeliveryPaginationSchema) {}
 export class WebhookDeliveryDto extends createZodDto(WebhookDeliverySchema, { codec: true }) {}
 export class WebhookDeliveryListResponseDto extends createZodDto(WebhookDeliveryListResponseSchema, { codec: true }) {}

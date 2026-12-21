@@ -22,15 +22,15 @@ An account can have up to 10 webhooks.
 
 ## Events
 
-| Event              | When                                                                                                                                |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `backup.started`   | A backup began                                                                                                                      |
-| `backup.succeeded` | A backup finished and saved every file                                                                                              |
-| `backup.warning`   | A backup finished but skipped some files                                                                                            |
-| `backup.failed`    | A backup failed and saved nothing new                                                                                               |
-| `backup.overdue`   | No backup succeeded by the time the app's schedule expected one, plus the wait you set for missed backups. Sent once per missed run |
-| `backup.recovered` | A backup succeeded after a `backup.overdue`                                                                                         |
-| `webhook.test`     | You selected **Send test event**                                                                                                    |
+| Event              | When                                                                                                                                                                          |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backup.started`   | A backup began                                                                                                                                                                |
+| `backup.succeeded` | A backup finished and saved every file                                                                                                                                        |
+| `backup.warning`   | A backup finished but skipped some files                                                                                                                                      |
+| `backup.failed`    | A backup failed and saved nothing new                                                                                                                                         |
+| `backup.overdue`   | No backup succeeded by the time the app's schedule expected one, plus the wait you set for missed backups. Sent once per overdue episode, until a successful backup clears it |
+| `backup.recovered` | A backup succeeded after a `backup.overdue`                                                                                                                                   |
+| `webhook.test`     | You selected **Send test event**                                                                                                                                              |
 
 Missed backups are detected only for apps that report their backup schedule.
 
@@ -53,7 +53,7 @@ Each request is a `POST` with a JSON body:
 }
 ```
 
-`data` always holds the `repository` and `connection`. The other fields depend on the event:
+For backup events, `data` always holds the `repository` and `connection`. A `webhook.test` event holds only `endpointId`. The other fields depend on the event:
 
 | Event                                                 | Fields                                                                               |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -62,7 +62,7 @@ Each request is a `POST` with a JSON body:
 | `backup.overdue`                                      | `overdueSince`, `lastSuccessfulBackup`, `cause`                                      |
 | `backup.recovered`                                    | `overdueSince`, `recoveredAt`                                                        |
 
-`cause` says what went wrong: `silent` (the app has not reported since `lastSeen`), `running` (a backup started at `startedAt` is still going), `failing` (with the number of `failures`), `cancelled` or `skipped` (with the number of `skips`).
+`cause` is an object whose `kind` says what went wrong, for example `{"kind": "failing", "failures": 2}`. `kind` is one of `silent` (the app has not reported since `lastSeen`), `running` (a backup started at `startedAt` is still going), `failing` (with the number of `failures`), `cancelled` or `skipped` (with the number of `skips`).
 
 ## Verify requests
 
@@ -93,7 +93,7 @@ To verify by hand, compute an HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<
 
 Reply with any `2xx` status within 15 seconds. Other statuses, timeouts and connection errors count as failures. Redirects are not followed.
 
-A failed delivery is retried after 5 seconds, 5 minutes, 30 minutes, 2 hours, 5 hours, 10 hours and 10 hours: 8 attempts over about a day. If every delivery to a webhook keeps failing for 5 days, the webhook is disabled and its pending deliveries are dropped. Fix the receiver, then select **Resume** from the webhook's menu.
+A failed backup-event delivery is retried after 5 seconds, 5 minutes, 30 minutes, 2 hours, 5 hours, 10 hours and 10 hours: 8 attempts over about a day. If every delivery to a webhook keeps failing for 5 days, the webhook is disabled and its pending deliveries are dropped. Fix the receiver, then select **Resume** from the webhook's menu. Test events are sent once and never retried; send another to try again.
 
 The delivery log keeps each request's payload, attempts, response status and the start of the response body for 30 days.
 

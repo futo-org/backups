@@ -63,24 +63,34 @@ export class WebhookService {
     data: Record<string, unknown> = {},
   ) {
     try {
-      const subject = await this.webhooks.getRepositorySubject(repositoryId, type);
-      if (!subject) {
-        return;
-      }
-
-      await this.webhooks.enqueue({
-        userId: subject.userId,
-        messageId: this.newMessageId(),
-        eventType: type,
-        payload: webhookPayload(type, occurredAt, {
-          repository: { id: subject.repositoryId, name: subject.repositoryName },
-          connection: { id: subject.connectionId, name: subject.connectionName, type: subject.connectionType },
-          ...data,
-        }),
-      });
+      await this.queueRepositoryEvent(repositoryId, type, occurredAt, data);
     } catch (error) {
       this.logger.error(error, `Failed to queue the ${type} webhook`);
     }
+  }
+
+  async queueRepositoryEvent(
+    repositoryId: string,
+    type: WebhookEventType,
+    occurredAt: Date,
+    data: Record<string, unknown>,
+    webhooks = this.webhooks,
+  ) {
+    const subject = await webhooks.getRepositorySubject(repositoryId, type);
+    if (!subject) {
+      return;
+    }
+
+    await webhooks.enqueue({
+      userId: subject.userId,
+      messageId: this.newMessageId(),
+      eventType: type,
+      payload: webhookPayload(type, occurredAt, {
+        repository: { id: subject.repositoryId, name: subject.repositoryName },
+        connection: { id: subject.connectionId, name: subject.connectionName, type: subject.connectionType },
+        ...data,
+      }),
+    });
   }
 
   async send(target: WebhookTarget, messageId: string, payload: unknown, now = new Date()): Promise<WebhookOutcome> {

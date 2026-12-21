@@ -249,12 +249,20 @@ export class WebhookRepository {
       .execute();
   }
 
-  async recordAttempt(id: string, { status, nextAttemptAt, responseStatus, responseBody, error }: WebhookAttempt) {
-    await this.db
+  async recordAttempt(
+    id: string,
+    claimedAttempt: number,
+    { status, nextAttemptAt, responseStatus, responseBody, error }: WebhookAttempt,
+  ) {
+    const row = await this.db
       .updateTable('webhookDeliveries')
       .set({ status, nextAttemptAt, responseStatus, responseBody, error })
       .where('id', '=', id)
-      .execute();
+      .where('attempts', '=', claimedAttempt)
+      .where('status', '=', WebhookDeliveryStatus.Pending)
+      .returning('id')
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   async markHealthy(endpointId: string) {
@@ -294,20 +302,18 @@ export class WebhookRepository {
       .selectFrom('webhookDeliveries')
       .select(deliveryColumns)
       .where('endpointId', '=', endpointId)
-      .$if(cursor !== undefined, (qb) => qb.where('createdAt', '<', new Date(cursor!)))
+      .$if(cursor !== undefined, (qb) =>
+        qb.where(
+          sql<boolean>`(${sql.ref('webhookDeliveries.createdAt')}, ${sql.ref('webhookDeliveries.id')}) < (
+            SELECT "createdAt", "id" FROM "webhookDeliveries" WHERE "id" = ${cursor} AND "endpointId" = ${endpointId}
+          )`,
+        ),
+      )
       .orderBy('createdAt', 'desc')
       .orderBy('id', 'desc')
       .limit(limit + 1)
       .execute();
-    return toCursorPage(rows, limit, (row) => row.createdAt.toISOString());
-  }
-
-  getDelivery(id: string) {
-    return this.db
-      .selectFrom('webhookDeliveries')
-      .select(deliveryColumns)
-      .where('id', '=', id)
-      .executeTakeFirstOrThrow();
+    return toCursorPage(rows, limit, (row) => row.id);
   }
 
   async deleteFinishedBefore(before: Date) {

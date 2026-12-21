@@ -84,8 +84,13 @@ export class BackupOverdueService {
     for (const candidate of await this.schedules.getOverdueCandidates()) {
       const repository = toScheduled(candidate);
       const since = overdueSince(repository, now);
-      if (since && (await this.schedules.markOverdue(candidate.repositoryId, since, overdueReference(repository)))) {
-        await this.publishOverdue(candidate, repository, since);
+      if (!since) {
+        continue;
+      }
+      try {
+        await this.startEpisode(candidate, repository, since);
+      } catch (error) {
+        this.logger.error(error, `Failed to mark repository ${candidate.repositoryId} overdue`);
       }
     }
 
@@ -104,13 +109,24 @@ export class BackupOverdueService {
     }
   }
 
-  private async publishOverdue(candidate: Candidate, repository: ScheduledRepository, since: Date) {
+  private async startEpisode(candidate: Candidate, repository: ScheduledRepository, since: Date) {
     const reference = overdueReference(repository);
     const attempts = await this.schedules.countAttemptsSince(candidate.repositoryId, reference);
-    await this.webhooks.publishRepositoryEvent(candidate.repositoryId, WebhookEventType.BackupOverdue, since, {
-      overdueSince: since,
-      lastSuccessfulBackup: repository.lastSuccessfulBackup,
-      cause: overdueCause(repository, attempts),
+    await this.schedules.withWebhooks(async (schedules, webhooks) => {
+      if (!(await schedules.markOverdue(candidate.repositoryId, since, reference))) {
+        return;
+      }
+      await this.webhooks.queueRepositoryEvent(
+        candidate.repositoryId,
+        WebhookEventType.BackupOverdue,
+        since,
+        {
+          overdueSince: since,
+          lastSuccessfulBackup: repository.lastSuccessfulBackup,
+          cause: overdueCause(repository, attempts),
+        },
+        webhooks,
+      );
     });
   }
 

@@ -30,6 +30,7 @@ describe('Webhooks (e2e)', () => {
   let receiverUrl: string;
   let received: Received[];
   let responseStatus: number;
+  let hold: Promise<void> | undefined;
 
   let user: { id: string };
   let session: { accessToken: string };
@@ -48,6 +49,15 @@ describe('Webhooks (e2e)', () => {
       .send(body)
       .expect(201);
     return created as { endpoint: { id: string; enabled: boolean }; secret: string };
+  };
+
+  const deliveryPage = async (endpointId: string, query: Record<string, string> = {}) => {
+    const { body } = await api()
+      .get(`/api/notifications/webhooks/${endpointId}/deliveries`)
+      .query(query)
+      .set('Cookie', cookie())
+      .expect(200);
+    return body as { items: { id: string }[]; nextCursor: string | null };
   };
 
   const deliveries = async (endpointId: string) => {
@@ -76,7 +86,8 @@ describe('Webhooks (e2e)', () => {
       req.on('data', (chunk: Buffer) => chunks.push(chunk));
       req.on('end', () => {
         received.push({ headers: req.headers, body: Buffer.concat(chunks) });
-        res.writeHead(responseStatus).end(responseStatus === 200 ? 'ok' : 'nope');
+        const status = responseStatus;
+        void (hold ?? Promise.resolve()).then(() => res.writeHead(status).end(status === 200 ? 'ok' : 'nope'));
       });
     });
     await new Promise<void>((resolve) => receiver.listen(0, '127.0.0.1', resolve));
@@ -107,6 +118,7 @@ describe('Webhooks (e2e)', () => {
   beforeEach(async () => {
     received = [];
     responseStatus = 200;
+    hold = undefined;
     await testUtils.resetDatabase();
     ({ user, session } = await testUtils.createUser());
     repository = await testUtils.createRepository(user.id);
@@ -295,6 +307,52 @@ describe('Webhooks (e2e)', () => {
       expect(signed.signature.split(' ')).toHaveLength(2);
       expect(verifySvixSignature(signed, body, rotated.secret)).toBe(true);
       expect(verifySvixSignature(signed, body, previous)).toBe(true);
+
+      await testUtils.setWebhookPreviousSecretExpiresAt(endpoint.id, new Date(Date.now() - 1000));
+      await api().post(`/api/notifications/webhooks/${endpoint.id}/test`).set('Cookie', cookie()).expect(201);
+
+      const expired = received[1]!;
+      const resigned = {
+        id: expired.headers['webhook-id'] as string,
+        timestamp: expired.headers['webhook-timestamp'] as string,
+        signature: expired.headers['webhook-signature'] as string,
+      };
+      expect(resigned.signature.split(' ')).toHaveLength(1);
+      expect(verifySvixSignature(resigned, expired.body, rotated.secret)).toBe(true);
+      expect(verifySvixSignature(resigned, expired.body, previous)).toBe(false);
+    });
+  });
+
+  describe('GET /notifications/webhooks/:id/deliveries', () => {
+    it('pages through deliveries sharing a timestamp or a millisecond without losing any', async () => {
+      const { endpoint } = await createEndpoint();
+      const created = await testUtils.createWebhookDeliveries(endpoint.id, [
+        '2026-12-20 10:00:00.000300+00',
+        '2026-12-20 10:00:00.000200+00',
+        '2026-12-20 10:00:00.000200+00',
+        '2026-12-20 10:00:00.000200+00',
+        '2026-12-20 10:00:00.000100+00',
+      ]);
+
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page = await deliveryPage(endpoint.id, { limit: '2', ...(cursor ? { cursor } : {}) });
+        seen.push(...page.items.map(({ id }) => id));
+        cursor = page.nextCursor;
+      } while (cursor);
+
+      expect(seen).toHaveLength(created.length);
+      expect(new Set(seen)).toEqual(new Set(created));
+    });
+
+    it('rejects a cursor that is not a delivery id', async () => {
+      const { endpoint } = await createEndpoint();
+      await api()
+        .get(`/api/notifications/webhooks/${endpoint.id}/deliveries`)
+        .query({ cursor: new Date().toISOString() })
+        .set('Cookie', cookie())
+        .expect(400);
     });
   });
 
@@ -400,23 +458,67 @@ describe('Webhooks (e2e)', () => {
       const { endpoint } = await createEndpoint();
       await api().post(`/api/metrics/submit/${repository.id}/backup/start`).set('Cookie', cookie()).expect(204);
 
-      await deliverDue();
-      let [delivery] = await deliveries(endpoint.id);
-      expect(delivery).toMatchObject({ status: 'pending', attempts: 1, error: 'HTTP 503' });
-      expect(new Date(delivery!.nextAttemptAt!).getTime()).toBeGreaterThan(Date.now());
+      const minute = 60_000;
+      const hour = 60 * minute;
+      const backoff = [5000, 5 * minute, 30 * minute, 2 * hour, 5 * hour, 10 * hour, 10 * hour];
+      expect(WEBHOOK_RETRY_DELAYS_MS).toEqual(backoff);
 
-      await deliverDue();
-      expect(received).toHaveLength(1);
-
-      for (let attempt = 2; attempt <= WEBHOOK_RETRY_DELAYS_MS.length + 1; attempt++) {
-        await makeDue(endpoint.id);
+      for (const [index, delay] of backoff.entries()) {
+        const before = Date.now();
         await deliverDue();
+        const after = Date.now();
+
+        const [delivery] = await deliveries(endpoint.id);
+        expect(delivery).toMatchObject({ status: 'pending', attempts: index + 1, error: 'HTTP 503' });
+        const next = new Date(delivery!.nextAttemptAt!).getTime();
+        expect(next).toBeGreaterThanOrEqual(before + delay);
+        expect(next).toBeLessThanOrEqual(after + delay);
+
+        if (index === 0) {
+          await deliverDue();
+          expect(received).toHaveLength(1);
+        }
+        await makeDue(endpoint.id);
       }
 
-      [delivery] = await deliveries(endpoint.id);
-      expect(delivery).toMatchObject({ status: 'failed', attempts: WEBHOOK_RETRY_DELAYS_MS.length + 1 });
+      await deliverDue();
+
+      const [delivery] = await deliveries(endpoint.id);
+      expect(delivery).toMatchObject({ status: 'failed', attempts: backoff.length + 1 });
       expect(delivery!.nextAttemptAt).toBeNull();
-      expect(received).toHaveLength(WEBHOOK_RETRY_DELAYS_MS.length + 1);
+      expect(received).toHaveLength(backoff.length + 1);
+    });
+
+    it('keeps a delivery abandoned by a pause during its attempt', async () => {
+      responseStatus = 500;
+      let release!: () => void;
+      hold = new Promise((resolve) => (release = resolve));
+      const { endpoint } = await createEndpoint();
+      await api().post(`/api/metrics/submit/${repository.id}/backup/start`).set('Cookie', cookie()).expect(204);
+
+      const delivering = deliverDue();
+      await testUtils.waitFor(() => received.length === 1);
+      await api()
+        .patch(`/api/notifications/webhooks/${endpoint.id}`)
+        .set('Cookie', cookie())
+        .send({ enabled: false })
+        .expect(200);
+      release();
+      await delivering;
+
+      await api()
+        .patch(`/api/notifications/webhooks/${endpoint.id}`)
+        .set('Cookie', cookie())
+        .send({ enabled: true })
+        .expect(200);
+      await makeDue(endpoint.id);
+      await deliverDue();
+
+      const [delivery] = await deliveries(endpoint.id);
+      expect(delivery).toMatchObject({ status: 'failed', error: 'The endpoint was disabled', nextAttemptAt: null });
+      expect(received).toHaveLength(1);
+      const { body } = await api().get('/api/notifications/webhooks').set('Cookie', cookie()).expect(200);
+      expect(body.endpoints[0]).toMatchObject({ failingSince: null });
     });
 
     it('disables an endpoint that kept failing for 5 days and abandons its queue', async () => {
