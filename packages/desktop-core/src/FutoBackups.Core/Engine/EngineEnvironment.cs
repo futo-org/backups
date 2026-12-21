@@ -21,6 +21,8 @@ public sealed record EngineEnvironment(
 {
     public DesktopPlatform Platform { get; init; } = DesktopPlatform.Current;
 
+    public SourceGuard? SourceGuard { get; init; }
+
     public string AppVersion { get; init; } = "dev";
 
     public TimeSpan TelemetryTimeout { get; init; } = TimeSpan.FromSeconds(10);

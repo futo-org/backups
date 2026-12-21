@@ -251,6 +251,8 @@ public sealed partial class BackupEngine : IBackupEngine
             cancellation.ThrowIfCancellationRequested();
             var folders = config.Folders.ToList();
             excludes = Exclusions.EndingWith(await Task.Run(() => Environment.AlwaysExcluded(folders), cancellation), config.Excludes, Style);
+            var guard = Environment.SourceGuard;
+            var before = guard is null ? null : await guard.CheckAsync(repositoryId, folders, excludes, "-", cancellation);
             cloudOnlyScan = Task.Run(() => Environment.CloudOnlyScanner.Scan(folders, excludes, scanCancellation.Token), CancellationToken.None);
             void ReadLive(string code, string text)
             {
@@ -405,6 +407,11 @@ public sealed partial class BackupEngine : IBackupEngine
                 var detail = ResticCommand.FailureMessage(result);
                 message = ErrorMessage.ResticText(detail, config.ServerDisplayName);
                 failureDetail = detail;
+            }
+
+            if (status == BackupStatus.Complete && guard is not null && before is not null)
+            {
+                await guard.CheckAsync(repositoryId, folders, excludes, before, cancellation);
             }
 
             var pruneInterrupted = false;

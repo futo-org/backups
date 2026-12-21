@@ -1,5 +1,7 @@
 import { ResticBackupCommandCouldNotReadSourceDataError } from '@futo-org/restic-wrapper';
 import { NotFoundException } from '@nestjs/common';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { Job } from '../decorators.js';
 import { JobName, TaskStatus } from '../enum.js';
 import type { ResticKey, ResticPlacement } from '../repositories/config.repository.js';
@@ -12,7 +14,7 @@ import { ResticRepository } from '../repositories/restic.repository.js';
 import { RepositoryService } from '../services/repository.service.js';
 import { TelemetryService } from '../services/telemetry.service.js';
 import { assertWritable, getTaskStatus, ScopedExcludesUnsupportedError, TaskWarningsError } from '../utils/errors.js';
-import { buildExcludeScopes, hasExclusions, isWithin } from '../utils/exclude.js';
+import { buildExcludeScopes, escapeGlob, hasExclusions, isWithin } from '../utils/exclude.js';
 import { getSelectedImmichLibraries } from '../utils/immich.js';
 import type { JobHandler } from '../utils/types.js';
 import { JobContext } from './jobContext.js';
@@ -101,6 +103,33 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
         includedStatePath: pathsIncludeState ? statePath : undefined,
         skipKnownDirectories: scopedExcludes,
       });
+      const guard = process.env.YUCCA_SOURCE_GUARD;
+      const checkSources = async (before: string) => {
+        if (!guard) {
+          return;
+        }
+        const { stdout } = await promisify(execFile)(
+          guard,
+          [
+            'check-sources',
+            statePath,
+            repositoryId,
+            before,
+            ...excludePaths.flatMap((path) => ['--exclude', escapeGlob(path)]),
+            ...paths,
+          ],
+          {
+            signal: ctx.signal,
+          },
+        );
+        const stamp = stdout.trim();
+        if (!/^[a-f0-9]{64}$/.test(stamp)) {
+          throw new Error('Could not verify backup sources');
+        }
+        return stamp;
+      };
+      const before = await checkSources('-');
+
       if (databaseHooks && dumpDatabase) {
         this.telemetry.submitStructuredLog('Creating database backup', {
           repositoryId,
@@ -168,6 +197,10 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
 
           warnings.push(new Error(`Database backup cleanup failed: ${error}`, { cause: error }));
         }
+      }
+
+      if (before && warnings.length === 0) {
+        await checkSources(before);
       }
 
       if (retentionPolicy && warnings.length === 0) {

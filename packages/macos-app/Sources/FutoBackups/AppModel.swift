@@ -152,6 +152,9 @@ final class AppModel {
           home: home,
           processorCount: ProcessInfo.processInfo.activeProcessorCount,
           now: { Date() },
+          sourceGuard: SourceGuard(
+            helper: ResticRunner(executable: proxyURL),
+            stateDirectory: ConfigStore.standard().fileURL.deletingLastPathComponent()),
           appVersion: appVersion,
           diskSnapshots: TimeMachineSnapshots.live(),
           snapshotDirectory: snapshotDirectory,

@@ -15,6 +15,7 @@ import (
 	"restic-proxy/internal/ipc"
 	"restic-proxy/internal/meta"
 	"restic-proxy/internal/proxy"
+	"restic-proxy/internal/sources"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/hlog"
@@ -22,6 +23,15 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "check-sources" {
+		stamp, err := sources.Check(os.Args[2:])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println(stamp)
+		return
+	}
 	zerolog.TimeFieldFormat = time.RFC3339
 	zerolog.TimestampFunc = func() time.Time { return time.Now().UTC() }
 

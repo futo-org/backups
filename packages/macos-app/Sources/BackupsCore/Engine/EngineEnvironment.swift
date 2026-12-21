@@ -12,6 +12,7 @@ public struct EngineEnvironment: Sendable {
   public var processorCount: Int
   public var now: @Sendable () -> Date
   public var elapsedNow: @Sendable () -> ContinuousClock.Instant
+  public var sourceGuard: SourceGuard?
   public var appVersion: String
   public var telemetryTimeout: Duration
   public var diskSnapshots: any DiskSnapshotting
@@ -39,6 +40,7 @@ public struct EngineEnvironment: Sendable {
     processorCount: Int,
     now: @escaping @Sendable () -> Date,
     elapsedNow: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
+    sourceGuard: SourceGuard? = nil,
     appVersion: String = "dev",
     telemetryTimeout: Duration = .seconds(10),
     diskSnapshots: any DiskSnapshotting = UnavailableDiskSnapshots(),
@@ -67,6 +69,7 @@ public struct EngineEnvironment: Sendable {
     self.processorCount = processorCount
     self.now = now
     self.elapsedNow = elapsedNow
+    self.sourceGuard = sourceGuard
     self.appVersion = appVersion
     self.telemetryTimeout = telemetryTimeout
     self.diskSnapshots = diskSnapshots
