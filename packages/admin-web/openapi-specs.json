@@ -576,6 +576,39 @@
         ]
       }
     },
+    "/api/user/{id}/account-deletion": {
+      "post": {
+        "operationId": "deleteUserAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserAccountDeletionRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "User"
+        ]
+      }
+    },
     "/api/user/{id}/discord": {
       "put": {
         "operationId": "linkUserDiscord",
@@ -4652,6 +4685,14 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "deletionRequestedAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "Set once staff asked to delete the account and its data",
+            "nullable": true
           }
         },
         "required": [
@@ -4660,7 +4701,8 @@
           "name",
           "email",
           "disabled",
-          "createdAt"
+          "createdAt",
+          "deletionRequestedAt"
         ]
       },
       "UserListResponseDto": {
@@ -4741,6 +4783,24 @@
         },
         "required": [
           "user"
+        ]
+      },
+      "UserAccountDeletionRequestDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "deleteFromAuthProvider": {
+            "type": "boolean",
+            "description": "Also delete the account at the identity provider (Clerk)"
+          }
+        },
+        "required": [
+          "reason",
+          "deleteFromAuthProvider"
         ]
       },
       "UserDiscordLinkRequestDto": {

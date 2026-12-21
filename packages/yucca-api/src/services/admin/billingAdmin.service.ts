@@ -57,6 +57,41 @@ export class BillingAdminService {
     await this.sync.syncSubscription(id, 'staff billing operation');
   }
 
+  async closeForAccountDeletion(request: StaffRequest) {
+    const customer = await this.customers.getCustomerByUser(request.userId);
+    if (!customer) {
+      return;
+    }
+
+    const checkouts = await this.customers.getOpenCheckouts(customer.id);
+    const subscription = await this.subscriptions.getLatestSubscription(customer.id);
+    const openSubscription = isOpen(subscription) ? subscription : undefined;
+    if (checkouts.length === 0 && !openSubscription) {
+      return;
+    }
+
+    if (!this.provider.isEnabled() || customer.provider !== this.provider.name) {
+      throw new ConflictException('This user has open billing that cannot be closed from here');
+    }
+
+    for (const checkout of checkouts) {
+      await this.provider.closeCheckout(checkout.providerCheckoutId);
+      await this.customers.markCheckoutClosed(checkout.id);
+    }
+
+    if (!openSubscription) {
+      return;
+    }
+
+    await this.subscriptions.recordStaffAction(request.userId, {
+      staffSub: request.staffSub,
+      reason: request.reason,
+      billingAction: BillingStaffAction.CancelNow,
+    });
+    await this.provider.cancelNowAndInvoice(openSubscription.providerSubscriptionId);
+    await this.sync.syncSubscription(openSubscription.providerSubscriptionId, 'staff billing operation');
+  }
+
   async reactivate(request: StaffRequest) {
     await this.getOpenSubscriptionId(await this.record(request, BillingStaffAction.Reactivate));
     await this.sync.keep(request.userId);

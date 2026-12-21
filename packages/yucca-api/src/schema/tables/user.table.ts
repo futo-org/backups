@@ -19,4 +19,7 @@ export class UserTable {
 
   @Column({ type: 'timestamp with time zone', default: () => 'now()' })
   createdAt!: Generated<Date>;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  deletionRequestedAt!: Date | null;
 }

@@ -40,6 +40,7 @@ import { BillingProviderRepository } from 'src/repositories/billingProvider.repo
 import { BillingProviderStripeRepository } from 'src/repositories/billingProviderStripe.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
+import { ClerkRepository } from 'src/repositories/clerk.repository.js';
 import { ColumboRepository } from 'src/repositories/columbo.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
@@ -129,6 +130,10 @@ export const providers: Provider[] = [
         hybridPrivateKey: adminEnv.RESTIC_JWT_HYBRID_PRIVATE_KEY,
         expiresIn: adminEnv.RESTIC_JWT_EXPIRES_IN,
       }),
+  },
+  {
+    provide: ClerkRepository,
+    useFactory: () => new ClerkRepository(adminEnv.CLERK_SECRET_KEY),
   },
   ColumboRepository,
   DatabaseRepository,

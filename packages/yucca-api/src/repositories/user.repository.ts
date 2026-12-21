@@ -6,9 +6,11 @@ import { InjectKysely } from 'nestjs-kysely';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { DiscordRepository } from 'src/repositories/discord.repository.js';
 import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
+import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { inTransaction } from 'src/repositories/transaction.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
 import { DB } from 'src/schema/index.js';
+import { AuditLogTable } from 'src/schema/tables/auditLog.table.js';
 import { UserTable } from 'src/schema/tables/user.table.js';
 import { toCursorPage } from 'src/utils/pagination.js';
 
@@ -227,20 +229,53 @@ export class UserRepository {
       .executeTakeFirst();
   }
 
-  delete(id: string) {
+  requestDeletion(id: string, audit: Insertable<AuditLogTable>) {
     return this.db.transaction().execute(async (transaction) => {
       await transaction
-        .updateTable('storageOfferClaims')
-        .set({ emailTemplate: null, emailDueAt: null })
-        .where('userId', '=', id)
+        .updateTable('users')
+        .set((eb) => ({ disabled: true, deletionRequestedAt: eb.fn.coalesce('deletionRequestedAt', sql<Date>`now()`) }))
+        .where('id', '=', id)
         .execute();
-      await transaction.deleteFrom('users').where('id', '=', id).execute();
-      await transaction
-        .updateTable('billingAccountMemberHistory')
-        .set({ leftAt: new Date() })
-        .where((eb) => eb.or([eb('userId', '=', id), eb('ownerId', '=', id)]))
-        .where('leftAt', 'is', null)
-        .execute();
+      await transaction.deleteFrom('sessions').where('userId', '=', id).execute();
+      await transaction.insertInto('auditLog').values(audit).execute();
     });
+  }
+
+  getDueForDeletion(requestedBefore: Date) {
+    return this.db
+      .selectFrom('users')
+      .select('id')
+      .where('deletionRequestedAt', '<=', requestedBefore)
+      .orderBy('deletionRequestedAt')
+      .execute();
+  }
+
+  delete(id: string) {
+    return this.db.transaction().execute((transaction) => new UserRepository(transaction).deleteRows(id));
+  }
+
+  deleteAccount(id: string, purgedRepositoryIds: string[]) {
+    return this.db.transaction().execute(async (transaction) => {
+      if (purgedRepositoryIds.length > 0) {
+        await new RepositoryRepository(transaction).recordFinalMeterReadings(purgedRepositoryIds);
+        await transaction.deleteFrom('repositories').where('id', 'in', purgedRepositoryIds).execute();
+      }
+      await new UserRepository(transaction).deleteRows(id);
+    });
+  }
+
+  private async deleteRows(id: string) {
+    await this.db
+      .updateTable('storageOfferClaims')
+      .set({ emailTemplate: null, emailDueAt: null })
+      .where('userId', '=', id)
+      .execute();
+    await this.db.deleteFrom('users').where('id', '=', id).execute();
+    await this.db
+      .updateTable('billingAccountMemberHistory')
+      .set({ leftAt: new Date() })
+      .where((eb) => eb.or([eb('userId', '=', id), eb('ownerId', '=', id)]))
+      .where('leftAt', 'is', null)
+      .execute();
   }
 }

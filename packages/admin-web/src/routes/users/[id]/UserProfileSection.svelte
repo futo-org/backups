@@ -35,6 +35,6 @@
       {formatRelative(user.createdAt)}
     </dd>
     <dt class="text-gray-500 dark:text-gray-400">Status</dt>
-    <dd><UserStatusBadge disabled={user.disabled} /></dd>
+    <dd><UserStatusBadge disabled={user.disabled} deletionRequestedAt={user.deletionRequestedAt} /></dd>
   </dl>
 </UserSection>
