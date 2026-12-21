@@ -1061,7 +1061,7 @@
   <data name="CliNextBackupTime" xml:space="preserve"><value>  Next backup {0}</value><comment>Linux</comment></data>
   <data name="CliBackupOverdue" xml:space="preserve"><value>  Backup overdue since {0}</value><comment>Linux</comment></data>
   <data name="CliDaemonHelp" xml:space="preserve"><value>Run the background service and schedule backups.</value><comment>Linux</comment></data>
-  <data name="CliFollowHelp" xml:space="preserve"><value>Keep showing status while the service is running.</value><comment>Linux</comment></data>
+  <data name="CliFollowHelp" xml:space="preserve"><value>Watch status live. Use --json or --non-interactive for line-by-line updates.</value><comment>Linux</comment></data>
   <data name="CliDetachHelp" xml:space="preserve"><value>Queue the backup in the service and return immediately.</value><comment>Linux</comment></data>
   <data name="CliCancelHelp" xml:space="preserve"><value>Cancel the selected backup or restore in the service.</value><comment>Linux</comment></data>
   <data name="CliStartServiceHelp" xml:space="preserve"><value>Enable and start the background service after setup.</value><comment>Linux</comment></data>
@@ -1085,4 +1085,114 @@
   <data name="CliSourceSnapshots" xml:space="preserve"><value>Read files from disk snapshots.</value><comment>Linux</comment></data>
   <data name="CliSourceMissing" xml:space="preserve"><value>Read live files because the optional disk snapshot helper was unavailable.</value><comment>Linux</comment></data>
   <data name="CliSourceDisabled" xml:space="preserve"><value>Read live files because disk snapshots were turned off.</value><comment>Linux</comment></data>
+  <data name="CliDashboardHelp" xml:space="preserve"><value>Open the backup manager, optionally for one backup with -b NAME.</value><comment>Linux</comment></data>
+  <data name="CliDashboardPending" xml:space="preserve"><value>Connecting to the backup service…</value><comment>Linux</comment></data>
+  <data name="CliTuiHelp" xml:space="preserve"><value>Open the interactive backup manager. This is the default in a compatible terminal when no command is given.</value><comment>Linux</comment></data>
+  <data name="CliTuiReturn" xml:space="preserve"><value>Press Enter to return to the backup manager.</value><comment>Linux</comment></data>
+  <data name="CliTuiDisconnected" xml:space="preserve"><value>Live updates stopped. Press F5 to reconnect.</value><comment>Linux</comment></data>
+  <data name="CliTuiOffline" xml:space="preserve"><value>Local view   ·   F5 refresh</value><comment>Linux</comment></data>
+  <data name="CliTuiLoading" xml:space="preserve"><value>Loading…</value><comment>Linux</comment></data>
+  <data name="CliTuiReady" xml:space="preserve"><value>Live updates on</value><comment>Linux</comment></data>
+  <data name="CliTuiBrand" xml:space="preserve"><value> FUTO Backups </value><comment>Linux</comment></data>
+  <data name="CliTuiOverview" xml:space="preserve"><value>1 Backups</value><comment>Linux</comment></data>
+  <data name="CliTuiHistory" xml:space="preserve"><value>2 History</value><comment>Linux</comment></data>
+  <data name="CliTuiSnapshots" xml:space="preserve"><value>3 Snapshots</value><comment>Linux</comment></data>
+  <data name="CliTuiSettings" xml:space="preserve"><value>4 Settings</value><comment>Linux</comment></data>
+  <data name="CliTuiDoctor" xml:space="preserve"><value>5 Doctor</value><comment>Linux</comment></data>
+  <data name="CliTuiTools" xml:space="preserve"><value>6 Account</value><comment>Linux</comment></data>
+  <data name="CliTuiService" xml:space="preserve"><value>Service {0}   ·   Helper {1} </value><comment>Linux</comment></data>
+  <data name="CliTuiList" xml:space="preserve"><value>Backups</value><comment>Linux</comment></data>
+  <data name="CliTuiHistoryTitle" xml:space="preserve"><value>Recent runs   ·   {0}</value><comment>Linux</comment></data>
+  <data name="CliTuiSnapshotsTitle" xml:space="preserve"><value>Saved snapshots   ·   {0}</value><comment>Linux</comment></data>
+  <data name="CliTuiSettingsTitle" xml:space="preserve"><value>Configuration   ·   {0}</value><comment>Linux</comment></data>
+  <data name="CliTuiDoctorTitle" xml:space="preserve"><value>System checks</value><comment>Linux</comment></data>
+  <data name="CliTuiAccountTitle" xml:space="preserve"><value>Account and setup</value><comment>Linux</comment></data>
+  <data name="CliTuiNav" xml:space="preserve"><value> 1–6 Views   ↑↓ Select   Enter Open   F5 Refresh   ? Help   Q Quit</value><comment>Linux</comment></data>
+  <data name="CliTuiCompact" xml:space="preserve"><value> 1–6 View  Enter Open  ? Help  Q Quit</value><comment>Linux</comment></data>
+  <data name="CliTuiActions" xml:space="preserve"><value>R Run  P Pause/resume  C Cancel  A Add</value><comment>Linux</comment></data>
+  <data name="CliTuiSnapshotKeys" xml:space="preserve"><value>Enter Browse  Backspace Up  R Restore</value><comment>Linux</comment></data>
+  <data name="CliTuiSetupKeys" xml:space="preserve"><value>Enter Set up   L Sign in   5 Doctor</value><comment>Linux</comment></data>
+  <data name="CliTuiDetailKeys" xml:space="preserve"><value>Enter Details    Esc Back</value><comment>Linux</comment></data>
+  <data name="CliTuiSetup" xml:space="preserve"><value>Set up backups</value><comment>Linux</comment></data>
+  <data name="CliTuiLogin" xml:space="preserve"><value>Sign in or check account</value><comment>Linux</comment></data>
+  <data name="CliTuiLogout" xml:space="preserve"><value>Sign out</value><comment>Linux</comment></data>
+  <data name="CliTuiVerify" xml:space="preserve"><value>Verify saved recovery key</value><comment>Linux</comment></data>
+  <data name="CliTuiAdd" xml:space="preserve"><value>Add a backup</value><comment>Linux</comment></data>
+  <data name="CliTuiCurrent" xml:space="preserve"><value>  {0}   ·   {1}</value><comment>Linux</comment></data>
+  <data name="CliTuiPercent" xml:space="preserve"><value>{0:0.#}%</value><comment>Linux</comment></data>
+  <data name="CliTuiNext" xml:space="preserve"><value>  Next   {0}</value><comment>Linux</comment></data>
+  <data name="CliTuiLast" xml:space="preserve"><value>  Last   {0}   ·   {1}</value><comment>Linux</comment></data>
+  <data name="CliTuiTips" xml:space="preserve"><value>Use the arrow keys to select a backup. Choose a view with 1–6 or the left and right arrows. Enter opens the selected item. F5 reloads the current view. Esc goes back. Q exits the manager. Jobs accepted by the service keep running.</value><comment>Linux</comment></data>
+  <data name="CliTuiHelpTitle" xml:space="preserve"><value>Keyboard guide</value><comment>Linux</comment></data>
+  <data name="CliTuiCancel" xml:space="preserve"><value>Cancel</value><comment>Linux</comment></data>
+  <data name="CliTuiContinue" xml:space="preserve"><value>Continue</value><comment>Linux</comment></data>
+  <data name="CliTuiConfirm" xml:space="preserve"><value>Confirm</value><comment>Linux</comment></data>
+  <data name="CliTuiClose" xml:space="preserve"><value>Close</value><comment>Linux</comment></data>
+  <data name="CliTuiNotSelected" xml:space="preserve"><value>Choose a backup on the Backups tab first.</value><comment>Linux</comment></data>
+  <data name="CliTuiBusy" xml:space="preserve"><value>A command is still running.</value><comment>Linux</comment></data>
+  <data name="CliTuiChanged" xml:space="preserve"><value>Saved changes to {0}.</value><comment>Linux</comment></data>
+  <data name="CliTuiRun" xml:space="preserve"><value>Run the backup “{0}” now?</value><comment>Linux</comment></data>
+  <data name="CliTuiPause" xml:space="preserve"><value>Pause scheduled runs of “{0}”?</value><comment>Linux</comment></data>
+  <data name="CliTuiResume" xml:space="preserve"><value>Resume scheduled runs of “{0}”?</value><comment>Linux</comment></data>
+  <data name="CliTuiStop" xml:space="preserve"><value>Cancel the running or queued job for “{0}”?</value><comment>Linux</comment></data>
+  <data name="CliTuiSignOut" xml:space="preserve"><value>Sign out of this machine’s account? This affects every backup.</value><comment>Linux</comment></data>
+  <data name="CliTuiPending" xml:space="preserve"><value>Working on {0}…</value><comment>Linux</comment></data>
+  <data name="CliTuiChoose" xml:space="preserve"><value>Actions for {0}</value><comment>Linux</comment></data>
+  <data name="CliTuiRunNow" xml:space="preserve"><value>Run now</value><comment>Linux</comment></data>
+  <data name="CliTuiStopJob" xml:space="preserve"><value>Cancel job</value><comment>Linux</comment></data>
+  <data name="CliTuiPauseJobs" xml:space="preserve"><value>Pause schedule</value><comment>Linux</comment></data>
+  <data name="CliTuiResumeJobs" xml:space="preserve"><value>Resume schedule</value><comment>Linux</comment></data>
+  <data name="CliTuiNeedsSetup" xml:space="preserve"><value>Press Enter to set up your first backup.</value><comment>Linux</comment></data>
+  <data name="CliTuiViewRun" xml:space="preserve"><value>{0}   {1}   {2}</value><comment>Linux</comment></data>
+  <data name="CliTuiPrompt" xml:space="preserve"><value>Enter a value to continue.</value><comment>Linux</comment></data>
+  <data name="CliTuiCount" xml:space="preserve"><value>{0} running  /  {1} total</value><comment>Linux</comment></data>
+  <data name="CliTuiDestination" xml:space="preserve"><value>Restore destination</value><comment>Linux</comment></data>
+  <data name="CliTuiRestoreAsk" xml:space="preserve"><value>Restore {0} from {1} ({2}) into {3}? Use an empty destination folder.</value><comment>Linux</comment></data>
+  <data name="CliTuiSnapshot" xml:space="preserve"><value>Snapshot {0}   ·   {1}</value><comment>Linux</comment></data>
+  <data name="CliTuiWhole" xml:space="preserve"><value>the entire snapshot</value><comment>Linux</comment></data>
+  <data name="CliTuiSettingsHint" xml:space="preserve"><value>Transfer limits apply to all backups.</value><comment>Linux</comment></data>
+  <data name="CliTuiRestoreSuccess" xml:space="preserve"><value>Restore completed for {0}.</value><comment>Linux</comment></data>
+  <data name="CliTuiFile" xml:space="preserve"><value>{0}   {1}   {2}</value><comment>Linux</comment></data>
+  <data name="CliTuiFolderTitle" xml:space="preserve"><value>Add a folder</value><comment>Linux</comment></data>
+  <data name="CliTuiRemoveFolder" xml:space="preserve"><value>Remove folder   {0}</value><comment>Linux</comment></data>
+  <data name="CliTuiRemovePattern" xml:space="preserve"><value>Remove exclusion   {0}</value><comment>Linux</comment></data>
+  <data name="CliTuiAddPattern" xml:space="preserve"><value>Add an exclusion</value><comment>Linux</comment></data>
+  <data name="CliTuiFolderTip" xml:space="preserve"><value>Enter the absolute path of an existing folder.</value><comment>Linux</comment></data>
+  <data name="CliTuiExclusionTip" xml:space="preserve"><value>Enter the path or exclusion pattern.</value><comment>Linux</comment></data>
+  <data name="CliTuiChange" xml:space="preserve"><value>Apply “{0}” to {1}?</value><comment>Linux</comment></data>
+  <data name="CliTuiEditSchedule" xml:space="preserve"><value>Schedule   {0}</value><comment>Linux</comment></data>
+  <data name="CliTuiScheduleTip" xml:space="preserve"><value>Use hourly, daily@02:00, weekly@mon@02:00, cron@EXPRESSION or manual.</value><comment>Linux</comment></data>
+  <data name="CliTuiEditRetention" xml:space="preserve"><value>Retention   {0}</value><comment>Linux</comment></data>
+  <data name="CliTuiRetentionAsk" xml:space="preserve"><value>Use {0} for “{1}”? A shorter retention policy may permanently delete older snapshots on a future run.</value><comment>Linux</comment></data>
+  <data name="CliTuiThrottleTip" xml:space="preserve"><value>Use a limit in KB/s or off. This replaces any quiet hours.</value><comment>Linux</comment></data>
+  <data name="CliTuiDisk" xml:space="preserve"><value>Use disk snapshots   {0}</value><comment>Linux</comment></data>
+  <data name="CliTuiFlows" xml:space="preserve"><value>Setup and sign-in open CLI prompts.</value><comment>Linux</comment></data>
+  <data name="CliTuiRunFail" xml:space="preserve"><value>Job finished with warnings. Check History for details.</value><comment>Linux</comment></data>
+  <data name="CliTuiSupport" xml:space="preserve"><value>Collect local support logs for the next run</value><comment>Linux</comment></data>
+  <data name="CliTuiSupportOff" xml:space="preserve"><value>Stop collecting support logs</value><comment>Linux</comment></data>
+  <data name="CliTuiLogs" xml:space="preserve"><value>View local support log paths</value><comment>Linux</comment></data>
+  <data name="CliTuiEmpty" xml:space="preserve"><value>Nothing here yet.</value><comment>Linux</comment></data>
+  <data name="CliTuiBroken" xml:space="preserve"><value>Could not read the command result. Press F5 to retry.</value><comment>Linux</comment></data>
+  <data name="CliTuiEntryDetail" xml:space="preserve"><value>Press R to restore this item.</value><comment>Linux</comment></data>
+  <data name="CliTuiFolderRoot" xml:space="preserve"><value>Snapshot folders</value><comment>Linux</comment></data>
+  <data name="CliTuiSetUpWarning" xml:space="preserve"><value>Setup may show your recovery key. Use a private terminal.</value><comment>Linux</comment></data>
+  <data name="CliTuiSetValue" xml:space="preserve"><value>{0} → {1}</value><comment>Linux</comment></data>
+  <data name="CliTuiParallel" xml:space="preserve"><value>Enter a supported connection count or auto. This affects all backups.</value><comment>Linux</comment></data>
+  <data name="CliTuiStatusReady" xml:space="preserve"><value>Ready</value><comment>Linux</comment></data>
+  <data name="CliTuiRename" xml:space="preserve"><value>Rename selected backup</value><comment>Linux</comment></data>
+  <data name="CliTuiDetach" xml:space="preserve"><value>Remove local settings for selected backup</value><comment>Linux</comment></data>
+  <data name="CliTuiDelete" xml:space="preserve"><value>Delete selected backup…</value><comment>Linux</comment></data>
+  <data name="CliTuiUnlink" xml:space="preserve"><value>Unlink this machine…</value><comment>Linux</comment></data>
+  <data name="CliTuiDetachAsk" xml:space="preserve"><value>Remove local settings for “{0}”? The online backup and your recovery key will be kept.</value><comment>Linux</comment></data>
+  <data name="CliTuiDeleteAsk" xml:space="preserve"><value>Request deletion of “{0}” from the server? You will also need to confirm in your browser.</value><comment>Linux</comment></data>
+  <data name="CliTuiRenameAsk" xml:space="preserve"><value>Rename “{0}” to “{1}” locally and on the server?</value><comment>Linux</comment></data>
+  <data name="CliTuiNewName" xml:space="preserve"><value>New backup name</value><comment>Linux</comment></data>
+  <data name="CliTuiAddConfirm" xml:space="preserve"><value>Create “{0}” for {1}, scheduled {2} with retention {3}?</value><comment>Linux</comment></data>
+  <data name="CliTuiNewFolder" xml:space="preserve"><value>Folder to back up</value><comment>Linux</comment></data>
+  <data name="CliTuiNewSchedule" xml:space="preserve"><value>Schedule</value><comment>Linux</comment></data>
+  <data name="CliTuiNewRetention" xml:space="preserve"><value>Retention</value><comment>Linux</comment></data>
+  <data name="CliTuiWelcome" xml:space="preserve"><value>No backups configured</value><comment>Linux</comment></data>
+  <data name="CliTuiInputHelp" xml:space="preserve"><value>Use a name, such as nightly, with up to 32 lower-case letters, digits or hyphens.</value><comment>Linux</comment></data>
+  <data name="CliTuiRate" xml:space="preserve"><value>Upload limit   {0}   ·   Quiet hours   {1}</value><comment>Linux</comment></data>
+  <data name="CliTuiServiceShort" xml:space="preserve"><value>Service {0} </value><comment>Linux</comment></data>
 </root>

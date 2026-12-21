@@ -15,6 +15,7 @@
     <ThirdPartyNoticesFileName>futo-backups-cli.THIRD-PARTY-NOTICES.txt</ThirdPartyNoticesFileName>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="XenoAtom.Terminal.UI" Version="3.12.0" />
     <InternalsVisibleTo Include="FutoBackups.Linux.Cli.Tests" />
     <ProjectReference Include="..\FutoBackups.Linux.Platform\FutoBackups.Linux.Platform.csproj" />
     <ProjectReference Include="..\..\..\desktop-core\src\FutoBackups.Core\FutoBackups.Core.csproj" />

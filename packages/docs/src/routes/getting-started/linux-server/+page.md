@@ -122,7 +122,7 @@ sudo futo-backups-cli run -b system --detach
 sudo futo-backups-cli status -b system --follow
 ```
 
-Press Ctrl+C to stop watching. Once the service has accepted a backup or restore, it continues even if you press Ctrl+C or disconnect. To stop the job itself, request cancellation and check the history after it stops.
+Once the service has accepted a backup or restore, it continues even if you press Ctrl+C or disconnect. To stop the job itself, request cancellation and check the history after it stops.
 
 ```bash
 sudo futo-backups-cli cancel -b system
@@ -132,6 +132,27 @@ sudo futo-backups-cli history -b system --limit 1
 With the service running, `cancel -b NAME` stops the active job for that backup. If the backup is idle, it cancels the oldest pending job that includes it. For a `run --all` batch, cancelling the current backup or one still waiting in that batch stops the current run and skips the remaining backups. Completed backups keep their results. Cancelling a queued batch leaves other jobs running.
 
 Without the service, `run` and `restore` work in the current terminal. Keep the session open until the command finishes. Ctrl+C cancels a local job. The `--detach` and `--follow` options and the `cancel` command require the service.
+
+### Manage backups in a terminal
+
+Run `sudo futo-backups-cli` without a command to open the full-screen manager. You can also use `tui`, `dashboard` or `status --follow`. For one backup, run `sudo futo-backups-cli tui -b system`.
+
+Choose a backup with the up and down arrows. Press Enter for its actions. Use the number keys or the left and right arrows to switch views.
+
+| View | What you can do |
+| --- | --- |
+| **1 Backups** | Watch progress and check the last run, next run and storage use. Press R to run, P to pause or resume the schedule, C to cancel a job or A to add a backup. |
+| **2 History** | Choose a run and press Enter for details. |
+| **3 Snapshots** | Press Enter to browse, Backspace to go up or R to restore the selected snapshot, folder or file. Choose an empty destination folder. |
+| **4 Settings** | Change the schedule, retention, folders, exclusions, disk snapshots and transfer limits. |
+| **5 Doctor** | Check the service, snapshot helper and connection. Press Enter to read a result. |
+| **6 Account** | Set up backups, sign in or out, verify the recovery key or unlink this machine. |
+
+Confirmations start on Cancel. Press Tab to select Confirm, then Enter to proceed. Setup, sign-in and recovery key verification use the regular command-line prompts. Use a private terminal because setup may display your recovery key. Press Enter when prompted to return to the manager.
+
+Press **?** for help, **F5** to refresh or reconnect, **Esc** to go back and **Q** to quit. Quitting leaves jobs accepted by the service running. Without the service the manager shows local status. Refresh with F5 to see changes.
+
+The manager needs an interactive terminal with full-screen support and at least 40 columns and 12 rows. With redirected input or output, in a limited terminal, or with `--json` or `--non-interactive`, `tui` and `dashboard` print one status report. Use `status --follow --non-interactive` for a plain text stream or `status --follow --json` for a JSON stream.
 
 ### Disk snapshots
 

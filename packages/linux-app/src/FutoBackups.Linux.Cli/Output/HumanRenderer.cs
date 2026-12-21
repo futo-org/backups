@@ -17,6 +17,8 @@ internal static class HumanRenderer
         Entry(Verbs.Login, Text.CliLoginHelp),
         Entry(Verbs.Logout, Text.CliLogoutHelp),
         Entry(Verbs.Status, Text.CliStatusHelp),
+        Entry(Verbs.Tui, Text.CliTuiHelp),
+        Entry(Verbs.Dashboard, Text.CliDashboardHelp),
         Entry(Verbs.Doctor, Text.CliDoctorHelp),
         Entry(Verbs.Daemon, Text.CliDaemonHelp),
         Entry(Verbs.Follow, Text.CliFollowHelp),
@@ -112,9 +114,14 @@ internal static class HumanRenderer
         yield return view.LastRun is { } last
             ? Format(Text.CliLastBackupTime, OperationOutput.Timestamp(last.FinishedAt), last.Status)
             : Text.CliNeverRun;
-        var size = view.StoredBytes is >= 0 ? Core.Util.Format.Bytes(view.StoredBytes) : Text.CliUnknownValue;
-        yield return Format(Text.CliStorageLine, view.Estimated == true ? Format(Text.CliStorageEstimate, size) : size,
-            view.SnapshotCount?.ToString(CultureInfo.CurrentCulture) ?? Text.CliUnknownValue);
+        yield return StorageLine(view.StoredBytes, view.Estimated, view.SnapshotCount);
+    }
+
+    public static string StorageLine(long? bytes, bool? estimated, int? count)
+    {
+        var size = bytes is >= 0 ? Core.Util.Format.Bytes(bytes) : Text.CliUnknownValue;
+        return Format(Text.CliStorageLine, estimated == true ? Format(Text.CliStorageEstimate, size) : size,
+            count?.ToString(CultureInfo.CurrentCulture) ?? Text.CliUnknownValue);
     }
 
     public static void Doctor(TextWriter output, DoctorResult result)
