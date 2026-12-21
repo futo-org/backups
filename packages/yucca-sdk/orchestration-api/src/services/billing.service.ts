@@ -1,3 +1,4 @@
+import { getBillingPricing } from '@futo-org/backups-api-client';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { YuccaBackend } from '../backends/yucca.backend.js';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
@@ -13,9 +14,11 @@ import {
   BillingPaymentMethodReplaceRequestDto,
   BillingPaymentMethodResultDto,
   BillingPaymentRequestDto,
+  BillingPricingDto,
 } from '../dto/billing.dto.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { explainUpstreamError } from '../utils/errors.js';
+import { yuccaWellKnown } from '../wellKnown.js';
 
 @Injectable()
 export class BillingService {
@@ -23,6 +26,13 @@ export class BillingService {
 
   getBilling(): Promise<BillingDto> {
     return this.proxy((cloud) => cloud.getBilling() as Promise<BillingDto>);
+  }
+
+  async getPricing(): Promise<BillingPricingDto> {
+    const cloud = await this.backends.getBackend(REPOSITORY_DEFAULT_CLOUD_UUID);
+    const webUrl =
+      cloud?.backend instanceof YuccaBackend ? await cloud.backend.getBaseUrl() : await yuccaWellKnown.getBaseUrl();
+    return { ...(await getBillingPricing({ baseUrl: webUrl })), webUrl };
   }
 
   getBillingCountries(): Promise<BillingCountriesDto> {

@@ -35,6 +35,23 @@ const StorageAllowanceSchema = z.object({
   endsAt: z.string().nullable().describe('When storage stops being free. Null when it never does.'),
 });
 
+const BillingPricingSchema = z
+  .object({
+    pricePerTerabyteMonth: z
+      .string()
+      .nullable()
+      .describe('Price per terabyte-month for new subscriptions, in cents/minor unit. Null when it cannot be read.'),
+    currency: z.string().nullable().describe('Currency of the price'),
+    minimumMegabyteMonths: z.int().describe('The least usage a period with any usage is charged for'),
+    minimumMegabyteMonthsCharge: z
+      .int()
+      .nullable()
+      .describe('What the least usage costs, in cents/minor unit. Null charges it at the price.'),
+    startsAt: z.string().nullable().describe('When usage starts being charged, in UTC'),
+    webUrl: z.string().describe('The FUTO Backups web app, where the full pricing is published'),
+  })
+  .meta({ id: 'BillingPricingDto' });
+
 const BillingSchema = z
   .object({
     enabled: z.boolean().describe('Whether FUTO Backups takes payments'),
@@ -176,6 +193,7 @@ const BillingPaymentMethodFinishRequestSchema = z
   .meta({ id: 'BillingPaymentMethodFinishRequestDto' });
 
 export class BillingDto extends createZodDto(BillingSchema) {}
+export class BillingPricingDto extends createZodDto(BillingPricingSchema) {}
 export class BillingCountriesDto extends createZodDto(BillingCountriesSchema) {}
 export class BillingCheckoutRequestDto extends createZodDto(BillingCheckoutRequestSchema) {}
 export class BillingCheckoutDto extends createZodDto(BillingCheckoutSchema) {}

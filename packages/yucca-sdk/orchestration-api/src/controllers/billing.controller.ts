@@ -12,7 +12,9 @@ import {
   BillingPaymentMethodReplaceRequestDto,
   BillingPaymentMethodResultDto,
   BillingPaymentRequestDto,
+  BillingPricingDto,
 } from '../dto/billing.dto.js';
+import { PublicRoute } from '../middleware/session.guard.js';
 import { BillingService } from '../services/billing.service.js';
 
 @Controller('/futo-backups/backend/billing')
@@ -29,6 +31,18 @@ export class BillingController {
   })
   getBilling(): Promise<BillingDto> {
     return this.service.getBilling();
+  }
+
+  @Get('pricing')
+  @PublicRoute()
+  @ApiOkResponse({ type: BillingPricingDto })
+  @ApiOperation({
+    operationId: 'futoBackupsGetBillingPricing',
+    summary: 'Get pricing',
+    description: 'Get the public FUTO Backups price, whether or not an account is connected.',
+  })
+  getBillingPricing(): Promise<BillingPricingDto> {
+    return this.service.getPricing();
   }
 
   @Get('countries')

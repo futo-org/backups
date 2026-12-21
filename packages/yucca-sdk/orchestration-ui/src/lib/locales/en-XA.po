@@ -74,6 +74,10 @@ msgstr ""
 msgid "{0} per TB"
 msgstr ""
 
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "{0} per TB a month"
+msgstr ""
+
 #: ../../web/src/lib/components/PricingCard.svelte
 #: ../../web/src/lib/components/PricingCard.svelte
 msgid "{0} per TB after that"
@@ -528,6 +532,11 @@ msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Also delete the backups"
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "Always free"
 msgstr ""
 
 #: src/lib/components/backends/BackendItem.svelte
@@ -2040,6 +2049,7 @@ msgstr ""
 
 #: src/lib/components/dashboard/DashboardCurrentUsage.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 msgid "Free until {0}"
 msgstr ""
 
@@ -2710,7 +2720,6 @@ msgid "Main"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/+layout.svelte
-#: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Manage account"
 msgstr ""
 
@@ -2781,6 +2790,10 @@ msgstr ""
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "Metrics synced"
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "Minimum {0}/month with {1} included"
 msgstr ""
 
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
@@ -3915,6 +3928,10 @@ msgstr ""
 
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
 msgid "Secret"
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "See FUTO Cloud pricing on {0}"
 msgstr ""
 
 #: ../../web/src/routes/+page.svelte
@@ -5184,6 +5201,10 @@ msgstr ""
 
 #: ../../web/src/routes/testing-groups/join/+page.svelte
 msgid "You need a FUTO Backups account to join."
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "You only pay your storage provider."
 msgstr ""
 
 #: ../../web/src/lib/components/landing/PriceEstimator.svelte

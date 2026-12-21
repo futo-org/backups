@@ -449,6 +449,29 @@
         ]
       }
     },
+    "/api/futo-backups/backend/billing/pricing": {
+      "get": {
+        "description": "Get the public FUTO Backups price, whether or not an account is connected.",
+        "operationId": "futoBackupsGetBillingPricing",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPricingDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get pricing",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
     "/api/futo-backups/backend/billing/countries": {
       "get": {
         "description": "List the countries the connected FUTO Backups account can pay from, and how each pays.",
@@ -2964,6 +2987,51 @@
           "payer",
           "coveredUntil",
           "entitlement"
+        ]
+      },
+      "BillingPricingDto": {
+        "type": "object",
+        "properties": {
+          "pricePerTerabyteMonth": {
+            "type": "string",
+            "description": "Price per terabyte-month for new subscriptions, in cents/minor unit. Null when it cannot be read.",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "description": "Currency of the price",
+            "nullable": true
+          },
+          "minimumMegabyteMonths": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The least usage a period with any usage is charged for"
+          },
+          "minimumMegabyteMonthsCharge": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "What the least usage costs, in cents/minor unit. Null charges it at the price.",
+            "nullable": true
+          },
+          "startsAt": {
+            "type": "string",
+            "description": "When usage starts being charged, in UTC",
+            "nullable": true
+          },
+          "webUrl": {
+            "type": "string",
+            "description": "The FUTO Backups web app, where the full pricing is published"
+          }
+        },
+        "required": [
+          "pricePerTerabyteMonth",
+          "currency",
+          "minimumMegabyteMonths",
+          "minimumMegabyteMonthsCharge",
+          "startsAt",
+          "webUrl"
         ]
       },
       "BillingCountriesDto": {
