@@ -10,6 +10,8 @@ You need a [FUTO account](/getting-started/beta), root access and a 64-bit x86 o
 
 **Keep a second copy of anything you cannot lose.** Save your recovery key somewhere you can reach if the server fails, and try a restore before you rely on the backup.
 
+To save an encrypted iPhone or iPad backup over USB, see [Back up an iPhone or iPad](/guides/apple-devices).
+
 ## Install the packages
 
 A server needs only `futo-backups-cli` to run backups. It includes the command, the system service and the backup tools. We recommend adding `futo-backups-helper` so the engine can read files from [disk snapshots](#disk-snapshots). The helper starts on demand.

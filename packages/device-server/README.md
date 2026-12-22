@@ -4,6 +4,14 @@ This is a test build for a trusted Linux machine on your home network. It asks a
 
 The server starts each backup. Apple controls which files it sends and can ask for the device passcode, including during scheduled runs. A computer backup can omit data already synced to iCloud, payment information and credentials that apps restrict to one device. Check a real restore before relying on this as your only backup.
 
+## Bundled in FUTO Backups
+
+On Linux, choose **iPhone & iPad Backups** in the desktop menu or run `futo-backups-devices open` from the CLI package. The user service keeps the dashboard on loopback and stores private data in `$XDG_DATA_HOME/futo-backups/devices` (normally `~/.local/share/futo-backups/devices`). The credential key lives under `$XDG_CONFIG_HOME/futo-backups/device-keys` (normally `~/.config/futo-backups/device-keys`). Install the distribution’s usbmuxd package. Opening the dashboard enables the user service at login. To stop it and disable automatic startup, run `systemctl --user disable --now futo-backups-devices.service` while backups are idle.
+
+In the standalone FUTO Backups container, use the built-in database and choose **Devices**. Setting `YUCCA_DATABASE_URL` disables device backups. Bind the host's usbmuxd socket to `/var/run/usbmuxd` in the container. The device service listens on a private Unix socket behind the main app's session checks. Keep authentication enabled. Device state and exports live in `/data/devices`. Changes to bandwidth limits and quiet hours apply to active uploads. New transfers pick up the current connection and pack size preferences. Keep the key volume at `/var/lib/futo-device-keys` across container replacements.
+
+See the [USB setup and recovery guide](../docs/src/routes/guides/apple-devices/+page.md). The Linux desktop app and standalone FUTO Backups container share their FUTO Cloud sign-in with the dashboard. Sign in and out in the main app. The dedicated device server and Linux CLI-only installation have their own sign-in. They leave the dedicated server's volumes untouched. Never schedule the same device in two installations at the same time.
+
 ## Install the dedicated server
 
 Use a Linux Docker Engine host with Docker Compose v2 or newer, a USB port, and access to the device's local network. The archive includes both images for the CPU architecture in its name. The source build has targets for amd64 and arm64. Only amd64 has been exercised.
