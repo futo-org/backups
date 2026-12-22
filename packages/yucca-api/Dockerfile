@@ -15,7 +15,7 @@
 ARG ALPINE_VERSION=3.24
 # Pinned alpine runtime base. NOTE: this digest is alpine:3.23's, so it must NOT
 # be appended to the node/golang base tags (which reuse ${ALPINE_VERSION}).
-ARG ALPINE_IMAGE=alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
+ARG ALPINE_IMAGE=alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # Manifest stage: strips everything except package.jsons + workspace files so
 # the pnpm-install layer below is cached on lockfile/manifest changes only.
