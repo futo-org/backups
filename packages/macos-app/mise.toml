@@ -41,3 +41,11 @@ env = { INFISICAL_PROJECT_ID = "cc66ffeb-72d4-42da-a611-d5a1f737c404" }
 description = "Bundle and launch the app"
 depends = ["mac:bundle"]
 run = "open 'build/FUTO Backups.app'"
+
+[tasks."mac:devices"]
+description = "Package the local FUTO Devices test app for iPhone and iPad backups"
+run = "scripts/bundle-devices.sh"
+
+[tasks."mac:devices-test"]
+description = "Check device backups and restores against a loopback repository with synthetic files"
+run = "scripts/test-devices.sh"

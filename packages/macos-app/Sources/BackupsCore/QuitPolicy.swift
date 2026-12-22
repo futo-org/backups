@@ -27,6 +27,10 @@ public struct QuitPolicy: Equatable, Sendable {
     quitChosen = true
   }
 
+  public mutating func cancelQuit() {
+    quitChosen = false
+  }
+
   public mutating func updateWillRelaunch() {
     updateRelaunching = true
   }

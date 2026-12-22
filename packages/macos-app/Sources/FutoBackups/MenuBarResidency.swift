@@ -15,6 +15,10 @@ final class MenuBarResidency {
     NSApp.terminate(nil)
   }
 
+  func cancelQuit() {
+    quitPolicy.cancelQuit()
+  }
+
   func updateWillRelaunch() {
     quitPolicy.updateWillRelaunch()
   }
@@ -34,16 +38,16 @@ final class MenuBarResidency {
   }
 
   func hideToMenuBar() {
-    for window in mainWindows {
+    for window in NSApp.windows where isMainWindow(window) || isDeviceWindow(window) {
       window.close()
     }
     NSApp.setActivationPolicy(.accessory)
   }
 
   func mainWindowWillClose(_ window: NSWindow) {
-    guard isMainWindow(window) else { return }
+    guard isMainWindow(window) || isDeviceWindow(window) else { return }
     DispatchQueue.main.async {
-      if self.mainWindows.allSatisfy({ !$0.isVisible }) {
+      if NSApp.windows.allSatisfy({ !$0.isVisible || !(self.isMainWindow($0) || self.isDeviceWindow($0)) }) {
         NSApp.setActivationPolicy(.accessory)
       }
     }
@@ -80,6 +84,10 @@ final class MenuBarResidency {
 
   private var mainWindows: [NSWindow] {
     NSApp.windows.filter(isMainWindow)
+  }
+
+  private func isDeviceWindow(_ window: NSWindow) -> Bool {
+    window.identifier?.rawValue.hasPrefix("device-backups") == true
   }
 
   private func isMainWindow(_ window: NSWindow) -> Bool {

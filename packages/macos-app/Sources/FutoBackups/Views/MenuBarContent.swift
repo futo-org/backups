@@ -52,6 +52,7 @@ struct MenuBarContent: View {
           .tint(Brand.destructive)
         }
       }
+      OpenDeviceBackups().buttonStyle(.plain)
       Divider()
       HStack(spacing: 4) {
         MenuIconButton(title: "Settings", symbol: "gearshape") {

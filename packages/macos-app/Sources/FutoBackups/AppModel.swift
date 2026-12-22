@@ -90,7 +90,10 @@ final class AppModel {
   private var pendingRecoveryKey: String?
   private var pendingRecoveryKeyConfirmed = false
   private var storedKeyCheckTask: Task<Void, Never>?
-  private var sessionToken: String?
+  @ObservationIgnored var onDeviceSessionChange: ((String?, URL) -> Void)?
+  private var sessionToken: String? {
+    didSet { onDeviceSessionChange?(sessionToken, config.serverURL) }
+  }
   private var sessionGeneration = 0
   private var onboardingGeneration = 0
   private let appVersion: String
