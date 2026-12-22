@@ -1,0 +1,13 @@
+**
+!packages/device-server/
+!packages/device-server/**
+!packages/macos-app/DeviceStream/
+!packages/macos-app/DeviceStream/**
+!packages/restic-proxy/
+!packages/restic-proxy/go.*
+!packages/restic-proxy/main.go
+!packages/restic-proxy/internal/**
+**/.env*
+**/node_modules
+**/out
+!tools/iphone-backup/tests/server.py

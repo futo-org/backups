@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")"
+out=$(realpath "$1")
+docker compose build
+arch=$(docker image inspect futo-devices:local --format '{{.Architecture}}')
+name="futo-devices-linux-$arch"
+stage=$(mktemp -d)
+trap 'find "$stage" -depth -delete' EXIT
+mkdir -p "$out" "$stage/$name"
+cp README.md install open-dashboard "$stage/$name/"
+sed '/^    build:$/,/^      target:/d' compose.yaml >"$stage/$name/compose.yaml"
+(
+  cd "$stage/$name"
+  docker compose config -q
+  docker save -o images.tar futo-devices:local futo-devices-discovery:local
+  sha256sum images.tar compose.yaml open-dashboard >SHA256SUMS
+)
+tar -C "$stage" -czf "$out/$name.tar.gz" "$name"
+(cd "$out" && sha256sum "$name.tar.gz" >"$name.tar.gz.sha256")

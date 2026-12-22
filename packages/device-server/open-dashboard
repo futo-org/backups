@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")"
+url=$(docker compose exec -T dashboard devices link)
+if [[ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]] && command -v xdg-open >/dev/null; then
+  exec xdg-open "$url"
+fi
+printf '%s\n' "$url"

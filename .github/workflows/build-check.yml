@@ -52,6 +52,12 @@ jobs:
             web: *node
             admin-web: *node
             standalone-app: *node
+            device-server:
+              - 'packages/device-server/**'
+              - 'packages/macos-app/DeviceStream/**'
+              - 'packages/restic-proxy/**'
+              - 'tools/iphone-backup/tests/server.py'
+              - '.github/workflows/build-check.yml'
             michael: ['packages/michael/**', 'packages/hybridjwt/**', '.dockerignore']
             columbo: ['packages/**', 'docs/**', 'CHANGELOG.md', 'package.json', '.dockerignore']
             restic-proxy: ['packages/restic-proxy/**', '.dockerignore']
@@ -64,10 +70,11 @@ jobs:
       # name whose filter key is renamed or dropped never builds again.
       - name: Require every Dockerfile to carry a filter
         run: |
-          covered='yucca-api futo-backups-bot web admin-web standalone-app michael columbo restic-proxy support-logs-streamer'
+          covered='yucca-api futo-backups-bot web admin-web standalone-app device-server michael columbo restic-proxy support-logs-streamer'
           excluded='mock-oidc-provider mock-resend-provider'
           # Apps with no Deploy leg, delivered by the release-event workflows.
           publish_only='standalone-app restic-proxy'
+          build_only='device-server'
           deploy_apps="$(yq '.jobs.build.strategy.matrix.app[].package' .github/workflows/deploy.yml | tr '\n' ' ')"
           [ -n "${deploy_apps// /}" ] || { echo "::error::no apps parsed from the Deploy build matrix"; exit 1; }
           fail=0
@@ -81,9 +88,9 @@ jobs:
           for app in $covered; do
             grep -Eq "^ +${app}:" .github/workflows/build-check.yml \
               || { echo "::error::$app is in the covered list but has no filter key in build-check.yml"; fail=1; }
-            case " $deploy_apps $publish_only " in
+            case " $deploy_apps $publish_only $build_only " in
               *" $app "*) ;;
-              *) echo "::error::$app is covered here but in neither the Deploy build matrix nor the publish_only list"; fail=1 ;;
+              *) echo "::error::$app is covered here but missing from the Deploy matrix, publish_only and build_only lists"; fail=1 ;;
             esac
           done
           exit $fail
@@ -123,6 +130,20 @@ jobs:
           load: ${{ matrix.app == 'columbo' }}
           tags: ${{ matrix.app == 'columbo' && 'columbo-support-context:e2e' || '' }}
           cache-from: type=gha,scope=${{ matrix.app }}
+
+      - name: Build device backup test image
+        if: matrix.app == 'device-server'
+        uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
+        with:
+          context: .
+          file: packages/device-server/Dockerfile
+          target: test
+          load: true
+          tags: futo-devices:tests
+
+      - name: Test encrypted device backup and recovery offline
+        if: matrix.app == 'device-server'
+        run: docker run --rm --network none --cap-drop=ALL futo-devices:tests
 
       - name: Set up Go for Columbo artifact test
         if: matrix.app == 'columbo'
