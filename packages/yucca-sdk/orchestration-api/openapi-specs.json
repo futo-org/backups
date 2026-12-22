@@ -2127,6 +2127,131 @@
         ]
       }
     },
+    "/api/futo-backups/speed-test": {
+      "get": {
+        "description": "Retrieve whether a connection speed test can run now, and how the current one is doing.",
+        "operationId": "futoBackupsGetSpeedTest",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeedTestStatusResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get the current speed test",
+        "tags": [
+          "SpeedTest"
+        ]
+      },
+      "post": {
+        "description": "Join the queue for a connection speed test to FUTO Backups. Fails with 409 while a backup or restore is queued or running.",
+        "operationId": "futoBackupsStartSpeedTest",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeedTestDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Start a speed test",
+        "tags": [
+          "SpeedTest"
+        ]
+      },
+      "delete": {
+        "description": "Leave the queue, or stop the connection speed test that is running.",
+        "operationId": "futoBackupsCancelSpeedTest",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Cancel the current speed test",
+        "tags": [
+          "SpeedTest"
+        ]
+      }
+    },
+    "/api/futo-backups/speed-test/results": {
+      "get": {
+        "description": "List the results FUTO Backups saved for this installation, newest first.",
+        "operationId": "futoBackupsGetSpeedTestResults",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeedTestListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List speed test results",
+        "tags": [
+          "SpeedTest"
+        ]
+      }
+    },
+    "/api/futo-backups/speed-test/results/{id}/image": {
+      "get": {
+        "description": "Draw a saved result as an image to share. Only manual tests that measured both directions have one.",
+        "operationId": "futoBackupsGetSpeedTestImage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "theme",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "dark",
+              "$ref": "#/components/schemas/SpeedTestImageTheme"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Get a speed test image",
+        "tags": [
+          "SpeedTest"
+        ]
+      }
+    },
     "/api/futo-backups/support-mode": {
       "get": {
         "description": "Retrieve how many upcoming runs use verbose restic logging, and whether they stream to FUTO.",
@@ -5130,6 +5255,448 @@
           "schedule"
         ]
       },
+      "SpeedTestBlocker": {
+        "type": "string",
+        "enum": [
+          "backup",
+          "restore"
+        ]
+      },
+      "SpeedTestDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SpeedTestState"
+          },
+          "direction": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpeedTestDirection"
+              }
+            ],
+            "nullable": true
+          },
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Place in the queue while waiting; 1 is next",
+            "nullable": true
+          },
+          "estimatedWaitSeconds": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "nullable": true
+          },
+          "live": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpeedTestLiveDto"
+              }
+            ],
+            "nullable": true,
+            "description": "Current speed while running"
+          },
+          "upload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpeedTestStagesDto"
+              }
+            ],
+            "nullable": true,
+            "description": "Set once the upload has been measured"
+          },
+          "download": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpeedTestStagesDto"
+              }
+            ],
+            "nullable": true,
+            "description": "Set once the download has been measured"
+          },
+          "result": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpeedTestResultDto"
+              }
+            ],
+            "nullable": true
+          },
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpeedTestReason"
+              }
+            ],
+            "nullable": true,
+            "description": "Why the test failed or was stopped, null when a user stopped it"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "retryAfterSeconds": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "direction",
+          "position",
+          "estimatedWaitSeconds",
+          "live",
+          "upload",
+          "download",
+          "result",
+          "reason",
+          "message",
+          "retryAfterSeconds"
+        ]
+      },
+      "SpeedTestState": {
+        "type": "string",
+        "enum": [
+          "starting",
+          "waiting",
+          "running",
+          "finished",
+          "cancelled",
+          "failed"
+        ]
+      },
+      "SpeedTestDirection": {
+        "type": "string",
+        "enum": [
+          "upload",
+          "download"
+        ]
+      },
+      "SpeedTestLiveDto": {
+        "type": "object",
+        "properties": {
+          "connections": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "bitsPerSecond": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "elapsedMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "totalMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "connections",
+          "bitsPerSecond",
+          "elapsedMs",
+          "totalMs"
+        ]
+      },
+      "SpeedTestStagesDto": {
+        "type": "object",
+        "properties": {
+          "maxBitsPerSecond": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The speed limit this direction ran under"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpeedTestStageDto"
+            }
+          }
+        },
+        "required": [
+          "maxBitsPerSecond",
+          "stages"
+        ]
+      },
+      "SpeedTestStageDto": {
+        "type": "object",
+        "properties": {
+          "connections": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "openedConnections": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Most requests seen in parallel while the stage ran"
+          },
+          "bitsPerSecond": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "capped": {
+            "type": "boolean",
+            "description": "Whether the speed reached the limit, so the real one may be higher"
+          }
+        },
+        "required": [
+          "connections",
+          "openedConnections",
+          "bitsPerSecond",
+          "capped"
+        ]
+      },
+      "SpeedTestResultDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/SpeedTestTrigger"
+          },
+          "siteCode": {
+            "type": "string"
+          },
+          "connectionId": {
+            "type": "string",
+            "nullable": true
+          },
+          "connections": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The connection setting in use when the test ran"
+          },
+          "hostApp": {
+            "type": "string",
+            "nullable": true
+          },
+          "hostVersion": {
+            "type": "string",
+            "nullable": true
+          },
+          "sdkVersion": {
+            "type": "string",
+            "nullable": true
+          },
+          "os": {
+            "type": "string",
+            "nullable": true
+          },
+          "upload": {
+            "$ref": "#/components/schemas/SpeedTestMeasurementDto"
+          },
+          "download": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpeedTestMeasurementDto"
+              }
+            ],
+            "nullable": true,
+            "description": "Null when the test stopped before the download finished"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "trigger",
+          "siteCode",
+          "connectionId",
+          "connections",
+          "hostApp",
+          "hostVersion",
+          "sdkVersion",
+          "os",
+          "upload",
+          "download"
+        ]
+      },
+      "SpeedTestTrigger": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "automatic"
+        ]
+      },
+      "SpeedTestMeasurementDto": {
+        "type": "object",
+        "properties": {
+          "rttMs": {
+            "type": "number",
+            "minimum": 0,
+            "format": "double",
+            "description": "The lowest round trip time before the transfer started",
+            "nullable": true
+          },
+          "jitterMs": {
+            "type": "number",
+            "minimum": 0,
+            "format": "double",
+            "description": "The average change from one round trip time to the next",
+            "nullable": true
+          },
+          "loadedRttMs": {
+            "type": "number",
+            "minimum": 0,
+            "format": "double",
+            "description": "The median round trip time while the transfer ran",
+            "nullable": true
+          },
+          "maxBitsPerSecond": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The speed limit this direction ran under"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpeedTestStageResultDto"
+            }
+          }
+        },
+        "required": [
+          "rttMs",
+          "jitterMs",
+          "loadedRttMs",
+          "maxBitsPerSecond",
+          "stages"
+        ]
+      },
+      "SpeedTestStageResultDto": {
+        "type": "object",
+        "properties": {
+          "connections": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "openedConnections": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Most requests seen in parallel while the stage ran"
+          },
+          "bitsPerSecond": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "capped": {
+            "type": "boolean",
+            "description": "Whether the speed reached the limit, so the real one may be higher"
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "description": "Bits per second, one for each measured second"
+          }
+        },
+        "required": [
+          "connections",
+          "openedConnections",
+          "bitsPerSecond",
+          "capped",
+          "samples"
+        ]
+      },
+      "SpeedTestReason": {
+        "type": "string",
+        "enum": [
+          "already_queued",
+          "cooldown",
+          "queue_full",
+          "not_needed",
+          "unavailable",
+          "not_allowed",
+          "expired",
+          "network",
+          "update_needed",
+          "crashed",
+          "backup_started",
+          "restore_started",
+          "shut_down",
+          "unknown"
+        ]
+      },
+      "SpeedTestStatusResponseDto": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether a FUTO Backups account with the speed-test feature is connected and restic-proxy is installed"
+          },
+          "blockedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpeedTestBlocker"
+              }
+            ],
+            "nullable": true,
+            "description": "The kind of job that is queued or running, which a test must not run beside"
+          },
+          "connections": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Connections backups to FUTO Backups use now"
+          },
+          "test": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpeedTestDto"
+              }
+            ],
+            "nullable": true,
+            "description": "The current test, or the last one if it ended recently"
+          }
+        },
+        "required": [
+          "available",
+          "blockedBy",
+          "connections",
+          "test"
+        ]
+      },
+      "SpeedTestListResponseDto": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpeedTestResultDto"
+            }
+          }
+        },
+        "required": [
+          "results"
+        ]
+      },
       "SupportModeResponseDto": {
         "type": "object",
         "properties": {
@@ -5255,6 +5822,13 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "SpeedTestImageTheme": {
+        "type": "string",
+        "enum": [
+          "dark",
+          "light"
         ]
       },
       "AnnouncementHost": {

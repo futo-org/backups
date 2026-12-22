@@ -346,15 +346,15 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
     return job && toJobDto(job);
   }
 
-  async getActive(name: JobName) {
-    if (this.running?.job.name === name) {
+  async getActive(...names: JobName[]) {
+    if (this.running && names.includes(this.running.job.name)) {
       return toJobDto(this.running.job);
     }
 
     const job = await this.db
       .selectFrom('futo_backups_jobs')
       .selectAll()
-      .where('name', '=', name)
+      .where('name', 'in', names)
       .where('status', 'in', activeStatuses)
       .orderBy('sequence')
       .limit(1)

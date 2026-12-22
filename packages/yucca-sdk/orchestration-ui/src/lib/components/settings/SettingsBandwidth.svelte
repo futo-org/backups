@@ -26,6 +26,7 @@
   } from "@immich/ui";
   import { mdiSpeedometerSlow } from "@mdi/js";
   import { t } from "svelte-i18n-lingui";
+  import SpeedTest from "./speedTest/SpeedTest.svelte";
 
   const hours = Array.from({ length: 24 }, (_, hour) => ({
     value: `${String(hour).padStart(2, "0")}:00`,
@@ -175,6 +176,8 @@
           {$t`Save`}
         </Button>
       </HStack>
+
+      <SpeedTest />
     {/if}
   </Stack>
 </Accordion>

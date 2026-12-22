@@ -23,6 +23,7 @@ export const getRepositories = jest.fn();
 export const getRepository = jest.fn();
 export const listAnnouncements = jest.fn();
 export const listConnections = jest.fn();
+export const listSpeedTestResults = jest.fn();
 export const refreshSupportLogSessionToken = jest.fn();
 export const updateRepository = jest.fn();
 export const submitMetricBackupStart = jest.fn();

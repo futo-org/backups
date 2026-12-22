@@ -66,6 +66,7 @@ const startInstance = async ({ clustered = false } = {}) => {
     { bootstrap: done } as never,
     { isAvailable: () => Promise.resolve(true) } as never,
     { bootstrap: done } as never,
+    { bootstrap: done } as never,
   );
 
   await service.onApplicationBootstrap();

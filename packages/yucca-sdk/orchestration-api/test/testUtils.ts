@@ -7,6 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { KYSELY_MODULE_CONNECTION_TOKEN, KyselyModule } from 'nestjs-kysely';
+import { ZodValidationPipe } from 'nestjs-zod';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -107,6 +108,7 @@ export async function createTestingModule(): Promise<TestContext> {
     .compile();
 
   const app = moduleFixture.createNestApplication();
+  app.useGlobalPipes(new ZodValidationPipe());
   await app.init();
 
   const backendId = randomUUID();

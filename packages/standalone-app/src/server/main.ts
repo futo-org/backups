@@ -11,7 +11,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import express from 'express';
 import type { Dialect } from 'kysely';
 import { ZodValidationPipe } from 'nestjs-zod';
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
+import { findPackageJSON } from 'node:module';
 import { resolve } from 'node:path';
 import { type Env, readEnv } from './env.js';
 
@@ -23,6 +24,11 @@ const openDatabase = async (env: Env): Promise<Database> => {
   }
 
   return createPGliteDatabase(resolve(env.statePath, 'state-pglite'), env.statePath);
+};
+
+const readVersion = async (): Promise<string> => {
+  const packageJson = await readFile(findPackageJSON(import.meta.url)!, 'utf8');
+  return JSON.parse(packageJson).version;
 };
 
 async function bootstrap() {
@@ -39,6 +45,7 @@ async function bootstrap() {
   }
 
   const { dialect, databaseHooks, events } = await openDatabase(env);
+  const version = await readVersion();
 
   const app = await NestFactory.create<NestExpressApplication>(
     OrchestrationApiModule.forRootAsync({
@@ -52,6 +59,7 @@ async function bootstrap() {
         resticEndpoints: env.resticEndpoints,
         databaseHooks,
         requireLock: events !== undefined,
+        host: { app: 'standalone', version },
         onInternalEvent: events && ((event) => void events.publish(event)),
       }),
     }),

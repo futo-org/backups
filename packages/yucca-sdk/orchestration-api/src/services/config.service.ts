@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
 import {
   ConfigResponseDto,
   ConfigUpdateRequestDto,
@@ -67,6 +68,17 @@ export class ConfigService {
     this.events.publish({ type: 'ConfigUpdate' });
 
     return this.getConfig();
+  }
+
+  async getCloudConnections(): Promise<number> {
+    const override = await this.config.getConnectionsOverride();
+    if (override) {
+      return override;
+    }
+
+    const [repository] = await this.repository.getByBackend(REPOSITORY_DEFAULT_CLOUD_UUID);
+    const { connections } = await this.getAutomaticConnections(repository ?? UNPLACED);
+    return connections;
   }
 
   private async getConnections(): Promise<ConnectionsDto> {

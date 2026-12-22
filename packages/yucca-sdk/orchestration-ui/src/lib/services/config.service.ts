@@ -6,6 +6,7 @@ import {
   type ConnectionsDto,
 } from '$lib/fetch-client';
 import { queryClient } from '$lib/query-client';
+import { refreshSpeedTest } from '$lib/services/speedTest.service';
 import { handleError } from '$lib/utils/handle-error';
 import { createMutation, createQuery } from '@tanstack/svelte-query';
 import { gt } from 'svelte-i18n-lingui';
@@ -88,7 +89,10 @@ export const useUpdateConfig = () =>
   createMutation(
     () => ({
       mutationFn: (dto: ConfigUpdateRequestDto) => futoBackupsUpdateConfig(dto),
-      onSuccess: (config) => queryClient.setQueryData(configKeys.all, config),
+      onSuccess: (config) => {
+        queryClient.setQueryData(configKeys.all, config);
+        refreshSpeedTest();
+      },
       onError: (error) => handleError(error, gt`Failed to save settings`),
     }),
     () => queryClient,

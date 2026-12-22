@@ -768,6 +768,100 @@ export type ScheduleUpdateRequestDto = {
 export type ScheduleUpdateResponseDto = {
     schedule: ScheduleDto;
 };
+export type SpeedTestBlocker = "backup" | "restore";
+export type SpeedTestState = "starting" | "waiting" | "running" | "finished" | "cancelled" | "failed";
+export type SpeedTestDirection = "upload" | "download";
+export type SpeedTestLiveDto = {
+    connections: number;
+    bitsPerSecond: number;
+    elapsedMs: number;
+    totalMs: number;
+};
+export type SpeedTestStageDto = {
+    connections: number;
+    /** Most requests seen in parallel while the stage ran */
+    openedConnections: number;
+    bitsPerSecond: number;
+    /** Whether the speed reached the limit, so the real one may be higher */
+    capped: boolean;
+};
+export type SpeedTestStagesDto = {
+    /** The speed limit this direction ran under */
+    maxBitsPerSecond: number;
+    stages: SpeedTestStageDto[];
+};
+export type SpeedTestTrigger = "manual" | "automatic";
+export type SpeedTestStageResultDto = {
+    connections: number;
+    /** Most requests seen in parallel while the stage ran */
+    openedConnections: number;
+    bitsPerSecond: number;
+    /** Whether the speed reached the limit, so the real one may be higher */
+    capped: boolean;
+    /** Bits per second, one for each measured second */
+    samples: number[];
+};
+export type SpeedTestMeasurementDto = {
+    /** The lowest round trip time before the transfer started */
+    rttMs: number | null;
+    /** The average change from one round trip time to the next */
+    jitterMs: number | null;
+    /** The median round trip time while the transfer ran */
+    loadedRttMs: number | null;
+    /** The speed limit this direction ran under */
+    maxBitsPerSecond: number;
+    stages: SpeedTestStageResultDto[];
+};
+export type SpeedTestResultDto = {
+    id: string;
+    createdAt: string;
+    trigger: SpeedTestTrigger;
+    siteCode: string;
+    connectionId: string | null;
+    /** The connection setting in use when the test ran */
+    connections: number;
+    hostApp: string | null;
+    hostVersion: string | null;
+    sdkVersion: string | null;
+    os: string | null;
+    upload: SpeedTestMeasurementDto;
+    /** Null when the test stopped before the download finished */
+    download: (SpeedTestMeasurementDto) | null;
+};
+export type SpeedTestReason = "already_queued" | "cooldown" | "queue_full" | "not_needed" | "unavailable" | "not_allowed" | "expired" | "network" | "update_needed" | "crashed" | "backup_started" | "restore_started" | "shut_down" | "unknown";
+export type SpeedTestDto = {
+    id: string;
+    state: SpeedTestState;
+    direction: (SpeedTestDirection) | null;
+    /** Place in the queue while waiting; 1 is next */
+    position: number | null;
+    estimatedWaitSeconds: number | null;
+    /** Current speed while running */
+    live: (SpeedTestLiveDto) | null;
+    /** Set once the upload has been measured */
+    upload: (SpeedTestStagesDto) | null;
+    /** Set once the download has been measured */
+    download: (SpeedTestStagesDto) | null;
+    result: (SpeedTestResultDto) | null;
+    /** Why the test failed or was stopped, null when a user stopped it */
+    reason: (SpeedTestReason) | null;
+    message: string | null;
+    retryAfterSeconds: number | null;
+};
+export type SpeedTestStatusResponseDto = {
+    /** Whether a FUTO Backups account with the speed-test feature is connected and restic-proxy is installed */
+    available: boolean;
+    /** The kind of job that is queued or running, which a test must not run beside */
+    blockedBy: (SpeedTestBlocker) | null;
+    /** Connections backups to FUTO Backups use now */
+    connections: number;
+    /** The current test, or the last one if it ended recently */
+    test: (SpeedTestDto) | null;
+};
+export type SpeedTestListResponseDto = {
+    results: SpeedTestResultDto[];
+};
+export type SpeedTestImageTheme = "dark" | "light";
 export type SupportModeResponseDto = {
     /** How many more backup, cleanup, restore and delete runs use verbose restic logging */
     remainingRuns: number;
@@ -1648,6 +1742,64 @@ export function futoBackupsRemoveSchedule(id: string, opts?: Oazapfts.RequestOpt
     return oazapfts.ok(oazapfts.fetchText(`/api/futo-backups/schedule/${encodeURIComponent(id)}`, {
         ...opts,
         method: "DELETE"
+    }));
+}
+/**
+ * Get the current speed test
+ */
+export function futoBackupsGetSpeedTest(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SpeedTestStatusResponseDto;
+    }>("/api/futo-backups/speed-test", {
+        ...opts
+    }));
+}
+/**
+ * Start a speed test
+ */
+export function futoBackupsStartSpeedTest(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: SpeedTestDto;
+    }>("/api/futo-backups/speed-test", {
+        ...opts,
+        method: "POST"
+    }));
+}
+/**
+ * Cancel the current speed test
+ */
+export function futoBackupsCancelSpeedTest(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/api/futo-backups/speed-test", {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+/**
+ * List speed test results
+ */
+export function futoBackupsGetSpeedTestResults(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SpeedTestListResponseDto;
+    }>("/api/futo-backups/speed-test/results", {
+        ...opts
+    }));
+}
+/**
+ * Get a speed test image
+ */
+export function futoBackupsGetSpeedTestImage(id: string, { theme }: {
+    theme?: SpeedTestImageTheme;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchBlob<{
+        status: 200;
+        data: Blob;
+    }>(`/api/futo-backups/speed-test/results/${encodeURIComponent(id)}/image${QS.query(QS.explode({
+        theme
+    }))}`, {
+        ...opts
     }));
 }
 /**
