@@ -49,9 +49,10 @@ public enum ResticCommand {
 
   public static func backup(
     _ context: ResticContext, paths: [String], excludes: [String], host: String,
-    currentDirectory: String? = nil, tags: [String] = []
+    currentDirectory: String? = nil, tags: [String] = [], exactArchive: Bool = false
   ) -> ResticInvocation {
-    var flags = ["--host", host, "--group-by", "host", "--exclude-caches", "--exclude-cloud-files"]
+    var flags = ["--host", host, "--group-by", "host"]
+    if !exactArchive { flags += ["--exclude-caches", "--exclude-cloud-files"] }
     for tag in tags {
       flags += ["--tag", tag]
     }
