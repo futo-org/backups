@@ -20,7 +20,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
     private readonly Adw.Application application;
     private readonly WindowHost host;
     private readonly AutostartEntry autostart;
-    private readonly string appState;
+    private readonly XdgDirectories directories;
     private readonly MachineHost machine;
     private readonly Gio.ListModel? monitors;
     private bool disposed;
@@ -31,7 +31,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
         this.application = application;
         this.host = host;
         Home = directories.Home;
-        appState = directories.AppState;
+        this.directories = directories;
         autostart = new AutostartEntry(directories.Autostart, LinuxApp.Id, Environment.ProcessPath ?? "futo-backups");
         var helper = new SnapshotHelper(system);
         Diagnostics = new LinuxDiagnosticReport(helper, Log.Recent);
@@ -51,7 +51,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
 
     public IReadOnlyList<string> NormalizedFolders(IEnumerable<string> paths) => NativePath.Folders(paths, Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR"));
 
-    public IReadOnlyList<string> MandatoryExcludedPaths(IReadOnlyList<string> folders) => StateFolderExclusions.Paths(appState, folders);
+    public IReadOnlyList<string> MandatoryExcludedPaths(IReadOnlyList<string> folders) => directories.MandatoryExcludedPaths(folders);
 
     public string ComputerName => machine.ComputerName;
 

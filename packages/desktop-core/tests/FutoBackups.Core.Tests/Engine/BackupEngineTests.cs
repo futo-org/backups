@@ -1054,6 +1054,8 @@ public class BackupEngineTests
             new("b", "test-pc", false, ConnectionType: "windows"),
             new("c", "MacBook", false, ConnectionType: "macos"),
             new("d", "laptop", false, ConnectionType: "linux"),
+            new("phone", "FUTO Devices v1-5781b8d906f5d6fc2080a407d01fef75", false, ConnectionType: "linux"),
+            new("tablet", "FUTO Devices A1234BC5", false, ConnectionType: "linux"),
         ]);
         var offered = await fixture.Engine.RepositoriesOfThisTypeAsync(EngineFixture.Config, TestContext.Current.CancellationToken);
         Assert.Equal(expected, offered.Select(repository => repository.Id));

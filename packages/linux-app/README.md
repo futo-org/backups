@@ -14,6 +14,18 @@ mise run lin:check     # build and run the Linux unit tests
 It needs GTK 4.14 and libadwaita 1.5 or newer at runtime (Ubuntu 24.04, Debian 13, Fedora 42 and later). The build
 also needs `glib-compile-resources`. `--mock` runs it against the shared mock engine and account, without signing in.
 
+## Back up an iPhone or iPad
+
+Install your distribution’s `usbmuxd` package and connect the unlocked device by USB. Choose **iPhone & iPad Backups**
+in the desktop menu. With just the CLI package, run `futo-backups-devices open` as your logged-in user in a systemd
+user session. Open the private, single-use URL it prints in a browser on that computer. Sign in through the dashboard
+on a CLI-only installation. The desktop app shares its FUTO Cloud sign-in.
+
+Opening the dashboard enables and starts `futo-backups-devices.service` for your user. It starts again at login so
+schedules and pending uploads can resume without reopening the dashboard. To turn it off, run
+`systemctl --user disable --now futo-backups-devices.service` while backups are idle. This is independent of the
+system-wide `futo-backups.service` unit for folder backups. Run the device command without `sudo`.
+
 ## Screenshots and checks
 
 `scripts/screenshots.sh <out-dir> [scenario-file…]` runs each scenario (default: everything in `scripts/scenarios`) against

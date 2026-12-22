@@ -44,6 +44,12 @@ contents:
   - src: Helpers/restic
     dst: /usr/lib/futo-backups/restic
     type: symlink
+  - src: ${CLI_DIR}/Helpers/devices
+    dst: /usr/bin/futo-backups-devices
+    expand: true
+    type: symlink
+  - src: ./futo-backups-devices.service
+    dst: /usr/lib/systemd/user/futo-backups-devices.service
   - src: ./futo-backups.service
     dst: /usr/lib/systemd/system/futo-backups.service
   - src: ./doc/

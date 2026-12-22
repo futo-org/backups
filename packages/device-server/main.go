@@ -27,15 +27,44 @@ var assets embed.FS
 func main() {
 	syscall.Umask(0077)
 	dir, exports := "/data", "/exports"
-	var embedded bool
+	var embedded, desktop bool
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "embedded":
-			embedded = true
-			dir = os.Getenv("FUTO_DEVICE_DIR")
+		case "embedded", "desktop", "managed", "open":
+			if os.Args[1] == "desktop" {
+				installed, err := desktopInstalled()
+				if err != nil {
+					log.Fatal(err)
+				}
+				if installed {
+					log.Fatal(syscall.Exec(desktopApp, []string{desktopApp, "--device-service"}, os.Environ()))
+				}
+			}
+			embedded = os.Args[1] == "embedded"
+			desktop = !embedded
+			if embedded {
+				dir = os.Getenv("FUTO_DEVICE_DIR")
+			} else {
+				var err error
+				dir, err = desktopDirectory()
+				if err != nil {
+					log.Fatal(err)
+				}
+				exe, err := os.Executable()
+				if err != nil {
+					log.Fatal(err)
+				}
+				helpers = filepath.Dir(exe)
+			}
 			exports = filepath.Join(dir, "exports")
 			if privateDirectory(dir) != nil || privateDirectory(exports) != nil {
 				log.Fatal("Cannot open private device storage.")
+			}
+			if os.Args[1] == "open" {
+				if err := openDesktop(dir); err != nil {
+					log.Fatal(err)
+				}
+				return
 			}
 		case "health":
 			c := http.Client{Timeout: 3 * time.Second}
@@ -67,7 +96,7 @@ func main() {
 	defer lock.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	s := &server{managed: embedded, dir: dir, exports: exports, embedded: embedded, cloud: cloud{root: apiRoot, client: &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, tool: runProgram}
+	s := &server{managed: embedded || len(os.Args) > 1 && os.Args[1] == "managed", dir: dir, exports: exports, embedded: embedded, desktop: desktop, cloud: cloud{root: apiRoot, client: &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, tool: runProgram}
 	s.storage = s.cloud.withProxy
 	s.vault, err = s.openCredentialStore()
 	if err != nil {
@@ -83,6 +112,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if desktop {
+		defer os.Remove(filepath.Join(dir, "port"))
+	}
 	if s.managed {
 		go s.watchAccount(ctx, os.Stdin, stop)
 	}
@@ -94,6 +126,16 @@ func main() {
 			stop()
 		}
 	}()
+	if desktop {
+		closeControl, err := s.desktopControl(ctx, stop)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer closeControl()
+		if err := notifyDesktop(); err != nil {
+			log.Fatal(err)
+		}
+	}
 	log.Print("Device backups ready.")
 	<-ctx.Done()
 	closing, cancel := context.WithTimeout(context.Background(), 24*time.Second)

@@ -50,6 +50,28 @@ public sealed class KeyringSecretsTests
         Assert.Empty(keyring.Fake.StoredAttributes);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ObservingTheTokenNeverAsksToUnlockTheKeyring(bool locksDuringRead)
+    {
+        await using var keyring = await Keyring.StartAsync(new() { LocksAfter = locksDuringRead ? ("SearchItems", 2) : null });
+        await OffTestThread(() => keyring.Secrets.Set("access-token", "synthetic"));
+        if (!locksDuringRead) keyring.Fake.Lock();
+
+        for (var i = 0; i < 3; i++)
+        {
+            await Assert.ThrowsAsync<SecretLockedException>(() => OffTestThread(() => keyring.Secrets.Observe("access-token")));
+        }
+
+        Assert.True(keyring.Fake.Locked);
+        Assert.Equal(0, keyring.Fake.PromptsShown);
+        Assert.Equal("synthetic", await OffTestThread(() => keyring.Secrets.Get("access-token")));
+        Assert.Equal(1, keyring.Fake.PromptsShown);
+        Assert.Equal("synthetic", await OffTestThread(() => keyring.Secrets.Observe("access-token")));
+        Assert.Null(await OffTestThread(() => keyring.Secrets.Observe("missing")));
+    }
+
     [Fact]
     public async Task ALockedKeyringIsUnlockedThroughItsPromptFirst()
     {

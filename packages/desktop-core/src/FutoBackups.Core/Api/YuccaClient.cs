@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections;
 using System.Globalization;
 using System.Net.Http.Headers;
@@ -25,7 +26,20 @@ public sealed record AuthInfo(string Id, string Name, string Email, string? Conn
 
 public sealed record SupportSession(string Id, string Token, string Url, DateTimeOffset ExpiresAt);
 
-public sealed record RemoteRepository(string Id, string Name, bool Worm, string? ConnectionId = null, string? ConnectionType = null, long? SizeBytes = null, DateTimeOffset? LastBackup = null, string? SiteCode = null, string? StorageClusterCode = null);
+public sealed record RemoteRepository(string Id, string Name, bool Worm, string? ConnectionId = null, string? ConnectionType = null, long? SizeBytes = null, DateTimeOffset? LastBackup = null, string? SiteCode = null, string? StorageClusterCode = null)
+{
+    private static readonly SearchValues<char> Hex = SearchValues.Create("0123456789abcdefABCDEF");
+    private static readonly SearchValues<char> LowerHex = SearchValues.Create("0123456789abcdef");
+
+    public bool IsAppleDeviceBackup()
+    {
+        const string prefix = "FUTO Devices ";
+        if (!Name.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        var suffix = Name.AsSpan(prefix.Length);
+        return suffix.Length == 8 && !suffix.ContainsAnyExcept(Hex) ||
+            suffix.Length == 35 && suffix.StartsWith("v1-", StringComparison.Ordinal) && !suffix[3..].ContainsAnyExcept(LowerHex);
+    }
+}
 
 public sealed record StructuredLog(string Summary, IReadOnlyDictionary<string, object?> Data);
 

@@ -30,6 +30,8 @@ internal sealed record DeviceRepositories(IAccountApi Api, string Connection, Re
         return new(client, owner.ConnectionId, [.. repositories.Where(repo => repo.ConnectionId == owner.ConnectionId)], ids);
     }
 
+    public DeviceRepositories FoldersOnly() => this with { Attached = [.. Attached.Where(repo => !repo.IsAppleDeviceBackup())] };
+
     public static bool ContainsSecret(string value, ISecretStore secrets) =>
         (secrets.Get(SecretKey.AccessToken) is { Length: > 0 } token && value.Contains(token, StringComparison.Ordinal)) ||
         (secrets.Get(SecretKey.MasterKey) is { Length: > 0 } key && value.Contains(key, StringComparison.OrdinalIgnoreCase));

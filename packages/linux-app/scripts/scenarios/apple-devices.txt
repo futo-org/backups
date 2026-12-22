@@ -1,0 +1,1 @@
+apple-devices | size=wide scheme=light | key -k F10; shot apple-first-run; atspi apple-first-run; key -k Escape; flow consent; flow sign-in; wait 14; flow saved; flow confirm; wait 2; flow folders; press Got it; flow retention:5; flow finish-later; wait 2; key -k F10; shot apple-devices; atspi apple-devices; key -k Escape

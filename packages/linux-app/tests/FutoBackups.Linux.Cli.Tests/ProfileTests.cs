@@ -2,6 +2,7 @@ using FutoBackups.Core.State;
 using FutoBackups.Linux.Cli.Host;
 using FutoBackups.Linux.Cli.Syntax;
 using FutoBackups.Linux.Platform;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Linux.Cli.Tests;
 
@@ -62,6 +63,18 @@ public sealed class ProfileTests
     }
 
     [Fact]
+    public void ExistingSystemBackupsPickUpUserDeviceExclusions()
+    {
+        var config = new AppConfig { Folders = ["/"], Excludes = ["/custom"], ExcludeDefaultsVersion = 1 };
+        var updated = config.AddingNewDefaultExcludes(ServerDefaults.Home, Profile.System.Desktop, out var changed);
+        Assert.True(changed);
+        Assert.Contains("/custom", updated.Excludes);
+        Assert.True(Exclusions.IsExcluded("/home/ada/.local/share/futo-backups/devices/cache-abc/pack", updated.Excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded("/home/ada/.config/futo-backups/device-keys/credentials.key", updated.Excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded("/home/ada/Documents", updated.Excludes, PathStyle.Unix));
+    }
+
+    [Fact]
     public void ServerDefaultsKeepVolumesAndUseFiveMinuteSlots()
     {
         Assert.Equal([
@@ -69,7 +82,7 @@ public sealed class ProfileTests
             "/swapfile", "/swap.img", "/root/.cache", "/home/*/.cache", "/root/.local/share/Trash", "/home/*/.local/share/Trash",
             "**/lost+found", "**/.snapshots", "**/.zfs", "/snap", "/var/lib/docker/overlay2", "/var/lib/docker/buildkit",
             "/var/lib/containers/storage/overlay",
-        ], Assert.Single(Profile.System.Desktop.DefaultExcludesByVersion));
+        ], Profile.System.Desktop.DefaultExcludesByVersion[0]);
         var random = new Random(123);
         var slots = Enumerable.Range(0, 1000).Select(_ => ServerDefaults.SpreadSchedule(random)).Distinct().ToList();
         Assert.Equal(48, slots.Count);

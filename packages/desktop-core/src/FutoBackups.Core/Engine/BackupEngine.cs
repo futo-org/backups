@@ -1080,7 +1080,7 @@ public sealed partial class BackupEngine : IBackupEngine
         var server = await ServerInfoAsync(config.ServerUrl, cancellation);
         var repositories = Remember(server, await Environment.MakeApi(server.ApiRoot, token).ListRepositoriesAsync(cancellation));
         return repositories
-            .Where(repository => repository.ConnectionType == Environment.Platform.ConnectionType)
+            .Where(repository => repository.ConnectionType == Environment.Platform.ConnectionType && !repository.IsAppleDeviceBackup())
             .OrderByDescending(repository => string.Equals(repository.Name, config.Host, StringComparison.OrdinalIgnoreCase))
             .ThenByDescending(repository => repository.LastBackup.HasValue)
             .ThenByDescending(repository => repository.LastBackup)

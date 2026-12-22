@@ -1,6 +1,7 @@
 using System.Windows.Input;
 
 using FutoBackups.Linux.Binding;
+using FutoBackups.Linux.Platform;
 using FutoBackups.Presentation;
 using FutoBackups.Presentation.ViewModels;
 
@@ -33,6 +34,7 @@ public sealed class Actions : IDisposable
             app.ShowWindow();
             window.RevealPage(MainWindow.Settings);
         });
+        Add(application, "apple-devices", () => _ = Guard.Task(DeviceDashboard.OpenAsync(services)));
         Add(application, "help", () => services.Browser.Open(Links.Help));
         Add(application, "shortcuts", app.ShowShortcuts);
         Add(application, "about", app.ShowAbout);

@@ -23,6 +23,13 @@ public sealed record XdgDirectories(string Home, string Config, string Cache, st
 
     public string AppState => Path.Combine(State, AppDirectoryName);
 
+    public IReadOnlyList<string> MandatoryExcludedPaths(IReadOnlyList<string> folders, string? state = null) =>
+    [
+        .. StateFolderExclusions.Paths(state ?? AppState, folders),
+        .. StateFolderExclusions.Paths(Path.Combine(Data, AppDirectoryName, "devices"), folders),
+        .. StateFolderExclusions.Paths(Path.Combine(AppConfig, "device-keys"), folders),
+    ];
+
     public string Autostart => Path.Combine(Config, "autostart");
 
     public string SecretsFile => Path.Combine(AppState, "secrets.json");
