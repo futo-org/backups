@@ -5,6 +5,7 @@ using System.Globalization;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
@@ -407,6 +408,8 @@ public sealed class OverviewTests : IAsyncDisposable
         public Task ShowUnlinkAsync() => Task.CompletedTask;
 
         public Task ShowDeleteBackupAsync() => Task.CompletedTask;
+
+        public Task ShowSpeedTestImageAsync(SpeedTestResult result) => Task.CompletedTask;
 
         public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot) => Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
     }

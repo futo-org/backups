@@ -6,6 +6,7 @@ using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Support;
@@ -252,6 +253,21 @@ internal sealed class FakeEngine : IBackupEngine
         ScheduleReports.Add(config);
         if (HoldScheduleReports is { } hold) await hold.Task;
     }
+
+    public List<(AppConfig Config, SpeedTestTrigger Trigger)> SpeedTests { get; } = [];
+
+    public Func<Action<SpeedTestEvent>, CancellationToken, Task<SpeedTestResult>> TestSpeed { get; set; } =
+        (_, _) => Task.FromException<SpeedTestResult>(new SpeedTestException(SpeedTestFailure.Network));
+
+    public Task<SpeedTestResult> TestSpeedAsync(AppConfig config, SpeedTestTrigger trigger, Action<SpeedTestEvent> onEvent, CancellationToken cancellation = default)
+    {
+        SpeedTests.Add((config, trigger));
+        return TestSpeed(onEvent, cancellation);
+    }
+
+    public Func<SpeedTestImageTheme, Task<byte[]>> DrawSpeedTest { get; set; } = theme => Task.FromResult<byte[]>([(byte)theme]);
+
+    public Task<byte[]> DrawSpeedTestAsync(SpeedTestResult result, SpeedTestImageTheme theme, CancellationToken cancellation = default) => DrawSpeedTest(theme);
 }
 
 internal sealed class FakeAccount(ISecretStore secrets) : IAccountService
@@ -366,6 +382,8 @@ internal sealed class FakeAccount(ISecretStore secrets) : IAccountService
         return Task.CompletedTask;
     }
 
+    public Func<Task<IReadOnlyList<SpeedTestResult>>> SpeedTests { get; set; } = () => Task.FromResult<IReadOnlyList<SpeedTestResult>>([]);
+
     public List<string?> AnnouncementTokens { get; } = [];
 
     public List<Uri> AnnouncementServers { get; } = [];
@@ -409,6 +427,8 @@ internal sealed class FakeSession(FakeAccount account, Uri server, string? sessi
         account.AnnouncementServers.Add(server);
         return account.AnnouncementsFor(sessionToken);
     }
+
+    public Task<IReadOnlyList<SpeedTestResult>> ListSpeedTestsAsync(CancellationToken cancellation = default) => account.SpeedTests();
 }
 
 internal sealed class FakePlatform : IPlatform
@@ -558,7 +578,9 @@ internal sealed class AppWorld
 
     public string ConfigFile => Path.Combine(directory, "config.json");
 
-    public AppModel Model(string? missingHelper = null, IReadOnlyList<TimeSpan>? retryDelays = null) => new(missingHelper is null ? Engine : null, Account, new ConfigStore(ConfigFile), new LocalFiles(ConfigFile, Path.Combine(directory, "Cache")), Platform, missingHelper, retryDelays);
+    public AutomaticSpeedTests? AutomaticSpeedTests { get; init; }
+
+    public AppModel Model(string? missingHelper = null, IReadOnlyList<TimeSpan>? retryDelays = null) => new(missingHelper is null ? Engine : null, Account, new ConfigStore(ConfigFile), new LocalFiles(ConfigFile, Path.Combine(directory, "Cache")), Platform, missingHelper, retryDelays, automaticSpeedTests: AutomaticSpeedTests);
 
     public async Task<AppModel> SignedInAsync(IReadOnlyList<TimeSpan>? retryDelays = null)
     {

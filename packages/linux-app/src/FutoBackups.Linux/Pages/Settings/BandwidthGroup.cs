@@ -55,6 +55,7 @@ public static class BandwidthGroup
         group.Add(fullSpeed);
         group.Add(hours);
         group.Add(quietError.Row);
+        SpeedTestRows.Add(group, context);
         return group;
     }
 }

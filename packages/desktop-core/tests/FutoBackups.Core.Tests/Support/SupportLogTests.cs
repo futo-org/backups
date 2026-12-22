@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 
 using FutoBackups.Core.Api;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.Support;
 
 namespace FutoBackups.Core.Tests.Support;
@@ -67,6 +68,8 @@ public sealed class SupportLogTests : IDisposable
         public Task<SupportSession> CreateSupportSessionAsync(string jobId, string jobName, bool includesPaths, string clientVersion, CancellationToken cancellation = default) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<SpeedTestResult>> ListSpeedTestsAsync(CancellationToken cancellation = default) => throw new NotSupportedException();
     }
 
     private sealed class FailingWriter : TextWriter

@@ -15,4 +15,6 @@ internal sealed class MockReportClipboard : IClipboard
     }
 
     public bool CopySecret(string text) => false;
+
+    public Task<bool> CopyImageAsync(byte[] png) => Task.FromResult(false);
 }

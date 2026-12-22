@@ -15,6 +15,7 @@ public sealed class SettingsPage : IPage
     private readonly Adw.PreferencesPage page;
     private readonly SettingsDrafts drafts;
     private readonly SettingsContext context;
+    private readonly SpeedTestViewModel speedTest;
     private readonly RecoveryKeyCardViewModel revealedKey;
 
     public SettingsPage(SettingsViewModel settings, AppServices services, Func<Adw.ToastOverlay> toasts)
@@ -24,7 +25,9 @@ public sealed class SettingsPage : IPage
         page = Adw.PreferencesPage.New();
         page.SetName(MainWindow.Settings);
         page.SetHexpand(true);
-        context = new SettingsContext(services, settings, bindings, toasts);
+        speedTest = new SpeedTestViewModel(services.Model, services.Dialogs);
+        bindings.Add(speedTest);
+        context = new SettingsContext(services, settings, speedTest, bindings, toasts);
         revealedKey = new RecoveryKeyCardViewModel(services.Clipboard, services.Pickers, services.KeyFiles, services.KeyPrinter);
         bindings.On(settings, nameof(SettingsViewModel.RevealedKey), () =>
         {
@@ -80,6 +83,7 @@ public sealed class SettingsPage : IPage
     public void Shown()
     {
         drafts.Shown();
+        _ = Guard.Task(speedTest.RefreshAsync());
         context.Services.Snapshots.Refresh();
     }
 

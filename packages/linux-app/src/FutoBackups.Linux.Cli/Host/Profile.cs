@@ -23,6 +23,7 @@ internal sealed class Profile(string stateDirectory, string cacheDirectory, stri
 
     public DesktopPlatform Desktop => DesktopPlatform.Linux with
     {
+        HostApp = CliConstants.HostApp,
         ConfigDirectory = StateDirectory,
         CacheDirectory = CacheDirectory,
         DefaultExcludesByVersion = ServerDefaults.ExcludesByVersion,

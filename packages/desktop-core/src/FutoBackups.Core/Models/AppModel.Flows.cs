@@ -810,6 +810,7 @@ public sealed partial class AppModel
         sessionGeneration++;
         onboardingGeneration++;
         operation?.Cancel();
+        ForgetSpeedTests();
         _ = ForgetRetryAsync();
         unlocks?.Cancel();
         unlocks = null;
@@ -1292,7 +1293,7 @@ public sealed partial class AppModel
 
     public void Dispose()
     {
-        foreach (var source in new[] { operation, login, storedKeyChecks, backupDeletion, unlocks, startupRotation })
+        foreach (var source in new[] { operation, login, storedKeyChecks, backupDeletion, unlocks, startupRotation, speedTestStop })
         {
             source?.Dispose();
         }
@@ -1779,7 +1780,8 @@ public sealed partial class AppModel
         unlocks = null;
         startupRotation?.Cancel();
         startupRotation = null;
-        var running = Task.WhenAll(operationTask ?? Task.CompletedTask, unlocksSettled, startupRotationSettled, secretWrites);
+        StopSpeedTests();
+        var running = Task.WhenAll(operationTask ?? Task.CompletedTask, unlocksSettled, startupRotationSettled, secretWrites, speedTestsSettled);
         operation?.Cancel();
         try
         {
@@ -1847,6 +1849,8 @@ public sealed partial class AppModel
         Snapshots = [];
         SnapshotsLoad = SnapshotsLoad.NotLoaded;
         LastError = null;
+        ForgetSpeedTests();
+        automaticSpeedTests?.Forget();
         SignedIn = false;
         HasSession = false;
         HasMasterKey = false;

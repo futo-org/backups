@@ -33,6 +33,9 @@ public sealed class OperationSyntaxTests
     [InlineData("settings throttle 100 --quiet-hours 22:00-07:00")]
     [InlineData("support on --runs 3 --include-paths --share-with-futo")]
     [InlineData("support logs")]
+    [InlineData("speed-test")]
+    [InlineData("speed-test --json --image /tmp/speed.png")]
+    [InlineData("speed-test --image=speed.png --theme light")]
     public void AcceptsScopedOptions(string input) => Assert.Null(CommandLine.Parse(input.Split(' ')).Error);
 
     [Theory]
@@ -60,6 +63,13 @@ public sealed class OperationSyntaxTests
     [InlineData("support on --runs")]
     [InlineData("support off --include-paths")]
     [InlineData("support logs --share-with-futo")]
+    [InlineData("speed-test now")]
+    [InlineData("speed-test -b system")]
+    [InlineData("speed-test --image")]
+    [InlineData("speed-test --theme light")]
+    [InlineData("speed-test --image one.png --image two.png")]
+    [InlineData("speed-test --image speed.png --theme blue")]
+    [InlineData("run --image speed.png")]
     public void RejectsIncompleteOrMisplacedArguments(string input)
     {
         var error = CommandLine.Parse(input.Split(' ')).Error;

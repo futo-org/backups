@@ -4,6 +4,7 @@ using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Platform;
@@ -96,7 +97,7 @@ public partial class App : Application
 
         AppInstance.GetCurrent().Activated += (_, _) => dispatcher.TryEnqueue(() => Window?.ShowFromTray());
         platform = new WindowsPlatform(dispatcher, () => Window is null ? 0 : WinRT.Interop.WindowNative.GetWindowHandle(Window));
-        Model = arguments.Contains(MockArgument) ? MockServices.Model(platform) : RealModel(platform);
+        Model = arguments.Contains(MockArgument) ? MockModel(platform) : RealModel(platform);
         Status = new StatusViewModel(Model, Dialogs, Shell);
         Updater = new Updater(Model);
         Window = new MainWindow();
@@ -121,6 +122,15 @@ public partial class App : Application
         Model.Tick();
     }
 
+    private static AppModel MockModel(WindowsPlatform platform)
+    {
+        var desktop = platform.Desktop;
+        var images = HelperLocator.Locate(Helper.ResticProxy, desktop) is { } proxy
+            ? new SpeedTestRunner(new ResticProxyCommand(proxy, desktop.ResticProxyVariables, new ClientHeaders(desktop.HostApp, platform.AppVersion)))
+            : null;
+        return MockServices.Model(platform, usePlatformInteractions: false, speedTestImages: images);
+    }
+
     private static AppModel RealModel(WindowsPlatform platform)
     {
         var desktop = platform.Desktop;
@@ -128,6 +138,8 @@ public partial class App : Application
         var secrets = new CredentialManagerSecretStore();
         var discovery = new Discovery(new HttpClient { Timeout = TimeSpan.FromSeconds(8) });
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        var headers = new ClientHeaders(desktop.HostApp, platform.AppVersion);
+        headers.AddTo(http);
         var account = new AccountService(discovery, http, secrets, platform.OpenAsync, desktop);
         var restic = HelperLocator.Locate(Helper.Restic, desktop);
         var proxy = HelperLocator.Locate(Helper.ResticProxy, desktop);
@@ -136,12 +148,13 @@ public partial class App : Application
         if (restic is not null && proxy is not null)
         {
             Directory.CreateDirectory(files.ResticCacheDirectory);
+            var command = new ResticProxyCommand(proxy, desktop.ResticProxyVariables, headers);
             engine = new BackupEngine(new EngineEnvironment(
                 secrets,
                 discovery.ResolveAsync,
                 (apiRoot, token) => new YuccaClient(apiRoot, http, token),
                 new ResticRunner(restic, desktop.ResticVariables),
-                new ResticProxyLauncher(proxy, desktop.ResticProxyVariables, NamedPipeChannel.OpenAsync),
+                new ResticProxyLauncher(command, NamedPipeChannel.OpenAsync),
                 files.ResticCacheDirectory,
                 Environment.ProcessorCount,
                 () => DateTimeOffset.Now)
@@ -149,6 +162,7 @@ public partial class App : Application
                 Platform = desktop,
                 AppVersion = platform.AppVersion,
                 CloudOnlyScanner = new PlaceholderScanner(),
+                SpeedTests = new SpeedTestRunner(command),
             });
         }
         else
@@ -157,7 +171,7 @@ public partial class App : Application
             missing = string.Format(CultureInfo.CurrentCulture, Text.ErrorMissingHelperNamed, absent.FileName(desktop));
         }
 
-        return new AppModel(engine, account, ConfigStore.Standard(desktop), files, platform, missing);
+        return new AppModel(engine, account, ConfigStore.Standard(desktop), files, platform, missing, automaticSpeedTests: AutomaticSpeedTests.Standard(desktop));
     }
 
     private void QuitApp() => _ = QuitAppAsync();

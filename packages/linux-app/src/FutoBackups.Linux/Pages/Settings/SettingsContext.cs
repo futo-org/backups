@@ -10,13 +10,15 @@ using FutoBackups.Presentation.ViewModels;
 
 namespace FutoBackups.Linux.Pages.Settings;
 
-public sealed class SettingsContext(AppServices services, SettingsViewModel settings, Bindings bindings, Func<Adw.ToastOverlay> toasts)
+public sealed class SettingsContext(AppServices services, SettingsViewModel settings, SpeedTestViewModel speedTest, Bindings bindings, Func<Adw.ToastOverlay> toasts)
 {
     private readonly List<Action<bool>> compactWatchers = [];
 
     public AppServices Services => services;
 
     public SettingsViewModel Settings => settings;
+
+    public SpeedTestViewModel SpeedTest => speedTest;
 
     public Bindings Bindings => bindings;
 

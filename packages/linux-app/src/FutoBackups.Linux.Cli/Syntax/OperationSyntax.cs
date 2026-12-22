@@ -20,6 +20,8 @@ internal static class OperationSyntax
         if (flags.ContainsKey(Verbs.QuietHours) && (verb != Verbs.Settings || arguments is not [Verbs.Throttle, _])) return false;
         if ((flags.ContainsKey(Verbs.Runs) || flags.ContainsKey(Verbs.Share) || flags.ContainsKey(Verbs.IncludePaths)) &&
             (verb != Verbs.Support || arguments is not [Verbs.On])) return false;
+        if ((flags.ContainsKey(Verbs.Image) || flags.ContainsKey(Verbs.Theme)) && verb != Verbs.SpeedTest) return false;
+        if (flags.TryGetValue(Verbs.Theme, out var themes) && (!flags.ContainsKey(Verbs.Image) || themes is not [Verbs.Dark or Verbs.Light])) return false;
         return verb switch
         {
             Verbs.Backups => arguments.Length == 0,
@@ -33,6 +35,7 @@ internal static class OperationSyntax
             Verbs.Settings => arguments is [Verbs.Show] or [Verbs.Throttle or Verbs.UploadConnections or Verbs.ReadConcurrency, _]
                 or [Verbs.DiskSnapshots, Verbs.On or Verbs.Off],
             Verbs.Support => arguments is [Verbs.On or Verbs.Off or Verbs.Logs],
+            Verbs.SpeedTest => arguments.Length == 0 && !flags.ContainsKey(Verbs.Backup),
             Verbs.Excludes when arguments is [Verbs.Reset] => true,
             Verbs.Folders or Verbs.Excludes => arguments is [] or [Verbs.Add or Verbs.Remove, _, ..],
             _ => false,

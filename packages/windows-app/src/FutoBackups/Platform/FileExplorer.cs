@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage.Streams;
 using Windows.System;
 
 namespace FutoBackups.Platform;
@@ -41,6 +42,13 @@ public static class FileExplorer
         var package = new DataPackage();
         package.SetText(text);
         return Clipboard.SetContentWithOptions(package, new ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false });
+    }
+
+    public static async Task<bool> CopyImageAsync(byte[] png)
+    {
+        var package = new DataPackage();
+        package.SetBitmap(RandomAccessStreamReference.CreateFromStream(await PngReader.OpenAsync(png)));
+        return Clipboard.SetContentWithOptions(package, new ClipboardContentOptions());
     }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]

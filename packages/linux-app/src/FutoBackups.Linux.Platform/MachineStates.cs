@@ -15,7 +15,7 @@ public static class MachineStates
     public static MachineState From(MachineSnapshot snapshot, bool hasExternalDisplay) => new(
         snapshot.OnPower,
         snapshot.OnEthernet,
-        OnMeteredConnection: false,
+        snapshot.OnMeteredConnection,
         hasExternalDisplay,
         snapshot.UsbDevices.Select(device => new UsbDevice(device.VendorId, device.ProductId, device.Name)).ToList());
 }

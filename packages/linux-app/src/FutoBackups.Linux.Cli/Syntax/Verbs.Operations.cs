@@ -36,6 +36,7 @@ internal static partial class Verbs
     public const string Key = "key";
     public const string Settings = "settings";
     public const string Support = "support";
+    public const string SpeedTest = "speed-test";
 
     public const string Add = "add";
     public const string Remove = "remove";
@@ -60,6 +61,11 @@ internal static partial class Verbs
     public const string Runs = "--runs";
     public const string Share = "--share-with-futo";
     public const string IncludePaths = "--include-paths";
+    public const string Image = "--image";
+    public const string Theme = "--theme";
+    public const string Dark = "dark";
+    public const string Light = "light";
+    public const string ThemeValue = "dark|light";
 
     public const string Phase = "phase";
     public const string Percent = "percent";
@@ -104,12 +110,12 @@ internal static partial class Verbs
     public const string ShareField = "shareWithFuto";
     public const string IncludePathsField = "includePaths";
 
-    public static bool IsOperationValue(string flag) => flag is Target or PathOption or Limit or QuietHours or Runs or Existing;
+    public static bool IsOperationValue(string flag) => flag is Target or PathOption or Limit or QuietHours or Runs or Existing or Image or Theme;
 
     public static bool IsOperationOption(string flag) => IsOperationValue(flag) || flag is Share or IncludePaths or All or RunNow;
 
     public static IReadOnlyList<string> Operations { get; } =
     [
-        BackupField, Backups, Run, Snapshots, List, Restore, History, Schedule, Pause, Resume, Folders, Excludes, RetentionCommand, Settings, Support, Key,
+        BackupField, Backups, Run, Snapshots, List, Restore, History, Schedule, Pause, Resume, Folders, Excludes, RetentionCommand, Settings, SpeedTest, Support, Key,
     ];
 }

@@ -89,6 +89,8 @@ public sealed class KeyFilesTests : IDisposable
     {
         public bool Copy(string text) => false;
 
+        public Task<bool> CopyImageAsync(byte[] png) => Task.FromResult(false);
+
         public bool CopySecret(string text) => false;
     }
 

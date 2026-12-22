@@ -43,6 +43,11 @@ internal sealed class ControlClient(string path, Func<Socket, uint> peerUser, Ti
             else terminal.Error.WriteLine(Text.CliBackupContinues);
             return ExitCode.Cancelled;
         }
+        catch (OperationCanceledException) when (command.Verb == Verbs.SpeedTest && request.Interactive)
+        {
+            terminal.Error.WriteLine();
+            throw;
+        }
 
         async Task<int> ReceiveAsync()
         {

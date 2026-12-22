@@ -2,6 +2,7 @@ using System.Diagnostics;
 
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.YuccaApi;
 
@@ -69,6 +70,8 @@ public sealed class BackupDeletionTests : IDisposable
         public Task<int> SendSupportBatchAsync(Uri url, string token, byte[] gzippedLines, int sequence, int droppedLines, bool final, CancellationToken cancellation = default) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<SpeedTestResult>> ListSpeedTestsAsync(CancellationToken cancellation = default) => throw new NotSupportedException();
     }
 
     private sealed class RefusingSecretStore : ISecretStore
@@ -181,6 +184,7 @@ public sealed class BackupDeletionTests : IDisposable
         Directory.CreateDirectory(files.CacheDirectory);
         await File.WriteAllTextAsync(files.ConfigFile, "{}", TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(files.ConfigFile + ".corrupt-2026-11-27T101530Z", "{", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(directory, AutomaticSpeedTests.FileName), "{}", TestContext.Current.CancellationToken);
         var secrets = new InMemorySecretStore(new() { [SecretKey.AccessToken] = "token", [SecretKey.MasterKey] = "key" });
         var account = new Account();
 

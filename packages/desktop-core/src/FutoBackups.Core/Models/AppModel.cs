@@ -6,6 +6,7 @@ using FutoBackups.Core;
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
@@ -162,7 +163,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private bool settingsPersistenceClosed;
     private volatile bool shutDownInterrupted;
 
-    public AppModel(IBackupEngine? engine, IAccountService account, ConfigStore store, LocalFiles files, IPlatform platform, string? missingHelperText, IReadOnlyList<TimeSpan>? retryDelays = null)
+    public AppModel(IBackupEngine? engine, IAccountService account, ConfigStore store, LocalFiles files, IPlatform platform, string? missingHelperText, IReadOnlyList<TimeSpan>? retryDelays = null, AutomaticSpeedTests? automaticSpeedTests = null)
     {
         this.engine = engine;
         this.account = account;
@@ -171,6 +172,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         this.platform = platform;
         this.missingHelperText = missingHelperText;
         this.retryDelays = retryDelays ?? BackupRetry.Delays;
+        this.automaticSpeedTests = automaticSpeedTests;
         writer = new ConfigWriter(WriteConfig, error => platform.Post(() => LastError = ConfigWriteFailure(error)));
         Machine = platform.Machine();
         platform.MachineChanged += () => platform.Post(Tick);
@@ -486,6 +488,12 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public void Tick()
     {
+        RunDueBackup();
+        platform.Post(TestSpeedWhenDue);
+    }
+
+    private void RunDueBackup()
+    {
         TimeZoneInfo.ClearCachedData();
         Machine = platform.Machine();
         RecomputeNextRun();
@@ -706,6 +714,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         SessionExpired = true;
         sessionToken = null;
         HasSession = false;
+        ForgetSpeedTests();
         LastError = null;
         _ = ForgetSignInAsync(token);
         ResetAnnouncements();

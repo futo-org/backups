@@ -33,6 +33,7 @@ public sealed class AppServices
         KeyFiles = new LinuxKeyFiles();
         KeyPrinter = new CairoKeyPrinter(host);
         Dialogs.ShowWarnings = warnings => WarningsDialog.ShowAsync(this, warnings);
+        Dialogs.ShowSpeedTestImage = result => SpeedTestImageDialog.ShowAsync(this, result);
         Status = new StatusViewModel(model, Dialogs, AppShell);
         Shell = new ShellViewModel(model);
         RetryStart = new AsyncRelayCommand(startAgain);

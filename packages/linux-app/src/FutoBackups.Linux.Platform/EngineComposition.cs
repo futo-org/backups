@@ -5,6 +5,7 @@ using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
@@ -21,12 +22,19 @@ namespace FutoBackups.Linux.Platform;
 
 public static class EngineComposition
 {
+    public static SpeedTestRunner? SpeedTestImages(IPlatform platform) =>
+        HelperLocator.Locate(ResticHelper.ResticProxy, platform.Desktop) is { } proxy
+            ? new SpeedTestRunner(new ResticProxyCommand(proxy, platform.Desktop.ResticProxyVariables, new ClientHeaders(platform.Desktop.HostApp, platform.AppVersion)))
+            : null;
+
     public static DiskSnapshotSources DiskSnapshots(DBusConnection system) => new(new HelperDiskSnapshots(new SnapshotHelper(system)), new SkippedMountFinder());
 
     public static (IBackupEngine? Engine, IAccountService Account, string? Missing) Build(IPlatform platform, DesktopPlatform desktop, LocalFiles files, ISecretStore secrets, DiskSnapshotSources snapshots, Action<BackupEngine>? configure = null, string? temporaryDirectory = null)
     {
         var discovery = new Discovery(new HttpClient { Timeout = TimeSpan.FromSeconds(8) });
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        var headers = new ClientHeaders(desktop.HostApp, platform.AppVersion);
+        headers.AddTo(http);
         var account = new AccountService(discovery, http, secrets, platform.OpenAsync, desktop);
         var restic = HelperLocator.Locate(ResticHelper.Restic, desktop);
         var proxy = HelperLocator.Locate(ResticHelper.ResticProxy, desktop);
@@ -43,12 +51,13 @@ public static class EngineComposition
         }
         else
         {
+            var command = new ResticProxyCommand(proxy, desktop.ResticProxyVariables, headers);
             engine = new BackupEngine(new EngineEnvironment(
                 secrets,
                 discovery.ResolveAsync,
                 (apiRoot, token) => new YuccaClient(apiRoot, http, token),
                 new ResticRunner(restic, desktop.ResticVariables),
-                new ResticProxyLauncher(proxy, desktop.ResticProxyVariables, SocketPairChannel.OpenAsync),
+                new ResticProxyLauncher(command, SocketPairChannel.OpenAsync),
                 files.ResticCacheDirectory,
                 Environment.ProcessorCount,
                 () => DateTimeOffset.Now)
@@ -57,6 +66,7 @@ public static class EngineComposition
                 AppVersion = platform.AppVersion,
                 DiskSnapshots = snapshots.Snapshots,
                 SkippedMounts = snapshots.Mounts,
+                SpeedTests = new SpeedTestRunner(command),
                 AlwaysExcluded = platform.MandatoryExcludedPaths,
             })
             {

@@ -106,7 +106,7 @@ internal sealed partial class ScheduledHost(AccountHost host, string version, Fu
                 var list = await operation.ListAsync(set.Instances, terminal.Disconnected);
                 return await list.SendAsync();
             }
-            var instance = command.Has(Verbs.All) ? null : Select(command, set.Instances, operation.ChangesMachine || command.Verb == Verbs.Key);
+            var instance = command.Has(Verbs.All) ? null : Select(command, set.Instances, operation.ChangesMachine || command.Verb is Verbs.Key or Verbs.SpeedTest);
             if (command.Verb == Verbs.Cancel) return await CancelAsync(instance!, terminal, command);
             if (!hasEngine) throw CommandFailure.Failed(Text.CliMissingHelpers);
             if (command.Verb is Verbs.Run or Verbs.Restore)

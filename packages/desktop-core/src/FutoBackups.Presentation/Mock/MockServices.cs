@@ -6,6 +6,7 @@ using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Support;
@@ -38,6 +39,11 @@ public static class MockServices
     public const string DeleteSessionExpired = "delete-session-expired";
     public const string WriteOnceRepository = "write-once-repository";
     public const string CleanUpFails = "clean-up-fails";
+    public const string NoSpeedTests = "no-speed-tests";
+    public const string SpeedTestedAutomatically = "speed-tested-automatically";
+    public const string SpeedTestWaits = "speed-test-waits";
+    public const string SpeedTestFails = "speed-test-fails";
+    public const string SpeedTestDrawingFails = "speed-test-drawing-fails";
 
     public static string Folder => Path.Combine(Path.GetTempPath(), "FUTO Backups Mock");
 
@@ -55,7 +61,7 @@ public static class MockServices
 
     public static AppModel Model(IPlatform platform) => Model(platform, usePlatformInteractions: false);
 
-    public static AppModel Model(IPlatform platform, bool usePlatformInteractions, ISkippedMounts? mounts = null)
+    public static AppModel Model(IPlatform platform, bool usePlatformInteractions, ISkippedMounts? mounts = null, ISpeedTestRunning? speedTestImages = null)
     {
         var directory = Folder;
         Directory.CreateDirectory(directory);
@@ -63,7 +69,7 @@ public static class MockServices
         var account = new MockAccount(secrets);
         var config = Path.Combine(directory, "config.json");
         var files = new LocalFiles(config, Path.Combine(directory, "Cache"));
-        var engine = new MockEngine(secrets, platform.Home, platform.Desktop, account.RepositoryCreated, mounts ?? new NoSkippedMounts());
+        var engine = new MockEngine(secrets, platform.Home, platform.Desktop, account.RepositoryCreated, mounts ?? new NoSkippedMounts(), speedTestImages);
         return new AppModel(engine, account, new ConfigStore(config), files, new MockPlatform(platform, usePlatformInteractions), null);
     }
 }
@@ -147,7 +153,7 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
 
     public Task OpenBrowserAsync(Uri url) => Task.CompletedTask;
 
-    public Task<AuthInfo> MeAsync(CancellationToken cancellation = default) => Task.FromResult(new AuthInfo("mock-user", "Sam", "sam@example.com", "mock-connection", new Dictionary<string, bool> { [AuthInfo.SupportLogStreaming] = true }));
+    public Task<AuthInfo> MeAsync(CancellationToken cancellation = default) => Task.FromResult(new AuthInfo("mock-user", "Sam", "sam@example.com", MockSpeedTests.ConnectionId, new Dictionary<string, bool> { [AuthInfo.SupportLogStreaming] = true, [AuthInfo.SpeedTest] = !MockServices.IsArmed(MockServices.NoSpeedTests) }));
 
     public Task LogoutAsync(CancellationToken cancellation = default) =>
         MockServices.Fired(MockServices.UnlinkWaits) ? Task.Delay(TimeSpan.FromSeconds(6), cancellation) : Task.CompletedTask;
@@ -164,9 +170,9 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
     public Task<IReadOnlyList<RemoteRepository>> ListRepositoriesAsync(CancellationToken cancellation = default) =>
         Task.FromResult<IReadOnlyList<RemoteRepository>>(new RemoteRepository[]
         {
-            new RemoteRepository(MockEngine.RepositoryId, name, Worm, "mock-connection", "windows", 48_213_000_000),
+            new RemoteRepository(MockEngine.RepositoryId, name, Worm, MockSpeedTests.ConnectionId, "windows", 48_213_000_000),
             new RemoteRepository("mock-laptop", "sam-laptop", false, "mock-laptop-connection", "windows", 112_000_000_000),
-            new RemoteRepository("mock-old-desktop", "old-desktop", false, "mock-connection", "linux", 31_000_000_000),
+            new RemoteRepository("mock-old-desktop", "old-desktop", false, MockSpeedTests.ConnectionId, "linux", 31_000_000_000),
         }.Where(repository => repository.Id != "mock-old-desktop" || MockServices.IsArmed(MockServices.DeleteKeepsConnection))
             .Where(repository => repository.Id != MockEngine.RepositoryId || !MockServices.IsArmed(MockServices.DeleteAlreadyGone))
             .Where(repository => deletion is not { } pending || DateTimeOffset.Now < pending.At || repository.Id != pending.Id).ToList());
@@ -180,7 +186,7 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
             wormOffAt = null;
         }
 
-        return Task.FromResult(new RemoteRepository(repositoryId, this.name, Worm, "mock-connection", "windows"));
+        return Task.FromResult(new RemoteRepository(repositoryId, this.name, Worm, MockSpeedTests.ConnectionId, "windows"));
     }
 
     public async Task<Uri> CreateTicketAsync(string action, string repositoryId, CancellationToken cancellation = default)
@@ -232,9 +238,12 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
     ];
 
     public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default) => Task.FromResult(Announcements);
+
+    public Task<IReadOnlyList<SpeedTestResult>> ListSpeedTestsAsync(CancellationToken cancellation = default) =>
+        Task.FromResult<IReadOnlyList<SpeedTestResult>>(MockServices.IsArmed(MockServices.SpeedTestedAutomatically) ? [MockSpeedTests.Automatic()] : []);
 }
 
-internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatform desktop, Action repositoryCreated, ISkippedMounts mounts) : IBackupEngine
+internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatform desktop, Action repositoryCreated, ISkippedMounts mounts, ISpeedTestRunning? speedTestImages) : IBackupEngine
 {
     public const string RepositoryId = "0b6a1f6e-3c1d-4c2a-9f7e-5d4b3a2c1e0f";
 
@@ -249,6 +258,7 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
     private readonly string attemptsFile = Path.Combine(Path.GetTempPath(), "FUTO Backups Mock", "attempts.txt");
     private Throttle liveThrottle = Throttle.Unthrottled;
     private UploadSpeedMeter? liveMeter;
+    private readonly MockSpeedTests speedTests = new();
 
     public bool IsRunning { get; private set; }
 
@@ -282,6 +292,7 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
     public async Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation)
     {
         var started = DateTimeOffset.Now;
+        speedTests.StopFor(SpeedTestFailure.BackupStarted);
         IsRunning = true;
         liveThrottle = config.Throttle;
         try
@@ -460,8 +471,17 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
 
     public Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default) => Task.CompletedTask;
 
+    public Task<SpeedTestResult> TestSpeedAsync(AppConfig config, SpeedTestTrigger trigger, Action<SpeedTestEvent> onEvent, CancellationToken cancellation = default) =>
+        speedTests.RunAsync(config.UploadConnections ?? MockSpeedTests.Connections, onEvent, cancellation);
+
+    public Task<byte[]> DrawSpeedTestAsync(SpeedTestResult result, SpeedTestImageTheme theme, CancellationToken cancellation = default) =>
+        speedTestImages is null || MockServices.IsArmed(MockServices.SpeedTestDrawingFails)
+            ? Task.FromException<byte[]>(new PlainMessageException(Text.SpeedTestImageFailed))
+            : speedTestImages.DrawAsync(result, theme, cancellation);
+
     private async Task<IReadOnlyList<string>> SimulateRestoreAsync(IReadOnlyList<string> targets, Action<EngineActivity> onActivity, CancellationToken cancellation)
     {
+        speedTests.StopFor(SpeedTestFailure.RestoreStarted);
         if (++restores % 2 == 0)
         {
             throw new HttpRequestException("connect failed", new System.Net.Sockets.SocketException(10061));

@@ -3,6 +3,7 @@ namespace FutoBackups.Linux.Cli;
 internal static class CliConstants
 {
     public const uint RootUserId = 0;
+    public const string HostApp = "linux-cli";
     public const string StateDirectory = "/var/lib/futo-backups/service";
     public const string CacheDirectory = "/var/cache/futo-backups";
     public const string RuntimeDirectory = "/run/futo-backups";
@@ -15,6 +16,7 @@ internal static class CliConstants
     public const int UnitNotActive = 3;
     public const int UnitNotFound = 4;
     public const UnixFileMode PrivateFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    public const UnixFileMode SharedFileMode = PrivateFileMode | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
     public const UnixFileMode PrivateDirectoryMode = PrivateFileMode | UnixFileMode.UserExecute;
 
     public static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(60);

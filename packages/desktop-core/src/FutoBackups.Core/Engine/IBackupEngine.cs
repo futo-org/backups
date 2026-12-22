@@ -1,5 +1,6 @@
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Support;
 using FutoBackups.ResticWrapper;
@@ -49,6 +50,10 @@ public interface IBackupEngine
     Task UpdateThrottleAsync(Throttle throttle);
 
     Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default);
+
+    Task<SpeedTestResult> TestSpeedAsync(AppConfig config, SpeedTestTrigger trigger, Action<SpeedTestEvent> onEvent, CancellationToken cancellation = default);
+
+    Task<byte[]> DrawSpeedTestAsync(SpeedTestResult result, SpeedTestImageTheme theme, CancellationToken cancellation = default);
 }
 
 public interface IAccountService

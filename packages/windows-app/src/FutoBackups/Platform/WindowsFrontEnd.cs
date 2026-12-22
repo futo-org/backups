@@ -1,5 +1,6 @@
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Pages;
 using FutoBackups.Pages.History;
@@ -29,6 +30,8 @@ public sealed class WindowsDialogs : IDialogs
     public Task ShowUnlinkAsync() => DialogHost.ShowAsync(new UnlinkDialog());
 
     public Task ShowDeleteBackupAsync() => DialogHost.ShowAsync(new DeleteBackupDialog());
+
+    public Task ShowSpeedTestImageAsync(SpeedTestResult result) => DialogHost.ShowAsync(new SpeedTestImageDialog(result));
 
     public async Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot)
     {
@@ -64,6 +67,8 @@ public sealed class WindowsFiles : IFileReveal, IClipboard
     public bool Copy(string text) => FileExplorer.Copy(text);
 
     public bool CopySecret(string text) => FileExplorer.Copy(text);
+
+    public Task<bool> CopyImageAsync(byte[] png) => FileExplorer.CopyImageAsync(png);
 }
 
 public sealed class WindowsBrowser : IBrowser

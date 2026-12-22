@@ -116,6 +116,8 @@ internal sealed class ReportExports : IClipboard, IPickers
         return Task.FromResult(Report);
     }, this, this, new FixedTime());
 
+    public Task<bool> CopyImageAsync(byte[] png) => throw new NotSupportedException();
+
     public bool Copy(string text)
     {
         if (!AllowsCopy) return false;
