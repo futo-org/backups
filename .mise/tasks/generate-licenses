@@ -6,6 +6,7 @@ shopt -s nocasematch
 list=$1
 output=$2
 goroot=$(go env GOROOT | sed 's|\\|/|g')
+font_licence=$(cd "$(dirname "$0")/../.." && pwd)/packages/restic-proxy/internal/speedimage/assets/Inter-LICENSE.txt
 separator=$(printf '=%.0s' {1..80})
 
 mit() {
@@ -85,9 +86,10 @@ components() {
       continue
     fi
     info=$(go version -m "$path")
-    awk -F'\t' -v licence="$licence" -v goroot="$goroot" '
+    awk -F'\t' -v licence="$licence" -v goroot="$goroot" -v font_licence="$font_licence" '
       NR == 1 { sub(/.*: go/, ""); print "Go\t" $0 "\thttps://go.dev\t" goroot }
-      $2 == "mod" && licence { print $3 "\t" $4 "\thttps://pkg.go.dev/" $3 "\t" licence }' <<<"$info"
+      $2 == "mod" && licence { print $3 "\t" $4 "\thttps://pkg.go.dev/" $3 "\t" licence }
+      $2 == "mod" && $3 == "restic-proxy" { print "Inter\t4.1\thttps://github.com/rsms/inter\t" font_licence }' <<<"$info"
     awk -F'\t' '
       $2 == "dep" { if (module) print module; module = $3 "@" $4 }
       $2 == "=>" { module = $3 "@" $4 }

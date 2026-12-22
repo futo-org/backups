@@ -22,19 +22,19 @@ import (
 )
 
 func main() {
-	zerolog.TimeFieldFormat = time.RFC3339
-	zerolog.TimestampFunc = func() time.Time { return time.Now().UTC() }
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "speed-test":
+			os.Exit(runSpeedTest(os.Args[2:], os.Stdin, os.Stdout))
+		case "speed-test-image":
+			os.Exit(runSpeedTestImage(os.Args[2:], os.Stdin, os.Stdout))
+		}
+	}
 
-	cfg, err := config.LoadConfig()
+	cfg, err := loadConfig(config.LoadConfig)
 	if err != nil {
 		log.Error().Err(err).Msg("failed to parse config")
 		os.Exit(3)
-	}
-
-	zerolog.SetGlobalLevel(cfg.LogLevel.Level)
-
-	if cfg.LogPretty.Pretty {
-		log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: time.RFC3339})
 	}
 
 	log.Info().Str("wellknown", cfg.WellKnown).Msg("Loaded config for restic proxy")
@@ -137,6 +137,23 @@ func main() {
 	if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal().Err(err).Msg("server stopped")
 	}
+}
+
+func loadConfig(load func() (config.Config, error)) (config.Config, error) {
+	zerolog.TimeFieldFormat = time.RFC3339
+	zerolog.TimestampFunc = func() time.Time { return time.Now().UTC() }
+
+	cfg, err := load()
+	if err != nil {
+		return cfg, err
+	}
+
+	zerolog.SetGlobalLevel(cfg.LogLevel.Level)
+	if cfg.LogPretty.Pretty {
+		log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: time.RFC3339})
+	}
+
+	return cfg, nil
 }
 
 func newServer(handler http.Handler) *http.Server {

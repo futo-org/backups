@@ -319,6 +319,10 @@ jobs:
         working-directory: packages/windows-app
         run: mise run win:check
 
+      - name: Test restic-proxy
+        working-directory: packages/restic-proxy
+        run: go test ./...
+
   linux:
     name: Linux app
     needs: desktop-changes
