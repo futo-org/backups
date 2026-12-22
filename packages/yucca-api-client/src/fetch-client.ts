@@ -576,6 +576,86 @@ export type RepositoryScheduleRequestDto = {
 export type RepositoryCreateResticUrlDto = {
     url: string;
 };
+export type SpeedTestTrigger = "manual" | "automatic";
+export type SpeedTestCreateRequestDto = {
+    trigger: SpeedTestTrigger;
+    /** The connection setting backups use on this machine */
+    connections: number;
+};
+export type SpeedTestDirection = "upload" | "download";
+export type SpeedTestState = "queued" | "ready" | "running" | "finished" | "cancelled" | "expired";
+export type SpeedTestStageDto = {
+    connections: number;
+    durationMs: number;
+    warmupMs: number;
+};
+export type SpeedTestRunDto = {
+    /** Bearer token for the speed-test service, good for this direction only */
+    token: string;
+    url: string;
+    /** When the place is given to someone else unless the test has started */
+    expiresAt: string;
+    maxBitsPerSecond: number;
+    stages: SpeedTestStageDto[];
+};
+export type SpeedTestStageResultDto = {
+    connections: number;
+    openedConnections: number;
+    bitsPerSecond: number;
+    /** Whether the speed reached the limit, so the real one may be higher */
+    capped: boolean;
+    /** Bits per second, one for each measured second */
+    samples: number[];
+};
+export type SpeedTestMeasurementDto = {
+    /** The lowest round trip time before the transfer started */
+    rttMs: number | null;
+    /** The average change from one round trip time to the next */
+    jitterMs: number | null;
+    /** The median round trip time while the transfer ran */
+    loadedRttMs: number | null;
+    /** The speed limit this direction ran under */
+    maxBitsPerSecond: number;
+    stages: SpeedTestStageResultDto[];
+};
+export type SpeedTestResultDto = {
+    id: string;
+    createdAt: string;
+    trigger: SpeedTestTrigger;
+    siteCode: string;
+    connectionId: string | null;
+    /** The connection setting in use when the test ran */
+    connections: number;
+    hostApp: string | null;
+    hostVersion: string | null;
+    sdkVersion: string | null;
+    os: string | null;
+    upload: SpeedTestMeasurementDto;
+    /** Null when the test stopped before the download finished */
+    download: (SpeedTestMeasurementDto) | null;
+};
+export type SpeedTestDto = {
+    id: string;
+    direction: SpeedTestDirection;
+    state: SpeedTestState;
+    /** Place in the queue; 1 is next */
+    position: number | null;
+    estimatedWaitSeconds: number | null;
+    pollAfterSeconds: number;
+    /** Set while the test is ready to start */
+    run: (SpeedTestRunDto) | null;
+    result: (SpeedTestResultDto) | null;
+};
+export type SpeedTestRefusalReason = "already_queued" | "cooldown" | "queue_full" | "not_needed";
+export type SpeedTestRefusalDto = {
+    statusCode: number;
+    message: string;
+    reason: SpeedTestRefusalReason;
+    retryAfterSeconds: number | null;
+};
+export type SpeedTestListDto = {
+    results: SpeedTestResultDto[];
+};
 export type SupportLogSessionCreateRequestDto = {
     jobId: string;
     jobName: string;
@@ -1208,6 +1288,41 @@ export function disableWorm(id: string, ticketId: string, opts?: Oazapfts.Reques
     return oazapfts.ok(oazapfts.fetchText(`/api/repository/${encodeURIComponent(id)}/worm${QS.query(QS.explode({
         ticketId
     }))}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function createSpeedTest(speedTestCreateRequestDto: SpeedTestCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: SpeedTestDto;
+    } | {
+        status: 429;
+        data: SpeedTestRefusalDto;
+    }>("/api/speed-tests", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: speedTestCreateRequestDto
+    })));
+}
+export function listSpeedTestResults(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SpeedTestListDto;
+    }>("/api/speed-tests", {
+        ...opts
+    }));
+}
+export function getSpeedTest(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SpeedTestDto;
+    }>(`/api/speed-tests/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+export function cancelSpeedTest(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/speed-tests/${encodeURIComponent(id)}`, {
         ...opts,
         method: "DELETE"
     }));

@@ -80,6 +80,7 @@ describe('FeaturesController (e2e)', () => {
         families: true,
         billing: true,
         'bit-units': false,
+        'speed-test': false,
       });
       expect(body.overrides).toEqual([
         expect.objectContaining({ flag: 'connection-restic', value: true, setBy: 'admin', reason: 'beta cohort 1' }),
@@ -101,6 +102,7 @@ describe('FeaturesController (e2e)', () => {
         families: true,
         billing: true,
         'bit-units': false,
+        'speed-test': false,
       });
       expect(body.overrides).toEqual([]);
     });

@@ -85,3 +85,29 @@ export enum BillingStaffAction {
   Reactivate = 'reactivate',
   ResendStatement = 'resend_statement',
 }
+
+export enum SpeedTestDirection {
+  Upload = 'upload',
+  Download = 'download',
+}
+
+export enum SpeedTestTrigger {
+  Manual = 'manual',
+  Automatic = 'automatic',
+}
+
+export enum SpeedTestState {
+  Queued = 'queued',
+  Ready = 'ready',
+  Running = 'running',
+  Finished = 'finished',
+  Cancelled = 'cancelled',
+  Expired = 'expired',
+}
+
+export enum SpeedTestRefusalReason {
+  AlreadyQueued = 'already_queued',
+  Cooldown = 'cooldown',
+  QueueFull = 'queue_full',
+  NotNeeded = 'not_needed',
+}

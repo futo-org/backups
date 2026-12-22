@@ -40,6 +40,7 @@
     "kysely-postgres-js": "catalog:",
     "lru-cache": "catalog:",
     "luxon": "catalog:",
+    "mmdb-lib": "^3.0.5",
     "nestjs-kysely": "catalog:",
     "nestjs-zod": "catalog:",
     "openid-client": "catalog:",

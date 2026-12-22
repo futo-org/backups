@@ -97,7 +97,27 @@ FROM runtime AS admin
 EXPOSE 3030
 CMD ["dumb-init", "node", "dist/admin"]
 
+# Baked in, so that the worker needs no third party to start and no address leaves it. The monthly files have no
+# "latest" alias and appear some time after the month starts. Without them every origin is "unknown".
+#
+# Contains information from the DB-IP Lite databases, licensed CC BY 4.0 <https://db-ip.com/db/lite.php>.
+FROM ${ALPINE_IMAGE} AS geoip
+RUN apk add --no-cache curl
+RUN set -eu; \
+    mkdir /geoip; \
+    this_month=$(date -u +%Y-%m); \
+    last_month=$(date -u -d "@$(( $(date -u -d "$this_month-01 00:00" +%s) - 86400 ))" +%Y-%m); \
+    for name in country asn; do \
+      for month in "$this_month" "$last_month"; do \
+        curl -fsS --retry 3 -o /tmp/db.gz "https://download.db-ip.com/free/dbip-$name-lite-$month.mmdb.gz" \
+          && gunzip -c /tmp/db.gz > "/geoip/$name.mmdb" && break; \
+        rm -f "/geoip/$name.mmdb"; \
+      done; \
+    done; \
+    ls -l /geoip
+
 FROM runtime AS worker
+COPY --from=geoip /geoip /etc/yucca/geoip
 EXPOSE 3040
 CMD ["dumb-init", "node", "dist/worker"]
 

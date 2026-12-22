@@ -40,6 +40,8 @@ import { RepositoryMetricsHistoryTable } from './tables/repositoryMetricsHistory
 import { RepositoryScheduleTable } from './tables/repositorySchedule.table.js';
 import { SessionTable } from './tables/session.table.js';
 import { SettingsTable } from './tables/settings.table.js';
+import { SpeedTestTable } from './tables/speedTest.table.js';
+import { SpeedTestResultTable } from './tables/speedTestResult.table.js';
 import { StorageCreditDayTable, StorageCreditDebitTable, StorageCreditTable } from './tables/storageCredit.table.js';
 import { StorageOfferTable } from './tables/storageOffer.table.js';
 import { StorageOfferClaimTable } from './tables/storageOfferClaim.table.js';
@@ -89,6 +91,8 @@ export class ImmichDatabase {
     DiscordTicketFeatureGrantTable,
     SupportLogSessionTable,
     SupportLogSessionReportTable,
+    SpeedTestTable,
+    SpeedTestResultTable,
     EmailCampaignTable,
     EmailCampaignRecipientTable,
     EmailSuppressionTable,
@@ -151,6 +155,8 @@ export interface DB {
   discordTicketFeatureGrants: DiscordTicketFeatureGrantTable;
   supportLogSessions: SupportLogSessionTable;
   supportLogSessionReports: SupportLogSessionReportTable;
+  speedTests: SpeedTestTable;
+  speedTestResults: SpeedTestResultTable;
   emailCampaigns: EmailCampaignTable;
   emailCampaignRecipients: EmailCampaignRecipientTable;
   emailSuppressions: EmailSuppressionTable;

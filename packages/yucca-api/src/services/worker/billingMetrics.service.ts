@@ -2,7 +2,7 @@ import { MS_PER_DAY } from '@common/server';
 import { LoggerRepository, MetricService } from '@common/server/otel';
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { Attributes, Gauge } from '@opentelemetry/api';
+import { Gauge } from '@opentelemetry/api';
 import { MB } from 'src/constants.js';
 import { env } from 'src/env.js';
 import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
@@ -13,6 +13,7 @@ import { BillingInactiveReason, BillingNoticeKind, BillingStatus } from 'src/sch
 import { BillingService } from 'src/services/billing.service.js';
 import { estimateMonthlyCost } from 'src/utils/billing.js';
 import { chargeableBytes, entitlementAt, waivesMinimum } from 'src/utils/entitlement.js';
+import { SeriesRecorder } from 'src/utils/seriesRecorder.js';
 
 const toMajorUnits = (minorUnits: number, currency: string) => {
   const format = new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase() });
@@ -25,8 +26,6 @@ const ENDED_REASONS = [...Object.values(BillingInactiveReason), 'none'];
 const OUTSTANDING_STATUSES = ['open', 'uncollectible'];
 
 type SubscriptionState = (typeof SUBSCRIPTION_STATES)[number];
-type Series = { value: number; attributes: Attributes };
-
 const subscriptionState = (row: {
   status: BillingStatus;
   inactiveReason: BillingInactiveReason | null;
@@ -74,7 +73,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
   private readonly expectedMonthlyRevenue: Gauge;
   private readonly payingStorage: Gauge;
   private readonly reportedCurrencies = new Set<string>();
-  private readonly reportedSeries = new Map<Gauge, Map<string, Attributes>>();
+  private readonly series = new SeriesRecorder();
 
   constructor(
     private logger: LoggerRepository,
@@ -198,7 +197,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
       this.attempt('read usage reporting health', () => this.syncUsageReporting(now)),
       this.attempt('measure storage credits', async () => {
         const credits = await this.metrics.storageCredits(now);
-        this.recordSeries(
+        this.series.record(
           this.creditAmounts,
           credits.flatMap((row) =>
             (['issued', 'spent', 'available'] as const).map((kind) => ({
@@ -229,9 +228,9 @@ export class BillingMetricsService implements OnApplicationBootstrap {
       const byCurrency = (totals: Map<string, number>, toValue: (value: number, currency: string) => number) =>
         [...totals].map(([currency, value]) => ({ value: toValue(value, currency), attributes: { currency } }));
 
-      this.recordSeries(this.periodEstimate, byCurrency(estimates, toMajorUnits));
-      this.recordSeries(this.carriedOverAmount, byCurrency(carriedAmounts, toMajorUnits));
-      this.recordSeries(
+      this.series.record(this.periodEstimate, byCurrency(estimates, toMajorUnits));
+      this.series.record(this.carriedOverAmount, byCurrency(carriedAmounts, toMajorUnits));
+      this.series.record(
         this.carriedOverSubscriptions,
         byCurrency(carriedCounts, (count) => count),
       );
@@ -244,24 +243,6 @@ export class BillingMetricsService implements OnApplicationBootstrap {
     } catch (error) {
       this.logger.error(error, `Failed to ${task}; skipping`);
     }
-  }
-
-  private recordSeries(gauge: Gauge, series: Series[]) {
-    const reported = this.reportedSeries.get(gauge) ?? new Map<string, Attributes>();
-    const current = new Map(series.map((entry) => [JSON.stringify(entry.attributes), entry]));
-
-    for (const [key, attributes] of reported) {
-      if (!current.has(key)) {
-        gauge.record(0, attributes);
-      }
-    }
-
-    for (const [key, { value, attributes }] of current) {
-      gauge.record(value, attributes);
-      reported.set(key, attributes);
-    }
-
-    this.reportedSeries.set(gauge, reported);
   }
 
   private async syncSubscriptions() {
@@ -325,18 +306,18 @@ export class BillingMetricsService implements OnApplicationBootstrap {
       }),
     );
 
-    this.recordSeries(
+    this.series.record(
       this.outstandingStatements,
       outstandingSeries.map(({ currency, status, count }) => ({ value: count, attributes: { currency, status } })),
     );
-    this.recordSeries(
+    this.series.record(
       this.outstandingAmount,
       outstandingSeries.map(({ currency, status, total }) => ({
         value: toMajorUnits(total, currency),
         attributes: { currency, status },
       })),
     );
-    this.recordSeries(
+    this.series.record(
       this.statementAmount,
       recent.map(({ currency, status, total }) => ({
         value: toMajorUnits(total, currency),
@@ -370,7 +351,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
   private async syncFreeStorage(now: Date) {
     const rows = await this.metrics.freeStorage(now, env.BILLING_MINIMUM_MEGABYTE_MONTHS * MB);
     for (const key of ['claims', 'payers', 'granted', 'covered', 'stored', 'info'] as const) {
-      this.recordSeries(
+      this.series.record(
         this.freeStorage[key],
         rows.map((row) => ({
           attributes: { source: row.source, offer_id: row.id, ...(key === 'info' && { offer: row.name }) },

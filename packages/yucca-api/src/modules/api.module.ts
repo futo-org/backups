@@ -28,6 +28,8 @@ import { MetricsController } from 'src/controllers/api/metrics.controller.js';
 import { RepositoryController } from 'src/controllers/api/repository.controller.js';
 import { ResendWebhookController } from 'src/controllers/api/resendWebhook.controller.js';
 import { SessionController } from 'src/controllers/api/session.controller.js';
+import { SpeedTestController } from 'src/controllers/api/speedTest.controller.js';
+import { SpeedTestInternalController } from 'src/controllers/api/speedTestInternal.controller.js';
 import { SupportLogController } from 'src/controllers/api/supportLog.controller.js';
 import { SupportLogInternalController } from 'src/controllers/api/supportLogInternal.controller.js';
 import { TestingGroupController } from 'src/controllers/api/testingGroup.controller.js';
@@ -58,6 +60,7 @@ import { RepositoryMetricsHistoryRepository } from 'src/repositories/repositoryM
 import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { SettingsRepository } from 'src/repositories/settings.repository.js';
+import { SpeedTestRepository } from 'src/repositories/speedTest.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { StorageCreditRepository } from 'src/repositories/storageCredit.repository.js';
 import { StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
@@ -80,6 +83,7 @@ import { MetaService } from 'src/services/api/meta.service.js';
 import { MetricsService } from 'src/services/api/metrics.service.js';
 import { RepositoryService } from 'src/services/api/repository.service.js';
 import { SessionService } from 'src/services/api/session.service.js';
+import { SpeedTestService } from 'src/services/api/speedTest.service.js';
 import { SupportLogService } from 'src/services/api/supportLog.service.js';
 import { TestingGroupService } from 'src/services/api/testingGroup.service.js';
 import { BillingService } from 'src/services/billing.service.js';
@@ -104,6 +108,8 @@ export const controllers = [
   MetricsController,
   BackupNotificationController,
   RepositoryController,
+  SpeedTestController,
+  SpeedTestInternalController,
   SupportLogController,
   SupportLogInternalController,
   TestingGroupController,
@@ -150,6 +156,7 @@ export const providers: Provider[] = [
   SessionRepository,
   ApiTokenRepository,
   ApiTokenCacheRepository,
+  SpeedTestRepository,
   SupportLogSessionRepository,
   TestingGroupRepository,
   AnnouncementRepository,
@@ -173,6 +180,7 @@ export const providers: Provider[] = [
   ApiTokenService,
   FamilyService,
   DiscordService,
+  SpeedTestService,
   SupportLogService,
   TestingGroupService,
   AnnouncementService,
