@@ -123,6 +123,14 @@ env:
   # streamer's address as the client sees it (the Tilt port-forward in dev).
   - name: SUPPORT_LOGS_URL
     value: http://localhost:3040
+  # Likewise the address as the client sees it. The low cap keeps a test from
+  # saturating the machine the whole dev stack shares.
+  - name: SPEED_TEST_URL
+    value: http://localhost:3050
+  - name: SPEED_TEST_MAX_CONCURRENT
+    value: "1"
+  - name: SPEED_TEST_MAX_BITS_PER_SECOND
+    value: "200000000"
   # Family invite emails land in the dev mock (→ Mailpit); the prod env list
   # omits this so the real Resend default applies.
   - name: RESEND_API_URL

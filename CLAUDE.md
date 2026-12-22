@@ -78,7 +78,7 @@ CI deploys resource subsets rather than the whole stack (`mise tilt:ci` still do
 `tilt:ci-ceph` (Rook only; builds no images, so it converges while the workspace installs)
 followed by `tilt:ci-e2e` (the apps the e2e suites touch).
 
-Ports: `5173` web · `5174` admin-web (`36035` under `mise dev`) · `3020` yucca-api · `3030` yucca-api admin · `3010` michael · `3040` support-logs-streamer ·
+Ports: `5173` web · `5174` admin-web (`36035` under `mise dev`) · `3020` yucca-api · `3030` yucca-api admin · `3010` michael · `3040` support-logs-streamer · `3050` speed-test ·
 `8092` mock-oidc · `8025` mailpit · `8093` mock-resend · `9000` ceph rgw · `8428` victoria-metrics · `9428` victoria-logs.
 
 ## Application architecture
@@ -97,6 +97,7 @@ split: shared `env.ts`, plus `env.api.ts`, `env.admin.ts` and `env.worker.ts`, e
 | `admin-web` | SvelteKit | Staff admin UI (static SPA; nginx serves it and proxies `/api` to the yucca-api admin entrypoint). NetBird-only. |
 | `michael` | Go | **Production** restic REST backend — S3 proxy with JWT verification, WORM enforcement, backend pooling. |
 | `support-logs-streamer` | Go | Receives client support-mode restic `-vv` batches (support-logs JWTs minted by yucca-api), exports them over OTLP to VictoriaLogs and reports per-session stats back to yucca-api. |
+| `speed-test` | Go | Measures a client's upload and download speed (speed-test JWTs minted by yucca-api, which also runs the queue and saves the results). One replica on purpose: its limits live in one process. |
 | `columbo` | Go | Ticket investigation agent: LLM loop (OpenRouter) over per-user-scoped o11y queries, answers only into staff threads. |
 | `futo-backups-bot` | NestJS | Discord support/invite bot. |
 | `standalone-app` | Node | Single-container orchestrator (`ghcr.io/futo-org/backups/standalone`). |

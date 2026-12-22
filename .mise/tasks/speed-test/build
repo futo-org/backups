@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Build speed-test"
+set -e
+
+cd packages/speed-test && go build -o ../../dist/speed-test .

@@ -1,0 +1,14 @@
+{{- /* Not values: the speed and connection limits live in one process, so a
+second pod, even for the length of a rollout, would let through twice as much. */}}
+{{- $_ := set .Values "replicas" 1 }}
+{{- $_ := set .Values "strategy" (dict "type" "Recreate") }}
+{{- /* extraEnvFrom comes after the chart secret: for duplicate keys Kubernetes
+takes the LAST envFrom source, so these act as overrides. */}}
+{{- $_ := set .Values "envFrom" (concat .Values.envFrom (.Values.extraEnvFrom | default (list))) }}
+{{- $deployment := include "yucca-common.deployment" . | fromYaml }}
+{{- range $key := list "nodeSelector" "affinity" "tolerations" }}
+{{- with index $.Values $key }}
+{{- $_ := set $deployment.spec.template.spec $key . }}
+{{- end }}
+{{- end }}
+{{- toYaml $deployment }}

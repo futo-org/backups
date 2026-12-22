@@ -144,6 +144,7 @@ docker_build(
         '**/.svelte-kit',
         'packages/michael',
         'packages/support-logs-streamer',
+        'packages/speed-test',
         'packages/e2e',
     ],
     live_update=[
@@ -173,6 +174,7 @@ docker_build(
         '**/.svelte-kit',
         'packages/michael',
         'packages/support-logs-streamer',
+        'packages/speed-test',
         'packages/e2e',
     ],
     live_update=[
@@ -204,6 +206,7 @@ docker_build(
         '**/.svelte-kit',
         'packages/michael',
         'packages/support-logs-streamer',
+        'packages/speed-test',
         'packages/e2e',
     ],
     live_update=[
@@ -238,6 +241,19 @@ docker_build(
 )
 
 docker_build(
+    'speed-test',
+    context='.',
+    dockerfile='packages/speed-test/Dockerfile',
+    target='dev',
+    only=['./packages/speed-test', './packages/hybridjwt'],
+    live_update=[
+        fall_back_on(['./packages/hybridjwt']),
+        sync('./packages/speed-test', '/src/packages/speed-test'),
+        run('cd /src/packages/speed-test && go mod download', trigger=['./packages/speed-test/go.sum']),
+    ],
+)
+
+docker_build(
     'yucca-admin-api',
     context='.',
     dockerfile='packages/yucca-api/Dockerfile',
@@ -255,6 +271,7 @@ docker_build(
         '**/.svelte-kit',
         'packages/michael',
         'packages/support-logs-streamer',
+        'packages/speed-test',
         'packages/e2e',
     ],
     live_update=[
@@ -284,6 +301,7 @@ docker_build(
         '**/.svelte-kit',
         'packages/michael',
         'packages/support-logs-streamer',
+        'packages/speed-test',
         'packages/e2e',
     ],
     live_update=[
@@ -311,6 +329,7 @@ docker_build(
         '**/.svelte-kit',
         'packages/michael',
         'packages/support-logs-streamer',
+        'packages/speed-test',
         'packages/e2e',
     ],
     live_update=[
@@ -364,7 +383,7 @@ docker_build(
 # ---------------------------------------------------------------------------
 local_resource(
     'helm-deps',
-    cmd='rm -rf charts/apps/yucca-api/charts charts/apps/yucca-admin-api/charts charts/apps/yucca-metrics-worker/charts charts/apps/futo-backups-bot/charts charts/apps/web/charts charts/apps/admin-web/charts charts/apps/meta/charts charts/apps/michael/charts charts/apps/support-logs-streamer/charts charts/dev/mock-oidc/charts charts/dev/mock-resend/charts charts/dev/mailpit/charts && for d in charts/apps/yucca-api charts/apps/yucca-admin-api charts/apps/yucca-metrics-worker charts/apps/futo-backups-bot charts/apps/web charts/apps/admin-web charts/apps/meta charts/apps/michael charts/apps/support-logs-streamer charts/dev/mock-oidc charts/dev/mock-resend charts/dev/mailpit; do (cd $d && helm dependency build); done',
+    cmd='rm -rf charts/apps/yucca-api/charts charts/apps/yucca-admin-api/charts charts/apps/yucca-metrics-worker/charts charts/apps/futo-backups-bot/charts charts/apps/web/charts charts/apps/admin-web/charts charts/apps/meta/charts charts/apps/michael/charts charts/apps/support-logs-streamer/charts charts/apps/speed-test/charts charts/dev/mock-oidc/charts charts/dev/mock-resend/charts charts/dev/mailpit/charts && for d in charts/apps/yucca-api charts/apps/yucca-admin-api charts/apps/yucca-metrics-worker charts/apps/futo-backups-bot charts/apps/web charts/apps/admin-web charts/apps/meta charts/apps/michael charts/apps/support-logs-streamer charts/apps/speed-test charts/dev/mock-oidc charts/dev/mock-resend charts/dev/mailpit; do (cd $d && helm dependency build); done',
     deps=[
         'charts/apps/yucca-api',
         'charts/apps/yucca-admin-api',
@@ -375,6 +394,7 @@ local_resource(
         'charts/apps/meta',
         'charts/apps/michael',
         'charts/apps/support-logs-streamer',
+        'charts/apps/speed-test',
         'charts/dev/mock-oidc',
         'charts/dev/mock-resend',
         'charts/dev/mailpit',
@@ -423,6 +443,8 @@ APP_WIRING = {
     'yucca-michael':          {'build': 'michael',            'deps': ['yucca-object-user'], 'dev_keypair': True},
     # Reports session stats to yucca-api per flush, not at boot, so no dep on it.
     'support-logs-streamer':  {'build': 'support-logs-streamer', 'deps': ['yucca-victoria-logs'], 'dev_env': True, 'dev_keypair': True},
+    # Asks yucca-api per test, not at boot.
+    'speed-test':             {'build': 'speed-test',         'deps': [], 'dev_env': True, 'dev_keypair': True},
     'yucca-mock-oidc':        {'build': 'mock-oidc-provider', 'deps': []},
     'yucca-mailpit':          {'build': None,                 'deps': []},
     'yucca-mock-resend':    {'build': 'mock-resend-provider', 'deps': ['yucca-mailpit']},
@@ -619,6 +641,7 @@ kubectl port-forward -n yucca svc/yucca-admin-web 5174:5174 &
 kubectl port-forward -n yucca svc/yucca-meta 8081:8080 &
 kubectl port-forward -n yucca svc/yucca-michael 3010:3010 &
 kubectl port-forward -n yucca svc/support-logs-streamer 3040:3040 &
+kubectl port-forward -n yucca svc/speed-test 3050:3050 &
 kubectl port-forward -n yucca svc/yucca-mock-oidc 8092:8092 &
 kubectl port-forward -n yucca svc/yucca-mailpit 8025:8025 &
 kubectl port-forward -n yucca svc/yucca-mock-resend 8093:8093 &
@@ -626,7 +649,7 @@ kubectl port-forward -n rook-ceph svc/rook-ceph-rgw-yucca 9000:80 &
 kubectl port-forward -n yucca svc/victoria-metrics 8428:8428 &
 kubectl port-forward -n yucca svc/victoria-logs 9428:9428 &
 wait''',
-    resource_deps=['yucca-api', 'yucca-web', 'yucca-admin-web', 'yucca-michael', 'yucca-mock-oidc', 'yucca-meta'],
+    resource_deps=['yucca-api', 'yucca-web', 'yucca-admin-web', 'yucca-michael', 'yucca-mock-oidc', 'yucca-meta', 'speed-test'],
     labels=['app'],
     links=[
         link('http://localhost:5173', 'web'),
@@ -635,6 +658,7 @@ wait''',
         link('http://localhost:3030', 'yucca-admin-api'),
         link('http://localhost:3010', 'michael'),
         link('http://localhost:3040/readyz', 'support-logs-streamer'),
+        link('http://localhost:3050/readyz', 'speed-test'),
         link('http://localhost:8081/.well-known/yucca.json', 'meta (.well-known)'),
         link('http://localhost:8092', 'mock-oidc'),
         link('http://localhost:8025', 'mailpit (inbox)'),

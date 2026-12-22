@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Run unit tests for speed-test"
+#MISE dir="{{config_root}}/packages/speed-test"
+set -e
+
+go test ./... "$@"
