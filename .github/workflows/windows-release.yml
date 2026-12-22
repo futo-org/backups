@@ -31,7 +31,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Checkout release tree
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
           fetch-depth: 0
@@ -171,7 +171,7 @@ jobs:
       SHA: ${{ needs.gate.outputs.sha }}
     steps:
       - name: Checkout release tree
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
@@ -213,7 +213,7 @@ jobs:
 
       - name: Assume the signing role
         id: signing-role
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_GITHUB_ROLE_ARN }}
           aws-region: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_REGION }}
@@ -232,7 +232,7 @@ jobs:
         run: bash packages/windows-app/scripts/sign.sh --check
 
       - name: Setup Mise
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           working_directory: packages/windows-app
           # A poisoned cache would ship in the binary.
@@ -283,7 +283,7 @@ jobs:
       # and tagging a commit that changes workflow files needs workflows access.
       - name: Generate a release bot token
         id: bot
-        uses: actions/create-github-app-token@67018539274d69449ef7c02e8e71183d1719ab42 # v2.1.4
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         with:
           app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
           private-key: ${{ secrets.RELEASE_BOT_APP_KEY }}
@@ -328,7 +328,7 @@ jobs:
     steps:
       - name: Generate a release bot token
         id: bot
-        uses: actions/create-github-app-token@67018539274d69449ef7c02e8e71183d1719ab42 # v2.1.4
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         with:
           app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
           private-key: ${{ secrets.RELEASE_BOT_APP_KEY }}
