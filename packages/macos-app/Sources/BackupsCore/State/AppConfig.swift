@@ -68,6 +68,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
   public var conditions: BackupConditions?
   public var keepAwake: Bool?
   public var waitingForConditionsSince: Date?
+  public var automaticSpeedTest: AutomaticSpeedTest?
 
   public static let parallelismChoices = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 128]
 
@@ -80,6 +81,10 @@ public struct AppConfig: Codable, Equatable, Sendable {
   public var keepsAwake: Bool { keepAwake ?? true }
 
   public var scheduleReference: Date? { lastRun?.startedAt ?? scheduleAnchor }
+
+  public func connections(to server: ServerInfo, processorCount: Int) -> Int {
+    max(1, uploadConnections ?? server.recommendedConnections ?? processorCount)
+  }
 
   public var serverDisplayName: String {
     if serverURL == Self.productionServerURL {

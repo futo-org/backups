@@ -24,13 +24,16 @@ public enum ResticProxyError: Error, Equatable, Sendable {
 
 public struct ResticProxyLauncher: ResticProxyLaunching {
   private let executable: URL
+  private let clientHeaders: ClientHeaders
   private let readyTimeout: Duration
   private let progressInterval: Duration
 
   public init(
-    executable: URL, readyTimeout: Duration = .seconds(10), progressInterval: Duration = .milliseconds(500)
+    executable: URL, clientHeaders: ClientHeaders = ClientHeaders(appVersion: "dev"),
+    readyTimeout: Duration = .seconds(10), progressInterval: Duration = .milliseconds(500)
   ) {
     self.executable = executable
+    self.clientHeaders = clientHeaders
     self.readyTimeout = readyTimeout
     self.progressInterval = progressInterval
   }
@@ -59,24 +62,17 @@ public struct ResticProxyLauncher: ResticProxyLaunching {
     posix_spawn_file_actions_addinherit_np(&fileActions, 2)
     posix_spawn_file_actions_adddup2(&fileActions, childDescriptor, 3)
 
-    let environment = [
-      "RESTIC_PROXY_API_URL=\(apiURL(apiRoot))",
-      "RESTIC_PROXY_HOST=127.0.0.1",
-      "RESTIC_PROXY_PORT=0",
-      "RESTIC_PROXY_READY_FD=3",
-      "RESTIC_PROXY_PROGRESS_INTERVAL_MS=\(Int(progressInterval / .milliseconds(1)))",
-      "RESTIC_PROXY_THROTTLE_BYTES_PER_SEC=\(throttle.bytesPerSec)",
-      "RESTIC_PROXY_THROTTLE_QUIET_HOURS=\(throttle.quietHours)",
-      "LOG_FORMAT=json",
-      "LOG_LEVEL=info",
-      "HOME=\(NSHomeDirectory())",
-      "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
-    ]
+    var environment = ResticProxyEnvironment.connecting(to: apiRoot, clientHeaders: clientHeaders)
+    environment["RESTIC_PROXY_READY_FD"] = "3"
+    environment["RESTIC_PROXY_PROGRESS_INTERVAL_MS"] = "\(Int(progressInterval / .milliseconds(1)))"
+    environment["RESTIC_PROXY_THROTTLE_BYTES_PER_SEC"] = "\(throttle.bytesPerSec)"
+    environment["RESTIC_PROXY_THROTTLE_QUIET_HOURS"] = throttle.quietHours
+    let environmentEntries = environment.map { "\($0.key)=\($0.value)" }
 
     var pid: pid_t = 0
     let spawnResult = executable.path.withCString { path -> Int32 in
       withCStringArray([executable.path]) { argv in
-        withCStringArray(environment) { envp in
+        withCStringArray(environmentEntries) { envp in
           posix_spawn(&pid, path, &fileActions, &attributes, argv, envp)
         }
       }
@@ -115,14 +111,6 @@ public struct ResticProxyLauncher: ResticProxyLaunching {
     let handle = ProxyHandle(pid: pid, descriptor: parentDescriptor, address: address)
     handle.startReadingProgress()
     return handle
-  }
-
-  private func apiURL(_ apiRoot: URL) -> String {
-    var text = apiRoot.absoluteString
-    while text.hasSuffix("/") {
-      text.removeLast()
-    }
-    return text
   }
 
   static func pollTimeoutMilliseconds(_ remaining: Duration) -> Int32 {

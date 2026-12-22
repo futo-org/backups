@@ -1126,8 +1126,7 @@ public actor BackupEngine {
         password: try RepositoryKeys.password(masterKey: masterKey, repositoryId: repositoryId),
         cacheDirectory: environment.cacheDirectory,
         home: environment.home,
-        connections: config.uploadConnections.map { max(1, $0) }
-          ?? max(1, Int(server.connectionsMath.trimmingCharacters(in: .whitespaces)) ?? environment.processorCount),
+        connections: config.connections(to: server, processorCount: environment.processorCount),
         packSizeMiB: min(
           max(server.resticPackSizeMiB, ResticContext.packSizeRangeMiB.lowerBound),
           ResticContext.packSizeRangeMiB.upperBound),

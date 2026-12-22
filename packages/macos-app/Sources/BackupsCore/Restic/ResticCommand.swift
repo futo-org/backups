@@ -27,11 +27,18 @@ public struct ResticContext: Sendable, Equatable {
   }
 }
 
+public enum HelperInput: Sendable, Equatable {
+  case inherited
+  case openWhileRunning
+  case data(Data)
+}
+
 public struct ResticInvocation: Sendable, Equatable {
   public var arguments: [String]
   public var environment: [String: String]
   public var currentDirectory: String? = nil
   public var retainsStdout = true
+  public var input = HelperInput.inherited
 }
 
 public enum ResticCommand {

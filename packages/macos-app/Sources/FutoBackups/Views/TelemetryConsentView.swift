@@ -19,7 +19,7 @@ struct TelemetryConsentView: View {
             HStack(alignment: .center, spacing: 12) {
               IconTile(systemName: "chart.bar.xaxis", tint: Brand.accent)
               Text(
-                "FUTO Backups collects usage and diagnostic data to learn how people use it and to find problems."
+                "FUTO Backups collects usage and diagnostic data to learn how people use it and to find problems. This includes a check of your connection speed."
               )
               .font(.system(size: 13))
               .fixedSize(horizontal: false, vertical: true)

@@ -255,6 +255,11 @@ enum Clipboard {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(text, forType: .string)
   }
+
+  static func copy(png: Data) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setData(png, forType: .png)
+  }
 }
 
 extension View {

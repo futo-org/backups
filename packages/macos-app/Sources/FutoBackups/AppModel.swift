@@ -76,6 +76,7 @@ final class AppModel {
   let announcements = AnnouncementFeed(
     dismissals: AnnouncementDismissalStore(), refreshInterval: .seconds(15 * 60))
   let activityProgress = ActivityProgressStore()
+  let speedTests: SpeedTests
 
   private let store = ConfigStore.standard()
   private let vault = SecretVault(store: KeychainSecretStore())
@@ -101,6 +102,7 @@ final class AppModel {
   private var backupDeletionTask: Task<Void, Never>?
   private let failureNotifier = FailureNotifier(center: FailureNotifications.shared)
   private let machineProbe = MachineProbe()
+  private var speedTestServer: ServerInfo?
   static let allowsServerSelection =
     Bundle.main.object(forInfoDictionaryKey: "FUTOServerSelection") as? Bool ?? true
 
@@ -135,7 +137,8 @@ final class AppModel {
       .appendingPathComponent("FUTO Backups")
       .appendingPathComponent("Snapshot")
     let discovery = Discovery(transport: URLSessionTransport(timeout: 8))
-    let transport = URLSessionTransport()
+    let clientHeaders = ClientHeaders(appVersion: appVersion)
+    let transport = URLSessionTransport(clientHeaders: clientHeaders)
     let resticURL = HelperLocator.locate(.restic)
     let proxyURL = HelperLocator.locate(.resticProxy)
     let engine: BackupEngine?
@@ -147,7 +150,7 @@ final class AppModel {
           discover: { try await discovery.resolve($0) },
           makeAPI: { YuccaClient(apiRoot: $0, transport: transport, accessToken: $1) },
           restic: ResticRunner(executable: resticURL),
-          proxyLauncher: ResticProxyLauncher(executable: proxyURL),
+          proxyLauncher: ResticProxyLauncher(executable: proxyURL, clientHeaders: clientHeaders),
           cacheDirectory: cacheDirectory,
           home: home,
           processorCount: ProcessInfo.processInfo.activeProcessorCount,
@@ -174,6 +177,10 @@ final class AppModel {
     self.transport = transport
     self.engine = engine
     self.missingHelperText = missingHelperText
+    self.speedTests = SpeedTests(
+      runner: proxyURL.map {
+        SpeedTestRunner(resticProxy: ResticRunner(executable: $0), clientHeaders: clientHeaders)
+      })
     self.appVersion = appVersion
     self.configLoadFailure = loadFailure
     self.configLoadFailed = loadFailure != nil
@@ -189,6 +196,7 @@ final class AppModel {
       saveConfig()
     }
     failureNotifier.host = self
+    speedTests.host = self
     scheduler = Scheduler(model: self)
     scheduler?.start()
     machineProbe.start { [weak self] in
@@ -292,6 +300,7 @@ final class AppModel {
   }
 
   func tick() {
+    defer { speedTests.runAutomaticTestWhenDue() }
     recomputeNextRun()
     reportSchedule()
     guard engine != nil, hasSession, signedIn, !isMissingRecoveryKey, config.repositoryId != nil,
@@ -406,6 +415,7 @@ final class AppModel {
           report("Bootstrap error", ["error": .string(pendingBootstrapError)], force: true)
           self.pendingBootstrapError = nil
         }
+        self.speedTests.runAutomaticTestWhenDue()
         self.loginTask = nil
         self.login = .idle
         self.continueSetup()
@@ -723,6 +733,7 @@ final class AppModel {
     sessionGeneration += 1
     onboardingGeneration += 1
     operationTask?.cancel()
+    let endingSpeedTest = speedTests.forget()
     account = nil
     snapshots = []
     snapshotsLoad = .notLoaded
@@ -739,6 +750,7 @@ final class AppModel {
     Task {
       if let token {
         _ = try? await self.vault.delete(.accessToken, ifEquals: token)
+        await endingSpeedTest?.value
         guard let server = try? await self.discovery.resolve(serverURL) else { return }
         let client = YuccaClient(apiRoot: server.apiRoot, transport: self.transport, accessToken: token)
         try? await client.logout()
@@ -891,6 +903,7 @@ final class AppModel {
   func setThrottle(_ throttle: Throttle) {
     config.throttle = throttle
     saveConfig()
+    speedTests.runAutomaticTestWhenDue()
   }
 
   func setServerURL(_ url: URL) {
@@ -898,6 +911,7 @@ final class AppModel {
     logout()
     failureNotifier.cancelPendingNotice()
     config.switchServer(to: url)
+    speedTestServer = nil
     saveConfig()
     restartAnnouncements(for: .serverChange)
   }
@@ -932,6 +946,7 @@ final class AppModel {
     let configSnapshot = config
     let generation = sessionGeneration
     activity = .preparing
+    speedTests.interrupt(for: .backup)
     operationTask = Task {
       let wakeLock =
         configSnapshot.keepsAwake
@@ -1065,13 +1080,16 @@ final class AppModel {
     loginTask = nil
     let running = operationTask
     running?.cancel()
+    let endingSpeedTest = speedTests.stop()
     await running?.value
+    await endingSpeedTest?.value
   }
 
   private func resetLocally(signingOut: Bool) async {
     failureNotifier.invalidate()
     isResetting = true
     await stopRunningWork()
+    speedTests.forget()
     let token = signingOut ? sessionToken : nil
     let server = token == nil ? nil : try? await discovery.withoutRetries.resolve(config.serverURL)
     let api = server.flatMap { server in
@@ -1192,6 +1210,7 @@ final class AppModel {
     let configSnapshot = config
     let generation = sessionGeneration
     activity = .restoring
+    speedTests.interrupt(for: .restore)
     restoredFolders = []
     operationTask = Task {
       do {
@@ -1351,6 +1370,14 @@ final class AppModel {
     }
   }
 
+  var backupConnections: Int? {
+    speedTestServer.map { connections(to: $0) }
+  }
+
+  private func connections(to server: ServerInfo) -> Int {
+    config.connections(to: server, processorCount: ProcessInfo.processInfo.activeProcessorCount)
+  }
+
   private func makeAPIClient() async throws -> YuccaClient {
     let server = try await discovery.resolve(config.serverURL)
     let token = try? await vault.get(.accessToken)
@@ -1454,6 +1481,48 @@ extension AppModel: FailureNotificationHost {
   func failureNotice(for reason: BackupFailureReason) -> FailureNotice {
     FailureNotice(
       reason: reason, server: config.serverName, retryAt: nextRun, now: Date(), calendar: .current, locale: .current)
+  }
+}
+
+extension AppModel: SpeedTestHost {
+  var allowsSpeedTests: Bool { hasSession && !isResetting && backupDeletionTask == nil }
+
+  var speedTestConflict: SpeedTestConflict? { SpeedTestConflict(activity) }
+
+  var networkConditions: NetworkConditions { machineProbe.networkConditions() }
+
+  func speedTestRequest(_ trigger: SpeedTestTrigger) async throws -> SpeedTestRequest {
+    let (server, token) = try await speedTestSession()
+    return SpeedTestRequest(
+      apiRoot: server.apiRoot, accessToken: token, connections: connections(to: server), trigger: trigger)
+  }
+
+  func savedSpeedTests() async throws -> [SpeedTestResult] {
+    let (server, token) = try await speedTestSession()
+    return try await YuccaClient(apiRoot: server.apiRoot, transport: transport, accessToken: token).speedTestResults()
+  }
+
+  private func speedTestSession() async throws -> (server: ServerInfo, token: String) {
+    let generation = sessionGeneration
+    guard let token = sessionToken else { throw CancellationError() }
+    let server = try await discovery.resolve(config.serverURL)
+    guard generation == sessionGeneration else { throw CancellationError() }
+    speedTestServer = server
+    return (server, token)
+  }
+
+  func refreshAccountFeatures(inBackground: Bool) async {
+    let generation = sessionGeneration
+    do {
+      let (server, token) = try await speedTestSession()
+      let info = try await YuccaClient(apiRoot: server.apiRoot, transport: transport, accessToken: token).me()
+      guard generation == sessionGeneration else { return }
+      account = info
+    } catch {
+      // Signing out here would keep the next scheduled backup from starting and reporting that the session ended.
+      guard !inBackground, generation == sessionGeneration, ErrorMessage.signsOut(error) else { return }
+      lastError = message(for: error)
+    }
   }
 }
 

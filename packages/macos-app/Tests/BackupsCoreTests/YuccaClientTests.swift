@@ -181,7 +181,7 @@ func submitBackupEndSendsStatusRawValue(status: BackupStatus) async throws {
       #"{"id":"user-1","name":"Alice","email":"alice@example.com","sessionId":"s1","connectionId":null,"features":{}}"#)
   ])
   let auth = try await client.me()
-  #expect(auth == AuthInfo(id: "user-1", name: "Alice", email: "alice@example.com"))
+  #expect(auth == AuthInfo(id: "user-1", name: "Alice", email: "alice@example.com", features: [:]))
   let request = try await singleRequest(transport)
   #expect(request.method == "GET")
   #expect(request.url == URL(string: "https://server.example/api/auth"))
@@ -467,4 +467,25 @@ private let announcementsBody = """
   #expect(request.url == URL(string: "https://server.example/api/repository/repo-7/schedule"))
   #expect(request.headers["Content-Type"] == "application/json")
   #expect(try JSONDecoder().decode(ScheduleReport.self, from: #require(request.body)) == report)
+}
+
+@Test func speedTestResultsKeepTheServersOrder() async throws {
+  let newer = sampleSpeedTestJSON.replacingOccurrences(of: "test-1", with: "test-2")
+    .replacingOccurrences(of: "2026-12-22", with: "2026-12-23")
+  let (client, transport) = makeClient([jsonResponse(#"{"results":[\#(sampleSpeedTestJSON),\#(newer)]}"#)])
+  let results = try await client.speedTestResults()
+  #expect(results.map(\.id) == ["test-1", "test-2"])
+  let request = try await singleRequest(transport)
+  #expect(request.method == "GET")
+  #expect(request.url == URL(string: "https://server.example/api/speed-tests"))
+  #expect(request.headers["Cookie"] == "yucca-access-token=tok-1")
+}
+
+@Test(arguments: [
+  (#","features":{"speed-test":true,"other":false}"#, true), (#","features":{"speed-test":false}"#, false),
+  (#","features":{}"#, false), ("", false),
+])
+func accountsSayWhetherTheyOfferSpeedTests(features: String, offered: Bool) async throws {
+  let (client, _) = makeClient([jsonResponse(#"{"id":"u","name":"n","email":"e@example.com"\#(features)}"#)])
+  #expect(try await client.me().offersSpeedTests == offered)
 }

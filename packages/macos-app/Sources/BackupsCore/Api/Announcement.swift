@@ -72,15 +72,10 @@ public struct Announcement: Decodable, Equatable, Sendable, Identifiable {
     dismissable = try container.decode(Bool.self, forKey: .dismissable)
     link = try container.decodeIfPresent(AnnouncementLink.self, forKey: .link)
     let expiresAtText = try container.decode(String.self, forKey: .expiresAt)
-    guard let expiresAt = Self.parseTimestamp(expiresAtText) else {
+    guard let expiresAt = Date(apiTimestamp: expiresAtText) else {
       throw DecodingError.dataCorruptedError(
         forKey: .expiresAt, in: container, debugDescription: "invalid ISO-8601 timestamp: \(expiresAtText)")
     }
     self.expiresAt = expiresAt
-  }
-
-  private static func parseTimestamp(_ text: String) -> Date? {
-    (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
-      ?? (try? Date(text, strategy: .iso8601))
   }
 }

@@ -272,3 +272,50 @@ private let bigPipeScript = #"head -c 4194304 /dev/zero | tr "\0" a >&2; head -c
   #expect(result.exitCode == 0)
   #expect(!String(decoding: result.stdout, as: UTF8.self).isEmpty)
 }
+
+@Test func standardInputDataReachesTheHelperWhole() async throws {
+  let input = Data(repeating: UInt8(ascii: "x"), count: 1_000_000)
+  var invocation = shInvocation("cat")
+  invocation.input = .data(input)
+  let result = try await ResticRunner(executable: sh).run(invocation, onLine: { _ in })
+  #expect(result.exitCode == 0)
+  #expect(result.stdout == input)
+}
+
+@Test func aHelperThatIgnoresItsInputDoesNotBringTheAppDown() async throws {
+  var invocation = shInvocation("exec 0<&-; exit 4")
+  invocation.input = .data(Data(repeating: 0, count: 1_000_000))
+  let result = try await ResticRunner(executable: sh).run(invocation, onLine: { _ in })
+  #expect(result.exitCode == 4)
+}
+
+@Test func openInputStaysOpenWhileTheHelperRuns() async throws {
+  var invocation = shInvocation("exec 3<&0; cat <&3 & sleep 0.2; kill $! && echo open")
+  invocation.input = .openWhileRunning
+  let result = try await ResticRunner(executable: sh).run(invocation, onLine: { _ in })
+  #expect(result.exitCode == 0)
+  #expect(String(decoding: result.stdout, as: UTF8.self) == "open\n")
+}
+
+@Test func openInputEndsOnceTheHelperHasExited() async throws {
+  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let ended = directory.appendingPathComponent("ended")
+  var invocation = shInvocation(
+    "exec 3<&0; (read -r line <&3; touch \"$ENDED\") >/dev/null 2>&1 & echo $!",
+    environment: ["PATH": "/usr/bin:/bin", "ENDED": ended.path])
+  invocation.input = .openWhileRunning
+  let result = try await ResticRunner(executable: sh).run(invocation, onLine: { _ in })
+  let printed = String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+  let reader = try #require(Int32(printed))
+  let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+  while !FileManager.default.fileExists(atPath: ended.path), ContinuousClock.now < deadline {
+    try await Task.sleep(for: .milliseconds(10))
+  }
+  let hasEnded = FileManager.default.fileExists(atPath: ended.path)
+  if !hasEnded {
+    kill(reader, SIGKILL)
+  }
+  #expect(hasEnded)
+}
