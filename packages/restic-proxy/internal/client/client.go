@@ -11,6 +11,8 @@ import (
 	"restic-proxy/internal/meta"
 )
 
+const maxErrorBody = 64 << 10
+
 type Client struct {
 	api  meta.Api
 	http *http.Client
@@ -59,7 +61,12 @@ func (client *Client) send(ctx context.Context, method string, path string, toke
 	defer response.Body.Close()
 
 	if response.StatusCode != expected {
-		return &StatusError{Code: response.StatusCode, Status: response.Status}
+		body, _ := io.ReadAll(io.LimitReader(response.Body, maxErrorBody))
+		return &StatusError{Code: response.StatusCode, Status: response.Status, Body: body}
+	}
+
+	if result == nil {
+		return nil
 	}
 
 	decoded, err := io.ReadAll(response.Body)

@@ -44,7 +44,21 @@ type LogPrettyNewType struct {
 }
 
 func LoadConfig() (Config, error) {
-	cfg, err := env.ParseAsWithOptions[Config](env.Options{
+	cfg, err := LoadClientConfig()
+	if err != nil {
+		return Config{}, err
+	}
+
+	host := net.ParseIP(cfg.Host)
+	if cfg.SessionToken != "" && (host == nil || !host.IsLoopback()) && !cfg.AllowInsecureBehaviour {
+		return Config{}, errors.New("RESTIC_PROXY_DEFAULT_SESSION_TOKEN requires a loopback RESTIC_PROXY_HOST or RESTIC_PROXY_ALLOW_INSECURE_BEHAVIOUR=true")
+	}
+
+	return cfg, nil
+}
+
+func LoadClientConfig() (Config, error) {
+	return env.ParseAsWithOptions[Config](env.Options{
 		FuncMap: map[reflect.Type]env.ParserFunc{
 			reflect.TypeOf(LogLevelNewType{}): func(v string) (any, error) {
 				parsed, err := zerolog.ParseLevel(v)
@@ -59,15 +73,4 @@ func LoadConfig() (Config, error) {
 			},
 		},
 	})
-
-	if err != nil {
-		return Config{}, err
-	}
-
-	host := net.ParseIP(cfg.Host)
-	if cfg.SessionToken != "" && (host == nil || !host.IsLoopback()) && !cfg.AllowInsecureBehaviour {
-		return Config{}, errors.New("RESTIC_PROXY_DEFAULT_SESSION_TOKEN requires a loopback RESTIC_PROXY_HOST or RESTIC_PROXY_ALLOW_INSECURE_BEHAVIOUR=true")
-	}
-
-	return cfg, nil
 }

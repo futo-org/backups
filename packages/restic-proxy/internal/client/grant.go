@@ -16,6 +16,7 @@ var AccessTokenCookie = "yucca-access-token"
 type StatusError struct {
 	Code   int
 	Status string
+	Body   []byte
 }
 
 func (err *StatusError) Error() string {
