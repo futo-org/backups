@@ -1,5 +1,7 @@
 # FUTO Backups for macOS (beta)
 
+For the separate iPhone and iPad backup app, see [FUTO Devices](DEVICES.md).
+
 Native SwiftUI client: device-flow login, pick folders, back up on a schedule with the bundled FUTO restic through
 the bundled restic-proxy, list snapshots, restore, forget/prune after each successful backup, upload throttling.
 Snapshot retention defaults to `--keep-within 60d`; onboarding and Settings → Snapshots offer the Immich presets,

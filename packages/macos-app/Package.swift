@@ -6,6 +6,7 @@ let package = Package(
   platforms: [.macOS(.v26)],
   products: [
     .executable(name: "FutoBackups", targets: ["FutoBackups"]),
+    .executable(name: "FutoDevices", targets: ["FutoDevices"]),
     .library(name: "BackupsCore", targets: ["BackupsCore"]),
   ],
   dependencies: [
@@ -13,12 +14,15 @@ let package = Package(
   ],
   targets: [
     .target(name: "BackupsCore"),
+    .target(name: "DeviceUI", dependencies: ["BackupsCore"]),
+    .executableTarget(name: "FutoDevices", dependencies: ["DeviceUI"]),
     .executableTarget(
       name: "FutoBackups",
-      dependencies: ["BackupsCore", .product(name: "Sparkle", package: "Sparkle")],
+      dependencies: ["BackupsCore", "DeviceUI", .product(name: "Sparkle", package: "Sparkle")],
       linkerSettings: [
         .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
       ]),
     .testTarget(name: "BackupsCoreTests", dependencies: ["BackupsCore"]),
+    .testTarget(name: "DeviceUITests", dependencies: ["DeviceUI", "BackupsCore"]),
   ]
 )

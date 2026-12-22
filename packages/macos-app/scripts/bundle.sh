@@ -56,6 +56,7 @@ if [ -n "${SPARKLE_AUTOMATIC_CHECKS:-}" ]; then
   /usr/libexec/PlistBuddy -c "Set :SUEnableAutomaticChecks $SPARKLE_AUTOMATIC_CHECKS" "$plist"
 fi
 
+"$package/scripts/bundle-device-tools.sh" "$app"
 ditto "$bin/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
 
 identity="${CODESIGN_IDENTITY:--}"

@@ -135,6 +135,7 @@ struct MainWindow: View {
           .badge(badge(for: item))
           .tag(item)
       }
+      OpenDeviceBackups(title: "Devices").buttonStyle(.plain)
     }
     .tint(nil)
     .navigationSplitViewColumnWidth(min: 210, ideal: 230, max: 280)

@@ -15,6 +15,19 @@ func quitEventsDecideWhetherToQuit(event: QuitEvent?, expected: QuitDecision) {
   #expect(QuitPolicy().decision(for: event) == expected)
 }
 
+@Test func keepingADeviceBackupRunningClearsOnlyTheExplicitQuit() {
+  var policy = QuitPolicy()
+  policy.chooseQuit()
+  policy.cancelQuit()
+  #expect(policy.decision(for: nil) == .stayInMenuBar)
+  policy.chooseQuit()
+  policy.updateWillRelaunch()
+  policy.cancelQuit()
+  #expect(policy.decision(for: nil) == .quit)
+  policy.updateCycleEnded()
+  #expect(policy.decision(for: nil) == .stayInMenuBar)
+}
+
 @Test func choosingQuitQuitsWhateverAsks() {
   var policy = QuitPolicy()
   policy.chooseQuit()
