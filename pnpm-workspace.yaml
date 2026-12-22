@@ -99,7 +99,7 @@ catalog:
   lru-cache: ^11.2.4
   luxon: ^3.7.2
   marked: ^18.0.0
-  nestjs-kysely: ^3.1.4
+  nestjs-kysely: ^4.0.0
   nestjs-otel: ^8.1.1
   nestjs-zod: ^5.5.0
   nodemon: ^3.1.14
