@@ -11,6 +11,8 @@ The standalone app is a single container that backs up folders from the machine 
 
 Before you begin, make sure you have [joined the beta](/getting-started/beta) and can sign in at [backups.futo.cloud](https://backups.futo.cloud).
 
+To save an encrypted iPhone or iPad backup over USB, see [Back up an iPhone or iPad](/guides/apple-devices).
+
 ## Run it
 
 ```bash

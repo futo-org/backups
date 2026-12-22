@@ -11,6 +11,8 @@ The Mac app backs up folders on your Mac on a schedule. It runs from the menu ba
 
 Before you start, [join the beta](/getting-started/beta) and make sure that you can sign in at [backups.futo.cloud](https://backups.futo.cloud).
 
+To save an encrypted iPhone or iPad backup over USB, see [Back up an iPhone or iPad](/guides/apple-devices).
+
 ## Install the app
 
 You can install the app with [Homebrew](https://brew.sh) or from a download.
