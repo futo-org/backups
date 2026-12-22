@@ -1,3 +1,4 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { OnGatewayConnection, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { BackendDto } from '../dto/backend.dto.js';
@@ -5,6 +6,8 @@ import { IntegrationsResponseDto } from '../dto/integrations.dto.js';
 import { JobDto, JobProgressDto } from '../dto/job.dto.js';
 import { LocalRepositoryDto } from '../dto/repository.dto.js';
 import { ScheduleDto } from '../dto/schedule.dto.js';
+import { SpeedTestDto } from '../dto/speedTest.dto.js';
+import { InternalEvent } from '../enum.js';
 import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
 import { SessionService } from '../services/session.service.js';
 
@@ -72,6 +75,13 @@ export type GatewayEvent =
     }
   | {
       type: 'ResticEndpointsUpdate';
+    }
+  | {
+      type: 'SpeedTestUpdate';
+      test: SpeedTestDto;
+    }
+  | {
+      type: 'SpeedTestCancel';
     };
 
 @WebSocketGateway({
@@ -83,6 +93,7 @@ export class EventsGateway implements OnGatewayConnection {
   constructor(
     private readonly moduleConfig: ModuleConfigRepository,
     private readonly session: SessionService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   @WebSocketServer()
@@ -90,6 +101,7 @@ export class EventsGateway implements OnGatewayConnection {
 
   publish(event: GatewayEvent) {
     this.server?.emit(JSON.stringify(event));
+    this.eventEmitter.emit(InternalEvent.GatewayEventPublished, event);
     this.moduleConfig.get().onInternalEvent?.(event);
   }
 

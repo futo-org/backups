@@ -20,6 +20,7 @@ import {
   getRepository,
   listAnnouncements,
   listConnections,
+  listSpeedTestResults,
   refreshSupportLogSessionToken,
   replaceBillingPaymentMethod,
   RepositoryCreateRequestDto,
@@ -202,6 +203,10 @@ export class YuccaBackend extends Backend {
 
   getConnections() {
     return this.request((options) => listConnections(options));
+  }
+
+  getSpeedTestResults() {
+    return this.request((options) => listSpeedTestResults(options));
   }
 
   getBilling() {

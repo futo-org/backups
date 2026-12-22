@@ -111,6 +111,14 @@ msgstr "{0} used"
 #~ msgid "{count} changed"
 #~ msgstr "{count} changed"
 
+#: src/lib/components/settings/speedTest/SpeedTestSpeeds.svelte
+msgid "{count} connections, your current setting: {speed}"
+msgstr "{count} connections, your current setting: {speed}"
+
+#: src/lib/components/settings/speedTest/SpeedTestSpeeds.svelte
+msgid "{count} connections: {speed}"
+msgstr "{count} connections: {speed}"
+
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 msgid "{count} items backed up"
 msgstr "{count} items backed up"
@@ -252,6 +260,10 @@ msgstr "{num, plural, one {+# file} other {+# files}}"
 msgid "{num, plural, one {A device is still signed in to this connection. Deleting the connection signs it out.} other {# devices are still signed in to this connection. Deleting the connection signs them all out.}}"
 msgstr "{num, plural, one {A device is still signed in to this connection. Deleting the connection signs it out.} other {# devices are still signed in to this connection. Deleting the connection signs them all out.}}"
 
+#: src/lib/components/settings/speedTest/SpeedTest.svelte
+msgid "{num, plural, one {Backups use # connection now, which this test didn't measure.} other {Backups use # connections now, which this test didn't measure.}}"
+msgstr "{num, plural, one {Backups use # connection now, which this test didn't measure.} other {Backups use # connections now, which this test didn't measure.}}"
+
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "{num, plural, one {Completed with # warning.} other {Completed with # warnings.}}"
 msgstr "{num, plural, one {Completed with # warning.} other {Completed with # warnings.}}"
@@ -280,9 +292,22 @@ msgstr "{num, plural, one {This connection holds # backup. Deleting the connecti
 msgid "{num, plural, one {This server will forget this storage and the # backup it holds.} other {This server will forget this storage and the # backups it holds.}}"
 msgstr "{num, plural, one {This server will forget this storage and the # backup it holds.} other {This server will forget this storage and the # backups it holds.}}"
 
+#: src/lib/components/settings/speedTest/SpeedTestSpeeds.svelte
+msgid "{num, plural, one {With # connection, your current setting} other {With # connections, your current setting}}"
+msgstr "{num, plural, one {With # connection, your current setting} other {With # connections, your current setting}}"
+
+#: src/lib/components/settings/speedTest/SpeedTest.svelte
+#: src/lib/components/settings/speedTest/SpeedTestSpeeds.svelte
+msgid "{num, plural, one {With # connection} other {With # connections}}"
+msgstr "{num, plural, one {With # connection} other {With # connections}}"
+
 #: src/lib/components/billing/BillingEndsAlert.svelte
 msgid "{num, plural, one {You are still being charged for # active backup, delete it to avoid extra charges.} other {You are still being charged for # active backups, delete them to avoid extra charges.}}"
 msgstr "{num, plural, one {You are still being charged for # active backup, delete it to avoid extra charges.} other {You are still being charged for # active backups, delete them to avoid extra charges.}}"
+
+#: src/lib/utils/speedTest.ts
+msgid "{num, plural, one {You tested your connection a moment ago. Try again in about # minute.} other {You tested your connection a moment ago. Try again in about # minutes.}}"
+msgstr "{num, plural, one {You tested your connection a moment ago. Try again in about # minute.} other {You tested your connection a moment ago. Try again in about # minutes.}}"
 
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "{num, plural, one {Your # backup is at risk} other {Your # backups are at risk}}"
@@ -291,6 +316,10 @@ msgstr "{num, plural, one {Your # backup is at risk} other {Your # backups are a
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "{num, plural, one {Your last payment failed. We pause backups # day after a failed payment. Update your payment details to keep backing up.} other {Your last payment failed. We pause backups # days after a failed payment. Update your payment details to keep backing up.}}"
 msgstr "{num, plural, one {Your last payment failed. We pause backups # day after a failed payment. Update your payment details to keep backing up.} other {Your last payment failed. We pause backups # days after a failed payment. Update your payment details to keep backing up.}}"
+
+#: src/lib/utils/speedTest.ts
+msgid "{num, plural, one {Your turn is about # minute away.} other {Your turn is about # minutes away.}}"
+msgstr "{num, plural, one {Your turn is about # minute away.} other {Your turn is about # minutes away.}}"
 
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "{phase} · {percent}%"
@@ -304,8 +333,15 @@ msgstr "{running} in progress"
 msgid "{running} queued"
 msgstr "{running} queued"
 
+#. Speed in gigabits per second, for example 1.2 Gbps
+#: src/lib/utils/speedTest.ts
+msgid "{speed} Gbps"
+msgstr "{speed} Gbps"
+
+#. Speed in megabits per second, for example 120 Mbps
 #. Upload speed in megabits per second, for example 120 Mbps
 #: src/lib/utils/backup-status.ts
+#: src/lib/utils/speedTest.ts
 msgid "{speed} Mbps"
 msgstr "{speed} Mbps"
 
@@ -381,6 +417,10 @@ msgstr "7 days"
 msgid "90 days"
 msgstr "90 days"
 
+#: src/lib/utils/speedTest.ts
+msgid "A backup is running or about to start. You can test your connection once it has finished."
+msgstr "A backup is running or about to start. You can test your connection once it has finished."
+
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 #~ msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
 #~ msgstr "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
@@ -422,6 +462,10 @@ msgstr "A payment failed, so we paused your backups and restores. Your data is k
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "A payment failed. Your storage is free for now, so your backups continue. Update your payment details to pay what you owe."
 msgstr "A payment failed. Your storage is free for now, so your backups continue. Update your payment details to pay what you owe."
+
+#: src/lib/utils/speedTest.ts
+msgid "A restore is running or about to start. You can test your connection once it has finished."
+msgstr "A restore is running or about to start. You can test your connection once it has finished."
 
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "A subscription covers storage above this amount. Standard minimum charges apply to excess usage."
@@ -570,6 +614,10 @@ msgstr "An unknown error occurred"
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "Another {0} GB-months are already covered until {1} (UTC)."
 msgstr "Another {0} GB-months are already covered until {1} (UTC)."
+
+#: src/lib/utils/speedTest.ts
+msgid "Another speed test is already waiting or running for your account. Try again once it has finished."
+msgstr "Another speed test is already waiting or running for your account. Try again once it has finished."
 
 #: src/lib/components/backups/dialogs/CancelJobModal.svelte
 msgid "Anything already uploaded will be kept and the next backup will resume from where this one stopped. No snapshot will be made until a complete backup is finished."
@@ -862,6 +910,10 @@ msgstr "Backups"
 msgid "Backups and restores stop when your subscription ends."
 msgstr "Backups and restores stop when your subscription ends."
 
+#: src/lib/components/settings/speedTest/SpeedTest.svelte
+msgid "Backups can be slower than this, because they also read and encrypt your files."
+msgstr "Backups can be slower than this, because they also read and encrypt your files."
+
 #: src/lib/components/integrations/immich/ImmichResticMissingAlert.svelte
 msgid "Backups can't run on this Immich image"
 msgstr "Backups can't run on this Immich image"
@@ -1034,6 +1086,7 @@ msgstr "Can't update Immich to v4 yet, or not using Immich?"
 #: src/lib/components/onboarding/steps/OnboardingStepBackupServices.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepImportRecoveryKey.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
+#: src/lib/components/settings/speedTest/SpeedTest.svelte
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -1245,13 +1298,25 @@ msgstr "Connect your FUTO account"
 msgid "Connected"
 msgstr "Connected"
 
+#: src/lib/utils/speedTest.ts
+msgid "Connecting to FUTO Backups…"
+msgstr "Connecting to FUTO Backups…"
+
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "Connecting…"
 msgstr "Connecting…"
 
+#: src/lib/components/settings/speedTest/SpeedTest.svelte
+msgid "Connection speed"
+msgstr "Connection speed"
+
 #: src/lib/components/settings/SettingsBilling.svelte
 #~ msgid "Connection state for your backup storage."
 #~ msgstr "Connection state for your backup storage."
+
+#: src/lib/components/settings/speedTest/SpeedTestSpeeds.svelte
+msgid "connections"
+msgstr "connections"
 
 #: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
 #: ../../web/src/routes/dashboard/connections/+page.svelte
@@ -1286,10 +1351,12 @@ msgstr "Continue to payment"
 #: ../../web/src/lib/components/api-tokens/ApiTokenSecretModal.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/utils/clipboard.ts
+#: src/lib/utils/image.ts
 msgid "Copied to clipboard"
 msgstr "Copied to clipboard"
 
 #: src/lib/components/onboarding/RecoveryKeyDisplay.svelte
+#: src/lib/components/settings/speedTest/ShareSpeedTestModal.svelte
 msgid "Copy"
 msgstr "Copy"
 
@@ -1441,6 +1508,10 @@ msgstr "Credit history"
 msgid "Credits cover your base price first. Your subscription pays for any remaining usage."
 msgstr "Credits cover your base price first. Your subscription pays for any remaining usage."
 
+#: src/lib/components/settings/speedTest/SpeedTestSpeeds.svelte
+msgid "Current"
+msgstr "Current"
+
 #: src/lib/components/dashboard/DashboardCurrentUsage.svelte
 msgid "Current usage"
 msgstr "Current usage"
@@ -1464,6 +1535,10 @@ msgstr "Daily"
 #: src/lib/components/dashboard/DashboardDailyBackupTime.svelte
 #~ msgid "Daily Backup Time"
 #~ msgstr "Daily Backup Time"
+
+#: src/lib/components/settings/speedTest/ShareSpeedTestModal.svelte
+msgid "Dark"
+msgstr "Dark"
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Database and metadata"
@@ -1607,6 +1682,10 @@ msgstr "Docs"
 msgid "Done"
 msgstr "Done"
 
+#: src/lib/components/settings/speedTest/SpeedTestSpeeds.svelte
+msgid "Download"
+msgstr "Download"
+
 #: src/lib/services/job.service.ts
 msgid "Download full log"
 msgstr "Download full log"
@@ -1618,6 +1697,10 @@ msgstr "Download full log"
 #: src/lib/components/onboarding/RecoveryKeyDisplay.svelte
 msgid "Download recovery key"
 msgstr "Download recovery key"
+
+#: src/lib/components/settings/speedTest/SpeedTestSpeeds.svelte
+msgid "Download speed for each number of connections"
+msgstr "Download speed for each number of connections"
 
 #: src/lib/services/job.service.ts
 msgid "Download support log"
@@ -1821,6 +1904,10 @@ msgstr "Failed only"
 msgid "Failed to cancel task"
 msgstr "Failed to cancel task"
 
+#: src/lib/services/speedTest.service.ts
+msgid "Failed to cancel the speed test"
+msgstr "Failed to cancel the speed test"
+
 #: src/lib/services/onboarding.service.ts
 msgid "Failed to confirm recovery key"
 msgstr "Failed to confirm recovery key"
@@ -1984,6 +2071,10 @@ msgstr "Failed to start restore"
 msgid "Failed to start rollback"
 msgstr "Failed to start rollback"
 
+#: src/lib/services/speedTest.service.ts
+msgid "Failed to start the speed test"
+msgstr "Failed to start the speed test"
+
 #: src/lib/services/immich.integration.service.ts
 msgid "Failed to update Immich database dump settings"
 msgstr "Failed to update Immich database dump settings"
@@ -2138,6 +2229,10 @@ msgstr "FUTO Backups adds backup support to your existing Immich setup, giving y
 #~ msgid "FUTO Backups already creates the same database backups as Immich."
 #~ msgstr "FUTO Backups already creates the same database backups as Immich."
 
+#: src/lib/utils/speedTest.ts
+msgid "FUTO Backups can't run speed tests right now. Try again later."
+msgstr "FUTO Backups can't run speed tests right now. Try again later."
+
 #: src/lib/components/billing/BillingSubscribe.svelte
 msgid "FUTO Backups cannot take payments from {0} yet."
 msgstr "FUTO Backups cannot take payments from {0} yet."
@@ -2175,6 +2270,10 @@ msgstr "FUTO Backups makes a fresh database backup before every run, in the same
 #: src/lib/components/integrations/immich/ImmichResticMissingAlert.svelte
 msgid "FUTO Backups needs the restic program, and this Immich image does not include it. Switch to the official Immich image, or use the FUTO Backups standalone container."
 msgstr "FUTO Backups needs the restic program, and this Immich image does not include it. Switch to the official Immich image, or use the FUTO Backups standalone container."
+
+#: src/lib/utils/speedTest.ts
+msgid "FUTO Backups refused the test. If this keeps happening, log in to your account again."
+msgstr "FUTO Backups refused the test. If this keeps happening, log in to your account again."
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 #~ msgid "FUTO Backups signs this server in, so it can't be removed here."
@@ -2337,6 +2436,10 @@ msgstr "If you store"
 #~ msgid "Ignore"
 #~ msgstr "Ignore"
 
+#: src/lib/components/settings/speedTest/ShareSpeedTestModal.svelte
+msgid "Image style"
+msgstr "Image style"
+
 #: ../../web/src/lib/components/landing/PlatformLinks.svelte
 msgid "Immich"
 msgstr "Immich"
@@ -2478,6 +2581,10 @@ msgstr "It may have been made with a different recovery key, or the storage may 
 msgid "It shows up here as soon as it starts."
 msgstr "It shows up here as soon as it starts."
 
+#: src/lib/components/settings/speedTest/SpeedTest.svelte
+msgid "It uses about 0.6 GB of data on a 100 Mbps connection, and more on faster ones. Your upload speed limit doesn't apply to it. Results are saved to your account, where FUTO support can see them."
+msgstr "It uses about 0.6 GB of data on a 100 Mbps connection, and more on faster ones. Your upload speed limit doesn't apply to it. Results are saved to your account, where FUTO support can see them."
+
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 msgid "It was most likely made on another machine, or before this machine was set up again with a new recovery key. Enter the key it was made with to import it."
 msgstr "It was most likely made on another machine, or before this machine was set up again with a new recovery key. Enter the key it was made with to import it."
@@ -2568,9 +2675,38 @@ msgstr "Last backup was cancelled"
 msgid "Last backup: {date}"
 msgstr "Last backup: {date}"
 
+#: src/lib/components/settings/speedTest/SpeedTest.svelte
+msgid "Last result"
+msgstr "Last result"
+
 #: src/lib/components/dashboard/DashboardDailyBackupTime.svelte
 msgid "Last runs combined"
 msgstr "Last runs combined"
+
+#. Round trip time in milliseconds while the connection is busy, for example 85 ms
+#: src/lib/utils/speedTest.ts
+msgid "Latency {downloading} ms while downloading"
+msgstr "Latency {downloading} ms while downloading"
+
+#. Round trip time in milliseconds, for example 23 ms
+#: src/lib/utils/speedTest.ts
+msgid "Latency {latency} ms"
+msgstr "Latency {latency} ms"
+
+#. Round trip time and how much it varies, both in milliseconds, for example 23 ms
+#: src/lib/utils/speedTest.ts
+msgid "Latency {latency} ms, jitter {jitter} ms"
+msgstr "Latency {latency} ms, jitter {jitter} ms"
+
+#. Round trip time in milliseconds while the connection is busy, for example 85 ms
+#: src/lib/utils/speedTest.ts
+msgid "Latency {uploading} ms while uploading"
+msgstr "Latency {uploading} ms while uploading"
+
+#. Round trip times in milliseconds while the connection is busy, for example 85 ms
+#: src/lib/utils/speedTest.ts
+msgid "Latency {uploading} ms while uploading, {downloading} ms while downloading"
+msgstr "Latency {uploading} ms while uploading, {downloading} ms while downloading"
 
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 msgid "Latest status across all of your backups."
@@ -2620,6 +2756,10 @@ msgstr "Libraries stored outside of Immich. New libraries are included automatic
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Lift the limit while you are asleep."
 msgstr "Lift the limit while you are asleep."
+
+#: src/lib/components/settings/speedTest/ShareSpeedTestModal.svelte
+msgid "Light"
+msgstr "Light"
 
 #: ../../web/src/routes/link/discord/+page.svelte
 msgid "Link account"
@@ -3107,6 +3247,10 @@ msgstr "Not charged yet"
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 msgid "Not included"
 msgstr "Not included"
+
+#: src/lib/components/settings/speedTest/SpeedTestSpeeds.svelte
+msgid "Not measured"
+msgstr "Not measured"
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
@@ -3935,6 +4079,7 @@ msgstr "Saturday"
 #: src/lib/components/settings/SettingsBandwidth.svelte
 #: src/lib/components/settings/SettingsNotifications.svelte
 #: src/lib/components/settings/SettingsSupportMode.svelte
+#: src/lib/components/settings/speedTest/ShareSpeedTestModal.svelte
 #: src/lib/components/ui/PathPickerModal.svelte
 msgid "Save"
 msgstr "Save"
@@ -3989,6 +4134,10 @@ msgstr "Secret"
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 msgid "See FUTO Cloud pricing on {0}"
 msgstr "See FUTO Cloud pricing on {0}"
+
+#: src/lib/components/settings/speedTest/SpeedTest.svelte
+msgid "See how fast this server can upload to and download from FUTO Backups, with different numbers of connections. A test takes about a minute once it is your turn."
+msgstr "See how fast this server can upload to and download from FUTO Backups, with different numbers of connections. A test takes about a minute once it is your turn."
 
 #: ../../web/src/routes/+page.svelte
 msgid "See prices"
@@ -4101,9 +4250,17 @@ msgstr "Setup guide"
 msgid "Setup on Immich"
 msgstr "Setup on Immich"
 
+#: src/lib/components/settings/speedTest/SpeedTest.svelte
+msgid "Share"
+msgstr "Share"
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Share this link with {0} to invite them:"
 msgstr "Share this link with {0} to invite them:"
+
+#: src/lib/components/settings/speedTest/ShareSpeedTestModal.svelte
+msgid "Share your speed test"
+msgstr "Share your speed test"
 
 #: ../../web/src/routes/family/join/+page.svelte
 #: ../../web/src/routes/testing-groups/join/+page.svelte
@@ -4203,6 +4360,10 @@ msgstr "Something went wrong"
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "Something went wrong. Try again in a few minutes."
 msgstr "Something went wrong. Try again in a few minutes."
+
+#: src/lib/components/settings/speedTest/ShareSpeedTestModal.svelte
+msgid "Speed test result: upload {upload}, download {download}"
+msgstr "Speed test result: upload {upload}, download {download}"
 
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "Standard minimum charges apply if you exceed the allowance."
@@ -4431,6 +4592,18 @@ msgstr "Telemetry required during the beta"
 msgid "Terms"
 msgstr "Terms"
 
+#: src/lib/components/settings/speedTest/SpeedTest.svelte
+msgid "Test connection speed"
+msgstr "Test connection speed"
+
+#: src/lib/utils/speedTest.ts
+msgid "Testing your download"
+msgstr "Testing your download"
+
+#: src/lib/utils/speedTest.ts
+msgid "Testing your upload"
+msgstr "Testing your upload"
+
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "Thank you. You can back up now."
 msgstr "Thank you. You can back up now."
@@ -4471,6 +4644,10 @@ msgstr "The base price is waived up to {0} GB of storage."
 msgid "The billing country must be {0}, the one you chose. Choose another country above to pay from there."
 msgstr "The billing country must be {0}, the one you chose. Choose another country above to pay from there."
 
+#: src/lib/utils/speedTest.ts
+msgid "The connection to FUTO Backups was interrupted, so the test could not finish. Check your network and try again."
+msgstr "The connection to FUTO Backups was interrupted, so the test could not finish. Check your network and try again."
+
 #: src/lib/components/billing/BillingSubscribe.svelte
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "The country of your billing address."
@@ -4491,6 +4668,10 @@ msgstr "The device can no longer get new access to your account. Storage access 
 #: ../../web/src/routes/login/invite/+page.svelte
 msgid "The FUTO Backups beta is open to everyone. Sign in to join."
 msgstr "The FUTO Backups beta is open to everyone. Sign in to join."
+
+#: src/lib/components/settings/speedTest/ShareSpeedTestModal.svelte
+msgid "The image shows your speeds, latency, jitter and the date, and nothing that identifies you or your network."
+msgstr "The image shows your speeds, latency, jitter and the date, and nothing that identifies you or your network."
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "The invite link sent to {0} will stop working."
@@ -4539,6 +4720,50 @@ msgstr "The restore will stop and will need to be started again."
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 #~ msgid "The service may be reset and your backup data may be deleted when the beta ends."
 #~ msgstr "The service may be reset and your backup data may be deleted when the beta ends."
+
+#: src/lib/utils/speedTest.ts
+msgid "The speed test finished."
+msgstr "The speed test finished."
+
+#: src/lib/utils/speedTest.ts
+msgid "The speed test finished. Upload {uploadSpeed}, download {downloadSpeed}."
+msgstr "The speed test finished. Upload {uploadSpeed}, download {downloadSpeed}."
+
+#: src/lib/utils/speedTest.ts
+msgid "The speed test was cancelled."
+msgstr "The speed test was cancelled."
+
+#: src/lib/utils/speedTest.ts
+msgid "The test lost its place in line. Try again."
+msgstr "The test lost its place in line. Try again."
+
+#: src/lib/utils/speedTest.ts
+msgid "The test stopped unexpectedly. Try again."
+msgstr "The test stopped unexpectedly. Try again."
+
+#: src/lib/utils/speedTest.ts
+msgid "The test was stopped because a backup started."
+msgstr "The test was stopped because a backup started."
+
+#: src/lib/utils/speedTest.ts
+#~ msgid "The test was stopped because a backup started. Try again once the backup has finished."
+#~ msgstr "The test was stopped because a backup started. Try again once the backup has finished."
+
+#: src/lib/utils/speedTest.ts
+msgid "The test was stopped because a restore started."
+msgstr "The test was stopped because a restore started."
+
+#: src/lib/utils/speedTest.ts
+#~ msgid "The test was stopped because a restore started. Try again once the restore has finished."
+#~ msgstr "The test was stopped because a restore started. Try again once the restore has finished."
+
+#: src/lib/utils/speedTest.ts
+msgid "The test was stopped because the server shut down. Try again."
+msgstr "The test was stopped because the server shut down. Try again."
+
+#: src/lib/utils/speedTest.ts
+msgid "The version of restic-proxy on this server is too old to run speed tests. Update it, then try again."
+msgstr "The version of restic-proxy on this server is too old to run speed tests. Update it, then try again."
 
 #: ../../web/src/routes/+page.svelte
 msgid "Then nobody can open your backups. FUTO does not have a copy of the key. Keep it in a safe place when you set up."
@@ -4713,6 +4938,10 @@ msgstr "This token works until you revoke it. Prefer an expiration date for anyt
 msgid "This unsubscribe link is invalid. Use the link from a recent FUTO Backups email."
 msgstr "This unsubscribe link is invalid. Use the link from a recent FUTO Backups email."
 
+#: src/lib/components/settings/speedTest/SpeedTest.svelte
+msgid "This was a short automatic check. Run a test yourself to measure higher speeds and other numbers of connections."
+msgstr "This was a short automatic check. Run a test yourself to measure higher speeds and other numbers of connections."
+
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
 msgid "This will:"
@@ -4759,6 +4988,10 @@ msgstr "Toggle navigation"
 msgid "Tokens"
 msgstr "Tokens"
 
+#: src/lib/utils/speedTest.ts
+msgid "Too many people are testing their connection right now. Try again later."
+msgstr "Too many people are testing their connection right now. Try again later."
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Total"
 msgstr "Total"
@@ -4774,6 +5007,7 @@ msgstr "Total billed storage"
 #: src/lib/components/backups/BackupStatus.svelte
 #: src/lib/components/onboarding/OnboardingBootstrapError.svelte
 #: src/lib/components/onboarding/OnboardingGate.svelte
+#: src/lib/components/settings/speedTest/SpeedTest.svelte
 #: src/lib/components/util/DeviceFlowAction.svelte
 msgid "Try again"
 msgstr "Try again"
@@ -4789,6 +5023,10 @@ msgstr "Turn off Immich's nightly backups"
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Turn on backups in Immich"
 msgstr "Turn on backups in Immich"
+
+#: src/lib/utils/image.ts
+msgid "Unable to copy the image to the clipboard. Save it instead."
+msgstr "Unable to copy the image to the clipboard. Save it instead."
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Unable to copy to clipboard"
@@ -4924,6 +5162,10 @@ msgstr "Until"
 msgid "Update Immich to v4 or later"
 msgstr "Update Immich to v4 or later"
 
+#: src/lib/components/settings/speedTest/SpeedTestSpeeds.svelte
+msgid "Upload"
+msgstr "Upload"
+
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Upload connections"
 msgstr "Upload connections"
@@ -4931,6 +5173,10 @@ msgstr "Upload connections"
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Upload speed"
 msgstr "Upload speed"
+
+#: src/lib/components/settings/speedTest/SpeedTestSpeeds.svelte
+msgid "Upload speed for each number of connections"
+msgstr "Upload speed for each number of connections"
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
@@ -5052,6 +5298,14 @@ msgstr "Waiting for you to confirm the login…"
 msgid "Waiting to start"
 msgstr "Waiting to start"
 
+#: src/lib/utils/speedTest.ts
+msgid "Waiting to test your download"
+msgstr "Waiting to test your download"
+
+#: src/lib/utils/speedTest.ts
+msgid "Waiting to test your upload"
+msgstr "Waiting to test your upload"
+
 #: src/lib/components/backups/BackupStateBadge.svelte
 msgid "Warnings"
 msgstr "Warnings"
@@ -5069,8 +5323,12 @@ msgid "We charge your overdue payment to this card now, and use it for future pa
 msgstr "We charge your overdue payment to this card now, and use it for future payments."
 
 #: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
-msgid "We collect usage and diagnostic data to understand how FUTO Backups is used and to find problems."
-msgstr "We collect usage and diagnostic data to understand how FUTO Backups is used and to find problems."
+#~ msgid "We collect usage and diagnostic data to understand how FUTO Backups is used and to find problems."
+#~ msgstr "We collect usage and diagnostic data to understand how FUTO Backups is used and to find problems."
+
+#: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
+msgid "We collect usage and diagnostic data to understand how FUTO Backups is used and to find problems. This includes a check of your connection speed."
+msgstr "We collect usage and diagnostic data to understand how FUTO Backups is used and to find problems. This includes a check of your connection speed."
 
 #: ../../web/src/lib/components/landing/PublicPricing.svelte
 msgid "We count"
@@ -5218,6 +5476,14 @@ msgstr "Yes. Connect Immich, Docker, Mac, Windows and Linux to one account. You 
 msgid "You are already part of {0}."
 msgstr "You are already part of {0}."
 
+#: src/lib/utils/speedTest.ts
+msgid "You are next in line."
+msgstr "You are next in line."
+
+#: src/lib/utils/speedTest.ts
+msgid "You are number {position} in line."
+msgstr "You are number {position} in line."
+
 #: ../../web/src/routes/family/join/+page.svelte
 #: ../../web/src/routes/testing-groups/join/+page.svelte
 msgid "You are signed in as {0}."
@@ -5326,6 +5592,14 @@ msgstr "You pay for the storage you use. We count every megabyte."
 #: src/lib/components/billing/BillingSubscribe.svelte
 msgid "You pay nothing today. Each month you pay for the storage you used."
 msgstr "You pay nothing today. Each month you pay for the storage you used."
+
+#: src/lib/utils/speedTest.ts
+msgid "You tested your connection a moment ago. Try again in less than a minute."
+msgstr "You tested your connection a moment ago. Try again in less than a minute."
+
+#: src/lib/utils/speedTest.ts
+msgid "You tested your connection a moment ago. Try again later."
+msgstr "You tested your connection a moment ago. Try again later."
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "You will need to reconfigure backups from scratch after restoring."
@@ -5617,3 +5891,7 @@ msgstr "Your subscription is active. Finish setup to create your recovery key an
 #: ../../web/src/routes/dashboard/billing/CancelSubscriptionModal.svelte
 msgid "Your subscription stays active until the end of this billing period."
 msgstr "Your subscription stays active until the end of this billing period."
+
+#: src/lib/utils/speedTest.ts
+msgid "Your turn is less than a minute away."
+msgstr "Your turn is less than a minute away."

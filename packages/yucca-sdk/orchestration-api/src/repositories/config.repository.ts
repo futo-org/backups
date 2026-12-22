@@ -19,6 +19,8 @@ export const toResticPassword = (key: ResticKey) => (typeof key === 'string' ? k
 
 export type SupportModeSettings = { remainingRuns: number; streamToFuto: boolean; includePaths: boolean };
 
+export type AutomaticSpeedTestProgress = { isDone: boolean; notBefore?: string };
+
 const SUPPORT_MODE_OFF: SupportModeSettings = { remainingRuns: 0, streamToFuto: false, includePaths: false };
 
 const parseSupportMode = (value: Partial<SupportModeSettings> | undefined): SupportModeSettings =>
@@ -283,6 +285,14 @@ export class ConfigRepository {
 
       return settings;
     });
+  }
+
+  getAutomaticSpeedTest(): Promise<AutomaticSpeedTestProgress | undefined> {
+    return this.getOptional(ConfigurationKey.AutomaticSpeedTest);
+  }
+
+  async setAutomaticSpeedTest(progress: AutomaticSpeedTestProgress) {
+    await this.set(ConfigurationKey.AutomaticSpeedTest, progress);
   }
 
   async getConnectionsOverride(): Promise<number | null> {

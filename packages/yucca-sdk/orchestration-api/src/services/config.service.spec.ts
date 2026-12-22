@@ -34,7 +34,10 @@ const makeService = ({
     getThrottle: jest.fn(() => Promise.resolve(undefined as unknown)),
   };
   const moduleConfig = { get: jest.fn(() => ({})), update: jest.fn() };
-  const repository = { getAll: jest.fn(() => Promise.resolve(repositories)) };
+  const repository = {
+    getAll: jest.fn(() => Promise.resolve(repositories)),
+    getByBackend: jest.fn(() => Promise.resolve(repositories)),
+  };
 
   const events = { publish: jest.fn() };
 
@@ -139,5 +142,26 @@ describe(ConfigService.name, () => {
     await service.onEvent({ type: 'ConfigUpdate' });
 
     expect(moduleConfig.update).toHaveBeenCalledWith({ throttle: { bytesPerSec: 2000 } });
+  });
+
+  describe('getCloudConnections', () => {
+    it('is the override when there is one', async () => {
+      const { service, config } = makeService({ override: 24, repositories: [spice] });
+
+      await expect(service.getCloudConnections()).resolves.toBe(24);
+      expect(config.getAutomaticConnections).not.toHaveBeenCalled();
+    });
+
+    it('is the automatic value for where the cloud repository is stored', async () => {
+      const { service } = makeService({ repositories: [salt] });
+
+      await expect(service.getCloudConnections()).resolves.toBe(12);
+    });
+
+    it('is the global automatic value before there is a cloud repository', async () => {
+      const { service } = makeService();
+
+      await expect(service.getCloudConnections()).resolves.toBe(4);
+    });
   });
 });

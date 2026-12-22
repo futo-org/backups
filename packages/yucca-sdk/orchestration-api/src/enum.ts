@@ -30,6 +30,7 @@ export enum ConfigurationKey {
   SupportMode = 'support-mode',
   RestoreAwaitingContinue = 'restore-awaiting-continue',
   InstallationId = 'installation-id',
+  AutomaticSpeedTest = 'automatic-speed-test',
 }
 
 export enum ConnectionsSource {
@@ -80,6 +81,7 @@ export enum JobStatus {
 export enum InternalEvent {
   ModuleConfigUpdated = 'yucca.moduleConfig.updated',
   CloudBackendConnected = 'yucca.cloudBackend.connected',
+  GatewayEventPublished = 'yucca.gatewayEvent.published',
 }
 
 export enum RepositoryUnreadableReason {
@@ -137,4 +139,50 @@ export enum BillingPaymentStatus {
 export enum BillingPaymentMethodStatus {
   Replaced = 'replaced',
   RequiresAction = 'requires_action',
+}
+
+export enum SpeedTestTrigger {
+  Manual = 'manual',
+  Automatic = 'automatic',
+}
+
+export enum SpeedTestDirection {
+  Upload = 'upload',
+  Download = 'download',
+}
+
+export enum SpeedTestState {
+  Starting = 'starting',
+  Waiting = 'waiting',
+  Running = 'running',
+  Finished = 'finished',
+  Cancelled = 'cancelled',
+  Failed = 'failed',
+}
+
+export enum SpeedTestReason {
+  AlreadyQueued = 'already_queued',
+  Cooldown = 'cooldown',
+  QueueFull = 'queue_full',
+  NotNeeded = 'not_needed',
+  Unavailable = 'unavailable',
+  NotAllowed = 'not_allowed',
+  Expired = 'expired',
+  Network = 'network',
+  UpdateNeeded = 'update_needed',
+  Crashed = 'crashed',
+  BackupStarted = 'backup_started',
+  RestoreStarted = 'restore_started',
+  ShutDown = 'shut_down',
+  Unknown = 'unknown',
+}
+
+export enum SpeedTestBlocker {
+  Backup = 'backup',
+  Restore = 'restore',
+}
+
+export enum SpeedTestImageTheme {
+  Dark = 'dark',
+  Light = 'light',
 }

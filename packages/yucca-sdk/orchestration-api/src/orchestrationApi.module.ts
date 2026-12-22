@@ -20,6 +20,7 @@ import { OnboardingController } from './controllers/onboarding.controller.js';
 import { RepositoryController } from './controllers/repository.controller.js';
 import { ResticEndpointController } from './controllers/resticEndpoint.controller.js';
 import { ScheduleController } from './controllers/schedule.controller.js';
+import { SpeedTestController } from './controllers/speedTest.controller.js';
 import { SupportModeController } from './controllers/supportMode.controller.js';
 import { EventsGateway } from './events/events.gateway.js';
 import { TelemetryErrorInterceptor } from './interceptors/telemetry-error.interceptor.js';
@@ -54,6 +55,7 @@ import { SupportContextRepository } from './repositories/supportContext.reposito
 import { AnnouncementService } from './services/announcement.service.js';
 import { ApiKeyService } from './services/apiKey.service.js';
 import { AuthService } from './services/auth.service.js';
+import { AutomaticSpeedTestService } from './services/automaticSpeedTest.service.js';
 import { BackendService } from './services/backend.service.js';
 import { BillingService } from './services/billing.service.js';
 import { BootstrapService } from './services/bootstrap.service.js';
@@ -67,6 +69,7 @@ import { RepositoryService } from './services/repository.service.js';
 import { ResticEndpointService } from './services/resticEndpoint.service.js';
 import { ScheduleService } from './services/schedule.service.js';
 import { SessionService } from './services/session.service.js';
+import { SpeedTestService } from './services/speedTest.service.js';
 import { SupportModeService } from './services/supportMode.service.js';
 import { TelemetryService } from './services/telemetry.service.js';
 import { YuccaService } from './services/yucca.service.js';
@@ -86,6 +89,7 @@ export const controllers = [
   RepositoryController,
   ResticEndpointController,
   ScheduleController,
+  SpeedTestController,
   SupportModeController,
   AnnouncementController,
 ];
@@ -115,6 +119,7 @@ export const repositories = [
 export const services = [
   ApiKeyService,
   AuthService,
+  AutomaticSpeedTestService,
   BackendService,
   BillingService,
   BootstrapService,
@@ -128,6 +133,7 @@ export const services = [
   ResticEndpointService,
   ScheduleService,
   SessionService,
+  SpeedTestService,
   SupportModeService,
   AnnouncementService,
   TelemetryService,

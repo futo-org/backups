@@ -1,7 +1,7 @@
 import { Column, PrimaryColumn, Table } from '@immich/sql-tools';
 import { ConfigurationKey, TelemetryLevel } from '../../enum.js';
 import type { ResticProxyThrottle } from '../../proxy/resticProxy.js';
-import type { SupportModeSettings } from '../../repositories/config.repository.js';
+import type { AutomaticSpeedTestProgress, SupportModeSettings } from '../../repositories/config.repository.js';
 import { configuration_key_enum } from '../enums.js';
 
 export type ConfigurationValues = {
@@ -17,6 +17,7 @@ export type ConfigurationValues = {
   [ConfigurationKey.Throttle]: ResticProxyThrottle;
   [ConfigurationKey.SupportMode]: SupportModeSettings;
   [ConfigurationKey.RestoreAwaitingContinue]: { isAwaiting: boolean; databaseRestored?: boolean };
+  [ConfigurationKey.AutomaticSpeedTest]: AutomaticSpeedTestProgress;
 };
 
 @Table({ name: 'futo_backups_config' })

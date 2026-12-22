@@ -6,7 +6,7 @@ import { createInterface, Interface } from 'node:readline';
 import { Readable, Writable } from 'node:stream';
 import { clientHeaders } from '../utils/clientHeaders.js';
 
-const RESTIC_PROXY_BIN = 'restic-proxy';
+export const RESTIC_PROXY_BIN = 'restic-proxy';
 const RESTIC_PROXY_READY_FD = 3;
 const RESTIC_PROXY_READY_TIMEOUT_MS = 10_000;
 const RESTIC_PROXY_PROGRESS_INTERVAL_MS = 1000;
@@ -36,6 +36,11 @@ export type ResticProxyTraffic = {
 };
 
 export type TrafficCounter = () => ResticProxyTraffic | undefined;
+
+export const resticProxyHeaders = () =>
+  Object.entries(clientHeaders())
+    .map(([name, value]) => `${name}:${value}`)
+    .join(',');
 
 const NO_TRAFFIC: ResticProxyTraffic = { uploadedBytes: 0, downloadedBytes: 0 };
 
@@ -79,9 +84,7 @@ export class ResticProxy {
         RESTIC_PROXY_THROTTLE_BYTES_PER_SEC: String(throttle.bytesPerSec),
         RESTIC_PROXY_THROTTLE_QUIET_HOURS: throttle.quietHours ?? '',
         RESTIC_PROXY_ENDPOINTS_LISTEN: endpointsListen ?? '',
-        RESTIC_PROXY_HEADERS: Object.entries(clientHeaders())
-          .map(([name, value]) => `${name}:${value}`)
-          .join(','),
+        RESTIC_PROXY_HEADERS: resticProxyHeaders(),
       },
       stdio: ['ignore', 'inherit', 'inherit', 'pipe'],
     });

@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+import { appendFileSync } from 'node:fs';
+import { json } from 'node:stream/consumers';
+import result from '../speedTestResult.json' with { type: 'json' };
+
+const [command, ...args] = process.argv.slice(2);
+const scenario = process.env.FAKE_RESTIC_PROXY ?? 'result';
+const LONGER_THAN_ANY_TEST_MS = 30_000;
+const keepAlive = () => setTimeout(() => {}, LONGER_THAN_ANY_TEST_MS);
+const print = (message) => console.log(JSON.stringify(message));
+
+if (process.env.FAKE_RESTIC_PROXY_CALLS) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.startsWith('RESTIC_PROXY_')));
+  appendFileSync(process.env.FAKE_RESTIC_PROXY_CALLS, `${JSON.stringify({ command, args, env, pid: process.pid })}\n`);
+}
+
+const measure = (direction) => {
+  const { maxBitsPerSecond, stages } = result[direction];
+  print({ type: 'waiting', direction, position: 1, estimatedWaitSeconds: 28 });
+  print({ type: 'running', direction, connections: 4, bitsPerSecond: 400_000_000, elapsedMs: 500, totalMs: 21_000 });
+  for (const { connections, openedConnections, bitsPerSecond, capped } of stages) {
+    print({ type: 'stage', direction, connections, openedConnections, bitsPerSecond, capped, maxBitsPerSecond });
+  }
+};
+
+const succeed = () => {
+  measure('upload');
+  measure('download');
+  print({
+    type: 'result',
+    result: {
+      ...result,
+      trigger: args.includes('--automatic') ? 'automatic' : 'manual',
+      connections: Number(args[args.indexOf('--connections') + 1]),
+    },
+  });
+};
+
+const scenarios = {
+  result: succeed,
+  malformed() {
+    console.log('not json');
+    print({ type: 'running', direction: 'sideways' });
+    print({ type: 'telemetry', from: 'a newer version' });
+    console.log('{"type":"result","result":');
+    succeed();
+  },
+  hang() {
+    print({ type: 'waiting', direction: 'upload', position: 3, estimatedWaitSeconds: 70 });
+    process.on('SIGTERM', () => process.exit(130));
+    keepAlive();
+  },
+  lingerAfterResult() {
+    succeed();
+    process.on('SIGTERM', () => {});
+    keepAlive();
+  },
+  crash() {
+    print({ type: 'waiting', direction: 'upload', position: 1, estimatedWaitSeconds: 5 });
+    process.exitCode = 2;
+  },
+  error() {
+    print({
+      type: 'error',
+      reason: process.env.FAKE_RESTIC_PROXY_REASON,
+      message: 'Refused by the fake',
+      retryAfterSeconds: 60,
+    });
+    process.exitCode = 1;
+  },
+  stillQueued() {
+    print({ type: 'error', reason: 'already_queued', message: 'Still queued', retryAfterSeconds: 1 });
+    process.exitCode = 1;
+  },
+};
+
+if (command === 'speed-test-image') {
+  if (scenario === 'old') {
+    keepAlive();
+  } else {
+    const { id, download } = await json(process.stdin);
+    process.stdout.write(`image of ${id} in ${args[1]}`);
+    process.exitCode = download && scenario !== 'imageFails' ? 0 : 1;
+  }
+} else if (scenario === 'old' || scenario === 'stubborn') {
+  print({ level: 'info', message: 'Proxy listening on 127.0.0.1:41234' });
+  if (scenario === 'stubborn') {
+    process.on('SIGTERM', () => {});
+  }
+  keepAlive();
+} else {
+  print({ type: 'started', version: 1 });
+  scenarios[scenario]();
+}

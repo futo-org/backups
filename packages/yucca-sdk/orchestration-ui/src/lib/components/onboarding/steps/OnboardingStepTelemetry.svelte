@@ -31,7 +31,7 @@
     <HStack>
       <Icon icon={mdiChartBox} class="shrink-0 place-self-start mt-1" />
       <Text>
-        {$t`We collect usage and diagnostic data to understand how FUTO Backups is used and to find problems.`}</Text
+        {$t`We collect usage and diagnostic data to understand how FUTO Backups is used and to find problems. This includes a check of your connection speed.`}</Text
       >
     </HStack>
     <HStack>

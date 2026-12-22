@@ -10,6 +10,7 @@ import { ConfigService } from './config.service.js';
 import { RepositoryService } from './repository.service.js';
 import { ResticEndpointService } from './resticEndpoint.service.js';
 import { ScheduleService } from './schedule.service.js';
+import { SpeedTestService } from './speedTest.service.js';
 
 @Injectable()
 export class YuccaService {
@@ -23,6 +24,7 @@ export class YuccaService {
     private readonly resticEndpoints: ResticEndpointService,
     private readonly logger: LoggingRepository,
     private readonly bootstrap: BootstrapService,
+    private readonly speedTests: SpeedTestService,
   ) {
     this.logger.setContext(YuccaService.name);
   }
@@ -45,6 +47,7 @@ export class YuccaService {
 
   emit(event: GatewayEvent) {
     this.events.emit(event);
+    this.speedTests.onPeerEvent(event);
     this.settle(`Failed to apply ${event.type} from another instance`, [
       this.jobs.onEvent(event),
       this.schedules.onEvent(event),
@@ -59,6 +62,7 @@ export class YuccaService {
       this.schedules.reconcile(),
       this.config.reload(),
       this.resticEndpoints.sync(),
+      this.speedTests.reconcile(),
     ]);
   }
 
