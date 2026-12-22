@@ -141,8 +141,29 @@ public actor BackupEngine {
     let api = environment.makeAPI(server.apiRoot, token)
     let masterKey = try requireMasterKey()
     let created = try await api.createRepository(name: config.host)
+    try await initializeRepository(config: config, id: created.id, masterKey: masterKey, token: token)
+    await report(api, config: config, "Created repository", ["repositoryId": .string(created.id)])
+    return created.id
+  }
+
+  func finishEmptyRepository(config: AppConfig, repositoryId: String) async throws -> Bool {
+    let key = try requireMasterKey()
+    do {
+      _ = try await verifyMasterKey(key, config: config, repositoryId: repositoryId)
+      return false
+    } catch EngineError.restic(code: ResticExitCode.repositoryDoesNotExist, message: _) {
+      try Task.checkCancellation()
+      guard !running else { throw EngineError.busy }
+      running = true
+      defer { running = false }
+      try await initializeRepository(config: config, id: repositoryId, masterKey: key, token: accessToken())
+      return true
+    }
+  }
+
+  private func initializeRepository(config: AppConfig, id: String, masterKey: String, token: String) async throws {
     let session = try await startSession(
-      config: config, repositoryId: created.id, masterKey: masterKey, token: token)
+      config: config, repositoryId: id, masterKey: masterKey, token: token)
     let result: ResticResult
     do {
       result = try await environment.restic.run(ResticCommand.initialize(session.context), onLine: { _ in })
@@ -156,12 +177,11 @@ public actor BackupEngine {
         code: result.exitCode,
         message: ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode))
     }
-    await report(
-      api, config: config, "Created repository", ["repositoryId": .string(created.id)])
-    return created.id
   }
 
-  public func backup(config: AppConfig, onActivity: @escaping @Sendable (EngineActivity) -> Void) async throws
+  public func backup(
+    config: AppConfig, exactArchive: Bool = false, onActivity: @escaping @Sendable (EngineActivity) -> Void
+  ) async throws
     -> RunRecord
   {
     if running {
@@ -351,7 +371,7 @@ public actor BackupEngine {
           result = try await runBackupCommand(
             ResticCommand.backup(
               session.context, paths: backupPaths, excludes: backupExcludes, host: config.host,
-              currentDirectory: backupCurrentDirectory, tags: backupTags),
+              currentDirectory: backupCurrentDirectory, tags: backupTags, exactArchive: exactArchive),
             proxy: session.proxy, throttle: config.throttle, output: output, onActivity: onActivity)
         } catch {
           await runSnapshotCleanup()
@@ -970,7 +990,10 @@ public actor BackupEngine {
     let server = try await serverInfo(for: config.serverURL)
     let api = environment.makeAPI(server.apiRoot, token)
     let repositories = try await api.listRepositories()
-    return repositories.filter { $0.connectionType == "macos" }.sorted { lhs, rhs in
+    return repositories.filter {
+      $0.connectionType == "macos"
+        && $0.name.range(of: "^FUTO Devices (v1-[0-9a-f]{32}|[0-9a-fA-F]{8})$", options: .regularExpression) == nil
+    }.sorted { lhs, rhs in
       let lhsIsThisMac = lhs.name == config.host
       if lhsIsThisMac != (rhs.name == config.host) {
         return lhsIsThisMac

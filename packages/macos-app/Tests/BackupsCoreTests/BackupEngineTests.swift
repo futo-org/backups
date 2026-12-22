@@ -1213,7 +1213,10 @@ func missingMasterKeyThrowsAndIsNeverGenerated(
     id: "windows", name: "win", worm: false, lastBackup: "2026-11-22T00:00:00Z", connectionType: "windows")
   let web = RemoteRepository(id: "web", name: "web", worm: false, lastBackup: "2026-11-23T00:00:00Z")
   let fixture = makeFixture()
-  await fixture.api.setRepositories([older, windows, never, web, tieZulu, tieAlpha])
+  let phone = RemoteRepository(
+    id: "phone", name: "FUTO Devices v1-5781b8d906f5d6fc2080a407d01fef75", worm: false, connectionType: "macos")
+  let tablet = RemoteRepository(id: "pad", name: "FUTO Devices A1234BC5", worm: false, connectionType: "macos")
+  await fixture.api.setRepositories([older, windows, never, web, tieZulu, tieAlpha, phone, tablet])
   let engine = BackupEngine(environment: fixture.environment)
   let listed = try await engine.macRepositories(config: testConfig())
   #expect(listed.map(\.id) == ["tie-alpha", "tie-zulu", "older", "never"])
