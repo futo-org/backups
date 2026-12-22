@@ -1,4 +1,4 @@
-FROM almalinux:9@sha256:02df05719ef287ebd0df0a1eedb9172a00bd70703aed7b25660e426b8e0d6047
+FROM almalinux:10@sha256:ccf217024b3d5e268cc208d1edb384a1edee6359370cf6ea1ecbc42254e57375
 RUN dnf install -y --setopt=install_weak_deps=False \
       binutils ca-certificates clang dbus-daemon file findutils gcc git jq libicu tar xz zlib-devel zstd \
     && dnf clean all
