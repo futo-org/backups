@@ -1289,6 +1289,18 @@ describe('Importing inside Immich', () => {
     await ctx.db.deleteFrom('futo_backups_backends').where('id', '=', yuccaBackendId).execute();
   });
 
+  it('keeps device repositories out of folder imports even when they use the same connection', async () => {
+    ctx.module.get(ModuleConfigRepository).update({ immichIntegration: undefined });
+    const service = ctx.module.get(RepositoryService);
+    const pad = remoteRepository(randomUUID(), 'FUTO Devices v1-5781b8d906f5d6fc2080a407d01fef75');
+    const phone = remoteRepository(randomUUID(), 'FUTO Devices ABCDEF12');
+    (getRepositories as jest.Mock).mockResolvedValue({ repositories: [pad.repository, phone.repository] });
+    const result = await service.inspectRepositories(yuccaBackendId);
+    expect(result.repositories).toEqual([]);
+    (getRepository as jest.Mock).mockResolvedValueOnce(pad);
+    await expect(service.importRepository(pad.repository.id, yuccaBackendId, {})).rejects.toThrow('device dashboard');
+  });
+
   it('refuses a FUTO Backups repository of another type', async () => {
     const remoteId = randomUUID();
     (getRepository as jest.Mock).mockResolvedValueOnce(remoteRepository(remoteId, 'Laptop', 'restic'));

@@ -18,6 +18,7 @@ docker run -d --name futo-backups \
   --restart always \
   -p 127.0.0.1:22676:22676 \
   -v "$HOME/.yucca:/data" \
+  -v futo-backups-device-keys:/var/lib/futo-device-keys \
   -v futo-backups-cache:/cache \
   --tmpfs /tmp:size=1g \
   -v /my/important/data:/source/important-data:ro \
@@ -40,6 +41,7 @@ services:
     volumes:
       - data:/data
       - cache:/cache
+      - device-keys:/var/lib/futo-device-keys
       # the folders you want to back up
       - /my/important/data:/source/important-data:ro
     tmpfs:
@@ -51,6 +53,8 @@ volumes:
     name: futo-backups-data
   cache:
     name: futo-backups-cache
+  device-keys:
+    name: futo-backups-device-keys
 ```
 
 ```bash
@@ -58,11 +62,30 @@ docker compose pull
 docker compose up -d
 ```
 
+## Optional iPhone and iPad backups
+
+Use the built-in database for device backups. Setting `YUCCA_DATABASE_URL` disables **Devices** even with just one container. The USB connection and the key volume belong to a single host, so replicas cannot take over device backups.
+
+On Linux, install and start `usbmuxd` on the host. Connect the device over USB and check that `/var/run/usbmuxd` is a socket. The container user needs permission to connect to it. Add `--mount type=bind,src=/var/run/usbmuxd,dst=/var/run/usbmuxd` to Docker Run or add the following entry under the service’s existing `volumes` in Compose.
+
+```yaml
+- type: bind
+  source: /var/run/usbmuxd
+  target: /var/run/usbmuxd
+  bind:
+    create_host_path: false
+```
+
+Keep dashboard authentication enabled. Open **Devices** to use the app’s cloud account. Each device has its own repository. The encrypted capture cache and exports use `/data/devices`. Allow space for a full device backup if you want to retry uploads after disconnecting the device. Exports need space for another full copy.
+
+Keep the separate `/var/lib/futo-device-keys` volume from the examples when replacing the container. It holds the key that protects saved device repository credentials. Restrict access to both volumes and keep your recovery keys outside Docker.
+
 ## What to mount
 
 | Mount | Purpose |
 | --- | --- |
 | `/data` | The app's own state: its database, settings and your encryption key. Never delete this volume |
+| `/var/lib/futo-device-keys` | The key for saved device repository credentials. Keep this volume when replacing the container |
 | `/cache` | Working files that make later backups faster. Safe to delete: the app rebuilds it on the next run. See [disk writes and the cache](#disk-writes-and-the-cache) |
 | `/source/...` | The **source** of your backups: the folders you want backed up. Add one mount per folder |
 | `/backends/...` | Optional. A **destination**: a local disk to store backups on, such as an external drive |
@@ -93,7 +116,9 @@ services:
       PGID: 100
 ```
 
-With `docker run`, add `-e PUID=1001 -e PGID=100`. Both must be numeric ids; the container refuses to start otherwise. The container hands `/data` and `/cache` to that user when it starts, including files a previous user wrote, so you can change the values later. It never changes the ownership of your mounted folders. Starting the container with `--user` instead also works, but then `/data` and `/cache` must already be writable by that user.
+With `docker run`, add `-e PUID=1001 -e PGID=100`. Both must be numeric ids; the container refuses to start otherwise. At startup the container automatically gives that user ownership of `/data`, `/cache` and `/var/lib/futo-device-keys`, including files a previous user wrote. It leaves your source folders alone.
+
+If you use Docker’s `--user` option, prepare the volumes before starting the container. Make `/data` and `/cache` writable by the selected user. Set the owner of `/var/lib/futo-device-keys` and its contents to the same UID and set the directory mode to `0700`. Keep any existing key file private and readable by that user.
 
 ## Time zone
 
@@ -133,6 +158,8 @@ services:
 With `docker run`, add `-e RESTIC_WALK_CONCURRENCY=16`. Lower values put less load on the file server but take longer; `1` checks one file at a time.
 
 ## Use your own PostgreSQL
+
+Setting `YUCCA_DATABASE_URL` disables iPhone and iPad backups. Finish any pending device uploads before switching databases and keep the original data and device key volumes.
 
 By default the app keeps its database inside `/data`. To keep it in a PostgreSQL server you run instead, set `YUCCA_DATABASE_URL`:
 

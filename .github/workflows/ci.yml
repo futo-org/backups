@@ -42,6 +42,14 @@ jobs:
           node --test packages/device-server/tools/dashboard.test.cjs
           DEVICE_BROWSER=firefox node --test packages/device-server/tools/dashboard.test.cjs
 
+      - name: Test bundled device backups when the app or device engine changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git diff --quiet "$BASE" HEAD -- packages/device-server packages/macos-app/DeviceStream packages/standalone-app packages/yucca-sdk/orchestration-api .dockerignore; then
+            bash packages/device-server/tools/check-bundled.sh
+          fi
+
       - name: Run checks
         run: mise run check
 
