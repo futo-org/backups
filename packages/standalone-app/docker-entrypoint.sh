@@ -28,7 +28,7 @@ if [ "$(id -u)" = 0 ]; then
   # Only what the ids do not own yet, so a restart changes nothing and switching PUID/PGID hands over what an
   # earlier id wrote.
   find /app /home/node -maxdepth 0 \( ! -user "$PUID" -o ! -group "$PGID" \) -exec chown "$PUID:$PGID" {} +
-  find "$state" "$cache" \( ! -user "$PUID" -o ! -group "$PGID" \) -exec chown -h "$PUID:$PGID" {} +
+  find "$state" "$cache" /var/lib/futo-device-keys \( ! -user "$PUID" -o ! -group "$PGID" \) -exec chown -h "$PUID:$PGID" {} +
   exec su-exec node "$@"
 fi
 

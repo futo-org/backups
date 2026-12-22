@@ -20,7 +20,8 @@
   import { appVersion } from '$lib/version';
   import './layout.css';
 
-  const { children } = $props();
+  const { children, data } = $props();
+  const navigation = $derived(data.devices ? nav : nav.filter((item) => item.id !== '/devices'));
 
   configureYucca({ api: 'orchestrator', host: 'standalone', language: 'en' });
 
@@ -61,7 +62,7 @@
 
       <AppShellSidebar bind:open={sidebarStore.isOpen}>
         <nav id="standalone-nav" class="pt-4 pr-2" aria-label="Main" inert={!sidebarStore.isOpen}>
-          {#each nav as item (item.id)}
+          {#each navigation as item (item.id)}
             <NavbarItem
               href={resolve(item.id)}
               title={item.title}

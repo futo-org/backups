@@ -23,3 +23,8 @@ charts
 Tiltfile
 k3d.yaml
 compose.yml
+**/.build
+**/obj
+**/bin/Release
+**/bin/Debug
+packages/linux-helper/target

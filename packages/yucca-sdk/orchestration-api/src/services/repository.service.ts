@@ -314,7 +314,7 @@ export class RepositoryService {
         !repository.configuration &&
         repository.backends &&
         (!backendId || repository.backends.primary.id === backendId) &&
-        this.isImportable(repository, repository.backends.primary.type),
+        !this.importRestriction(repository, repository.backends.primary.type),
     );
 
     const snapshots = await Promise.allSettled(
@@ -656,8 +656,9 @@ export class RepositoryService {
     try {
       const { configuration, backend } = await this.getBackendOrThrow(backendId);
       const { repository: remote } = await backend.getRepository(id);
-      if (!this.isImportable(remote, configuration.type)) {
-        throw new BadRequestException('Immich can only import Immich backups');
+      const restriction = this.importRestriction(remote, configuration.type);
+      if (restriction) {
+        throw new BadRequestException(restriction);
       }
 
       const localId = randomUUID();
@@ -739,10 +740,19 @@ export class RepositoryService {
     }
   }
 
-  private isImportable({ connectionType }: { connectionType?: string }, backendType: BackendType) {
-    return (
-      !this.moduleConfig.get().immichIntegration || backendType !== BackendType.Yucca || connectionType === 'immich'
-    );
+  private importRestriction(
+    { name, connectionType }: { name: string; connectionType?: string },
+    backendType: BackendType,
+  ) {
+    if (backendType !== BackendType.Yucca) {
+      return;
+    }
+    if (/^FUTO Devices (?:v1-[0-9a-f]{32}|[0-9a-fA-F]{8})$/.test(name)) {
+      return 'Open iPhone and iPad backups in the device dashboard.';
+    }
+    if (this.moduleConfig.get().immichIntegration && connectionType !== 'immich') {
+      return 'Immich can only import Immich backups';
+    }
   }
 
   private async findPassword(endpoint: string, placement: ResticPlacement, remoteId: string, key: string) {
