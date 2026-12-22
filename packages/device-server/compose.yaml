@@ -1,0 +1,57 @@
+name: futo-devices
+services:
+  discovery:
+    build:
+      context: ../..
+      dockerfile: packages/device-server/Dockerfile
+      target: mux
+    image: futo-devices-discovery:local
+    network_mode: host
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    device_cgroup_rules: ['c 189:* rw']
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+      - pairing:/var/lib/lockdown
+      - mux:/mux
+    restart: unless-stopped
+  dashboard:
+    build:
+      context: ../..
+      dockerfile: packages/device-server/Dockerfile
+      target: app
+    image: futo-devices:local
+    depends_on: [discovery]
+    init: true
+    ports:
+      - '127.0.0.1:${FUTO_PORT:-8765}:8765'
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      FUTO_CACHE_RESERVE_BYTES: ${FUTO_CACHE_RESERVE_BYTES:-5368709120}
+      FUTO_CACHE_LIMIT_BYTES: ${FUTO_CACHE_LIMIT_BYTES:-0}
+      FUTO_PORT: ${FUTO_PORT:-8765}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - data:/data
+      - keys:/var/lib/futo-device-keys
+      - exports:/exports
+      - mux:/mux:ro
+    tmpfs:
+      - /tmp:mode=1777,nosuid,nodev,noexec,size=${FUTO_TEMP_SIZE:-1g}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ['CMD', 'devices', 'health']
+      interval: 30s
+      timeout: 4s
+      retries: 3
+volumes:
+  data:
+  keys:
+  exports:
+  pairing:
+  mux:

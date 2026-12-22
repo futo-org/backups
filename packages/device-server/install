@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")"
+if [[ -f images.tar ]]; then
+  sha256sum -c SHA256SUMS
+  docker load -i images.tar
+  docker compose up --no-build --wait -d
+else
+  docker compose up --build --wait -d
+fi
+echo "FUTO Devices is running. Use ./open-dashboard for a one-use link."
