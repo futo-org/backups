@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { ExpressionBuilder, Insertable, Kysely, RawBuilder, sql, Updateable } from 'kysely';
 import { jsonBuildObject } from 'kysely/helpers/postgres';
 import { InjectKysely } from 'nestjs-kysely';
@@ -8,6 +8,8 @@ import { AuditLogTable } from 'src/schema/tables/auditLog.table.js';
 import { RepositoryTable } from 'src/schema/tables/repository.table.js';
 import { toCursorPage } from 'src/utils/pagination.js';
 import { z } from 'zod';
+
+const deviceRepositoryName = /^FUTO Devices v1-[0-9a-f]{32}$/;
 
 type RepositoryMetricsJson = {
   sizeBytes: number;
@@ -110,7 +112,31 @@ export class RepositoryRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
 
   async create(repository: Insertable<RepositoryTable>) {
-    const row = await this.db.insertInto('repositories').values(repository).returningAll().executeTakeFirstOrThrow();
+    const insert = (db: Kysely<DB>) =>
+      db.insertInto('repositories').values(repository).returning('id').executeTakeFirstOrThrow();
+    if (!deviceRepositoryName.test(repository.name)) {
+      const row = await insert(this.db);
+      return this.get(row.id);
+    }
+
+    const row = await this.db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('users')
+        .select('id')
+        .where('id', '=', repository.userId)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+      const existing = await trx
+        .selectFrom('repositories')
+        .select('id')
+        .where('userId', '=', repository.userId)
+        .where('name', '=', repository.name)
+        .executeTakeFirst();
+      if (existing) {
+        throw new ConflictException('This device already has a repository. Refresh and open it with its recovery key.');
+      }
+      return insert(trx);
+    });
     return this.get(row.id);
   }
 
@@ -232,6 +258,16 @@ export class RepositoryRepository {
   }
 
   async update(id: string, repository: Updateable<RepositoryTable>) {
+    if (repository.name !== undefined) {
+      const current = await this.db.selectFrom('repositories').select('name').where('id', '=', id).executeTakeFirst();
+      if (
+        current &&
+        current.name !== repository.name &&
+        (deviceRepositoryName.test(current.name) || deviceRepositoryName.test(repository.name))
+      ) {
+        throw new BadRequestException('A device repository cannot be reassigned by renaming it.');
+      }
+    }
     await this.db.updateTable('repositories').where('id', '=', id).set(repository).execute();
     return this.get(id);
   }

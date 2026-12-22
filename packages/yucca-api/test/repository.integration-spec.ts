@@ -40,6 +40,24 @@ describe('RepositoryController (e2e)', () => {
   });
 
   describe('POST /repository', () => {
+    it('creates only one repository per Apple device even if two hosts register it together', async () => {
+      const client = request(app.getHttpServer());
+      const name = 'FUTO Devices v1-5781b8d906f5d6fc2080a407d01fef75';
+      const create = (name: string, token = session.accessToken) =>
+        client.post('/api/repository').set('Cookie', `yucca-access-token=${token}`).send({ name, worm: false });
+      const replies = await Promise.all([create(name), create(name)]);
+      expect(replies.map((res) => res.status).toSorted()).toEqual([201, 409]);
+      const id = replies.find((res) => res.status === 201)!.body.repository.id;
+      const rename = (id: string, name: string) =>
+        client.patch(`/api/repository/${id}`).set('Cookie', `yucca-access-token=${session.accessToken}`).send({ name });
+      await rename(id, 'Other name').expect(400);
+      await rename(repository.id, name).expect(400);
+      const other = await testUtils.createUser('other', 'other@example.invalid', 'other');
+      await create(name, other.session.accessToken).expect(201);
+      await create('Folder').expect(201);
+      await create('Folder').expect(201);
+    });
+
     it('creates a new repository', async () => {
       const { body } = await request(app.getHttpServer())
         .post('/api/repository')
