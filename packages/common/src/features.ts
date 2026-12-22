@@ -60,6 +60,13 @@ export const FeatureFlags = {
     description: 'Show storage sizes in bits instead of bytes',
     since: '1.36.0',
   },
+  speedTest: {
+    key: 'speed-test',
+    default: false,
+    stage: 'experimental',
+    description: 'Test the connection speed to FUTO Backups from the apps',
+    since: '1.48.0',
+  },
 } as const satisfies Record<string, FeatureFlagDefinition>;
 
 export type FeatureFlagKey = (typeof FeatureFlags)[keyof typeof FeatureFlags]['key'];

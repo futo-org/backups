@@ -68,6 +68,7 @@ describe('AuthController (e2e)', () => {
             families: true,
             billing: true,
             'bit-units': false,
+            'speed-test': false,
           },
         });
     });
@@ -87,6 +88,7 @@ describe('AuthController (e2e)', () => {
         families: true,
         billing: true,
         'bit-units': false,
+        'speed-test': false,
       });
     });
 

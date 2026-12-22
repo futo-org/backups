@@ -17,6 +17,11 @@ const schema = z
     INTERNAL_SECRET: z.string().default(''),
     SUPPORT_LOGS_URL: z.url().or(z.literal('')).default(''),
 
+    SPEED_TEST_URL: z.url().or(z.literal('')).default(''),
+    // Per site and direction. Zero switches speed tests off.
+    SPEED_TEST_MAX_CONCURRENT: z.coerce.number().int().min(0).default(1),
+    SPEED_TEST_MAX_BITS_PER_SECOND: z.coerce.number().int().min(1_000_000).default(10_000_000_000),
+
     OIDC_ISSUER: z.url().transform((url) => new URL(url)),
     OIDC_CLIENT_ID: z.string(),
     OIDC_CLIENT_SECRET: z.string(),

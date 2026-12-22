@@ -97,6 +97,7 @@ describe(AuthService.name, () => {
           families: true,
           billing: true,
           'bit-units': false,
+          'speed-test': false,
         },
       });
       expect(mocks.wideContext.addContext).toHaveBeenCalledWith('customerId', mockUser.id);
@@ -183,6 +184,7 @@ describe(AuthService.name, () => {
             families: true,
             billing: true,
             'bit-units': false,
+            'speed-test': false,
           },
         }),
       );
@@ -207,6 +209,7 @@ describe(AuthService.name, () => {
             families: true,
             billing: true,
             'bit-units': false,
+            'speed-test': false,
           },
         }),
       );
@@ -230,6 +233,7 @@ describe(AuthService.name, () => {
             families: true,
             billing: false,
             'bit-units': true,
+            'speed-test': true,
           },
         }),
       );

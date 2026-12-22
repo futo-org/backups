@@ -19,11 +19,13 @@ import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
 import { EmailCampaignRepository } from 'src/repositories/emailCampaign.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
+import { GeoIpRepository } from 'src/repositories/geoIp.repository.js';
 import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
 import { MeterRepository } from 'src/repositories/meter.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { RgwFleetRepository } from 'src/repositories/rgwFleet.repository.js';
+import { SpeedTestRepository } from 'src/repositories/speedTest.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { StorageCreditRepository } from 'src/repositories/storageCredit.repository.js';
 import { StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
@@ -47,6 +49,7 @@ import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.serv
 import { EmailSchedulerService } from 'src/services/worker/emailScheduler.service.js';
 import { InviteMetricsService } from 'src/services/worker/inviteMetrics.service.js';
 import { MetricsService } from 'src/services/worker/metrics.service.js';
+import { SpeedTestMetricsService } from 'src/services/worker/speedTestMetrics.service.js';
 import { StorageOfferEmailService } from 'src/services/worker/storageOfferEmail.service.js';
 import { TicketCleanupService } from 'src/services/worker/ticketCleanup.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
@@ -93,6 +96,9 @@ export const providers = [
   EmailSuppressionRepository,
   EmailService,
   EmailSchedulerService,
+  SpeedTestRepository,
+  GeoIpRepository,
+  SpeedTestMetricsService,
   StorageGrantEmailService,
   StorageOfferEmailService,
   StorageOfferRepository,

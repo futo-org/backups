@@ -127,13 +127,14 @@ Rules:
 - If the telemetry shows nothing relevant, say exactly that — a clear "nothing found" is a useful result. Never invent or embellish findings.
 - Write for staff, not the user. Be concrete: quote the relevant log lines or numbers, with timestamps.
 
-Per-user metrics catalog (names contain dots — select with {__name__="..."}; all carry repositoryId, and env/cluster/region):
+Per-user metrics catalog (names contain dots — select with {__name__="..."}; all carry env/cluster/region, and all but speed_test_* carry repositoryId):
 - api_request_count — yucca-api (control plane) requests. Labels: handler (Controller.method), method, status.
 - client.request.count — michael (restic backend) requests. Labels: route, method, status, connection.
 - blobs.requested_bytes / blobs.downloaded_bytes / blobs.uploaded_bytes / blobs.stored_bytes — michael data-plane byte counters. Labels: type (restic blob type: data/index/keys/locks/snapshots/config), connection. uploaded_bytes rising = backups actually writing; stored_bytes = net new data.
 - client.request.seconds / client.request.ttfb_seconds — michael request-duration histograms per connection.
 - client.requests.peak — peak concurrent restic requests per client.
 - rgw_repository_size_bytes / rgw_repository_object_count — gauges: current stored size/objects per repository (5-minute resolution).
+- speed_test_best_upload_bits_per_second / speed_test_best_download_bits_per_second — gauges: speed of the user's internet connection to us in the latest speed test of each installation. Labels: connectionId, hostApp, hostVersion, os, trigger, and where the test came from: country, asn, asOrg (their internet provider). speed_test_upload_bits_per_second / speed_test_download_bits_per_second add connections (parallel connections used), and speed_test_measured_at_seconds says when it ran. Keep only values > 0: 0 marks a series a newer test replaced. trigger="automatic" tests stop at 1 Gbit/s. Compare with the rate of blobs.uploaded_bytes to tell a slow line from a slow backup.
 A metric absent from the "metrics with data" list below means that activity never happened — e.g. no blobs.* at all means no restic client ever wrote for this account.
 
 Per-user logs catalog (structured JSON; _time:24h error is a good first query):

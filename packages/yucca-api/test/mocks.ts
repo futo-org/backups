@@ -15,11 +15,13 @@ import type { EmailAudienceRepository } from 'src/repositories/emailAudience.rep
 import type { EmailCampaignRepository } from 'src/repositories/emailCampaign.repository.js';
 import type { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import type { FutoBackupsBotRepository } from 'src/repositories/futoBackupsBot.repository.js';
+import type { GeoIpRepository } from 'src/repositories/geoIp.repository.js';
 import type { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
 import type { OidcRepository } from 'src/repositories/oidc.repository.js';
 import type { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import type { SessionRepository } from 'src/repositories/session.repository.js';
 import type { SettingsRepository } from 'src/repositories/settings.repository.js';
+import type { SpeedTestRepository } from 'src/repositories/speedTest.repository.js';
 import type { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
 import type { TicketRepository } from 'src/repositories/ticket.repository.js';
 import type { TopologyRepository } from 'src/repositories/topology.repository.js';
@@ -248,6 +250,34 @@ export const newSettingsRepositoryMock = (): jest.Mocked<RepositoryInterface<Set
   };
 };
 
+export const newGeoIpRepositoryMock = (): jest.Mocked<RepositoryInterface<GeoIpRepository>> => {
+  return {
+    locate: jest.fn(),
+  };
+};
+
+export const newSpeedTestRepositoryMock = (): jest.Mocked<RepositoryInterface<SpeedTestRepository>> => {
+  return {
+    withQueueLock: jest.fn(),
+    getById: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    getUnfinished: jest.fn(),
+    getSlotHolders: jest.fn(),
+    getQueue: jest.fn(),
+    getLastManualMeasurement: jest.fn(),
+    countStarted: jest.fn(),
+    hasFullResult: jest.fn(),
+    saveUpload: jest.fn(),
+    saveDownload: jest.fn(),
+    getResult: jest.fn(),
+    getResults: jest.fn(),
+    getLatestResults: jest.fn(),
+    getQueueLengths: jest.fn(),
+    deleteFinished: jest.fn(),
+  };
+};
+
 export const newSupportLogSessionRepositoryMock = (): jest.Mocked<RepositoryInterface<SupportLogSessionRepository>> => {
   return {
     create: jest.fn(),
@@ -417,6 +447,8 @@ export const newMocks = () => {
     inviteCode: newInviteCodeRepositoryMock(),
     repository: newRepositoryRepositoryMock(),
     settings: newSettingsRepositoryMock(),
+    speedTest: newSpeedTestRepositoryMock(),
+    geoIp: newGeoIpRepositoryMock(),
     supportLogSession: newSupportLogSessionRepositoryMock(),
     topology: newTopologyRepositoryMock(),
     logger: newLoggerRepositoryMock(),
