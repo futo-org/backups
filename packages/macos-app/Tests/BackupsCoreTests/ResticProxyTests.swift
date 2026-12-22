@@ -118,12 +118,13 @@ private struct HandleWithoutNetworkReset: ResticProxyHandle {
   let dump =
     "{ echo \"API=$RESTIC_PROXY_API_URL\"; echo \"HOST=$RESTIC_PROXY_HOST\"; echo \"PORT=$RESTIC_PROXY_PORT\"; "
     + "echo \"READY=$RESTIC_PROXY_READY_FD\"; echo \"PROGRESS=$RESTIC_PROXY_PROGRESS_INTERVAL_MS\"; echo \"BYTES=$RESTIC_PROXY_THROTTLE_BYTES_PER_SEC\"; "
-    + "echo \"QUIET=$RESTIC_PROXY_THROTTLE_QUIET_HOURS\"; echo \"LOGFMT=$LOG_FORMAT\"; echo \"LOGLEVEL=$LOG_LEVEL\"; } > '"
+    + "echo \"QUIET=$RESTIC_PROXY_THROTTLE_QUIET_HOURS\"; echo \"HEADERS=$RESTIC_PROXY_HEADERS\"; echo \"LOGFMT=$LOG_FORMAT\"; echo \"LOGLEVEL=$LOG_LEVEL\"; } > '"
     + outFile.path + "'"
   let script = try makeScript(
     dump + "\nprintf '{\"address\":\"127.0.0.1:7777\",\"port\":7777}\\n' >&3\ncat <&3 &\nwait\n",
     in: directory)
-  let launcher = ResticProxyLauncher(executable: script, readyTimeout: .seconds(10))
+  let launcher = ResticProxyLauncher(
+    executable: script, clientHeaders: ClientHeaders(appVersion: "1.2.3"), readyTimeout: .seconds(10))
   let handle = try await launcher.start(
     apiRoot: URL(string: "http://127.0.0.1:9/api/")!,
     throttle: Throttle(bytesPerSec: 4242, quietHours: "22:00-06:00"))
@@ -139,6 +140,7 @@ private struct HandleWithoutNetworkReset: ResticProxyHandle {
       "PROGRESS=500",
       "BYTES=4242",
       "QUIET=22:00-06:00",
+      "HEADERS=x-host-app:macos,x-host-version:1.2.3",
       "LOGFMT=json",
       "LOGLEVEL=info",
     ])

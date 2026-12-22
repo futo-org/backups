@@ -477,3 +477,13 @@ func forgetRepositoryWithoutRepository() {
   #expect(config.excludes.contains("/Users/t/Library/Application Support/FileProvider"))
   #expect(config.excludes.contains("/Users/t/Library/DuetExpertCenter"))
 }
+
+@Test(arguments: [(nil, "16", 16), (24, "16", 24), (nil, "min(cores, 8)", 10), (nil, "0", 1)] as [(Int?, String, Int)])
+func connectionsComeFromTheSettingThenTheServerThenTheProcessor(
+  setting: Int?, connectionsMath: String, connections: Int
+) {
+  var config = AppConfig.defaults(host: "mac", home: "/Users/t")
+  config.uploadConnections = setting
+  let server = ServerInfo(apiRoot: URL(string: "https://server.example/api")!, connectionsMath: connectionsMath)
+  #expect(config.connections(to: server, processorCount: 10) == connections)
+}

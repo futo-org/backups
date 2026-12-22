@@ -38,6 +38,9 @@ Unbundled (`swift run FutoBackups`) needs `FUTO_BACKUPS_RESTIC` and `FUTO_BACKUP
    menu bar with no Dock icon; Open FUTO Backups in the panel, or opening the app again, brings the window back.
    Quit FUTO Backups in the panel and `osascript -e 'quit app "FUTO Backups"'` stop the process. With Open at login
    on, logging back in starts the app in the menu bar with no window and no Dock icon.
+6. With the `speed-test` feature flag on for the account, Settings → Connection speed → Start Test shows the place in
+   the queue, the live speed and the speed at each connection count; Share previews, copies and saves the picture.
+   Starting a backup during a test cancels the test and says so.
 
 Config lives in `~/Library/Application Support/FUTO Backups/config.json`; the session token and the master key
 (the recovery key, compatible with the standalone app) live in the login Keychain under `org.futo.backups.mac`.

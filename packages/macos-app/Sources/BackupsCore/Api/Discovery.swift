@@ -10,6 +10,8 @@ public struct ServerInfo: Codable, Equatable, Sendable {
     self.resticPackSizeMiB = resticPackSizeMiB
     self.connectionsMath = connectionsMath
   }
+
+  var recommendedConnections: Int? { Int(connectionsMath.trimmingCharacters(in: .whitespaces)) }
 }
 
 public struct Discovery: Sendable {

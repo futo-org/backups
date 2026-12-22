@@ -37,13 +37,19 @@ public struct AuthInfo: Codable, Equatable, Sendable {
   public var name: String
   public var email: String
   public var connectionId: String?
+  public var features: [String: Bool]?
 
-  public init(id: String, name: String, email: String, connectionId: String? = nil) {
+  public init(
+    id: String, name: String, email: String, connectionId: String? = nil, features: [String: Bool]? = nil
+  ) {
     self.id = id
     self.name = name
     self.email = email
     self.connectionId = connectionId
+    self.features = features
   }
+
+  public var offersSpeedTests: Bool { features?["speed-test"] == true }
 }
 
 public struct RemoteRepository: Codable, Equatable, Sendable, Identifiable {
@@ -211,6 +217,11 @@ public struct YuccaClient: YuccaRepositoryAPI {
     return try decodeJSON(AnnouncementListPayload.self, from: response.body).items
   }
 
+  public func speedTestResults() async throws -> [SpeedTestResult] {
+    let response = try await send(method: "GET", path: "speed-tests")
+    return try decodeJSON(SpeedTestListPayload.self, from: response.body).results
+  }
+
   public func submitBackupStart(repositoryId: String) async throws {
     _ = try await send(method: "POST", path: "metrics/submit/\(repositoryId)/backup/start")
   }
@@ -291,6 +302,10 @@ private struct RepositoryPayload: Decodable {
 
 private struct AnnouncementListPayload: Decodable {
   var items: [Announcement]
+}
+
+private struct SpeedTestListPayload: Decodable {
+  var results: [SpeedTestResult]
 }
 
 private struct BackupEndRequest: Encodable {

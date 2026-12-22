@@ -30,6 +30,15 @@ public struct ResticRunner: ResticExecuting {
     if let directory = invocation.currentDirectory {
       process.value.currentDirectoryURL = URL(fileURLWithPath: directory)
     }
+    let inputPipe = invocation.input == .inherited ? nil : Pipe()
+    if let inputPipe {
+      process.value.standardInput = inputPipe
+    }
+    defer {
+      if invocation.input == .openWhileRunning {
+        try? inputPipe?.fileHandleForWriting.close()
+      }
+    }
     let outputPipe = Pipe()
     let errorPipe = Pipe()
     process.value.standardOutput = outputPipe
@@ -71,6 +80,9 @@ public struct ResticRunner: ResticExecuting {
         if state.markRunning() {
           process.stop(killingAfter: grace)
         }
+        if case .data(let data) = invocation.input, let inputPipe {
+          feed(data, to: inputPipe.fileHandleForWriting)
+        }
         let outputThread = Thread {
           join.deliver(
             stdout: PipeReader.readLines(descriptor: outputDescriptor, retaining: retainsStdout, onLine: onLine))
@@ -90,6 +102,16 @@ public struct ResticRunner: ResticExecuting {
       }
     }
   }
+}
+
+private func feed(_ data: Data, to handle: FileHandle) {
+  let thread = Thread {
+    // Without this, a helper that exits before it reads its input kills the app with SIGPIPE.
+    _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
+    try? handle.write(contentsOf: data)
+    try? handle.close()
+  }
+  thread.start()
 }
 
 private func closeHandles(_ handles: FileHandle...) {

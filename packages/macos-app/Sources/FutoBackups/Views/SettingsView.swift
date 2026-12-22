@@ -83,6 +83,7 @@ struct SettingsView: View {
           }
         }
       }
+      SpeedTestSection()
       RetentionSection()
       Section("General") {
         Toggle(isOn: launchAtLoginBinding) {
@@ -209,6 +210,7 @@ struct SettingsView: View {
       formMargin = $0
     }
     .onAppear(perform: syncDrafts)
+    .task { await model.speedTests.refresh() }
     .onDisappear {
       if model.signedIn { applyChangedLimit() }
     }

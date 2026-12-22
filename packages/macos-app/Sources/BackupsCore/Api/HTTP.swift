@@ -31,19 +31,25 @@ public protocol HTTPTransport: Sendable {
 public struct URLSessionTransport: HTTPTransport {
   private let session: URLSession
   private let timeout: TimeInterval
+  private let clientHeaders: ClientHeaders?
 
-  public init(session: URLSession = .shared, timeout: TimeInterval = 30) {
+  public init(session: URLSession = .shared, timeout: TimeInterval = 30, clientHeaders: ClientHeaders? = nil) {
     self.session = session
     self.timeout = timeout
+    self.clientHeaders = clientHeaders
+  }
+
+  func urlRequest(for request: HTTPRequest) -> URLRequest {
+    var urlRequest = URLRequest(url: request.url)
+    urlRequest.httpMethod = request.method
+    urlRequest.allHTTPHeaderFields = request.headers.merging(clientHeaders?.values ?? [:]) { own, _ in own }
+    urlRequest.httpBody = request.body
+    urlRequest.timeoutInterval = timeout
+    return urlRequest
   }
 
   public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
-    var urlRequest = URLRequest(url: request.url)
-    urlRequest.httpMethod = request.method
-    urlRequest.allHTTPHeaderFields = request.headers
-    urlRequest.httpBody = request.body
-    urlRequest.timeoutInterval = timeout
-    let (body, response) = try await session.data(for: urlRequest)
+    let (body, response) = try await session.data(for: urlRequest(for: request))
     guard let httpResponse = response as? HTTPURLResponse else {
       throw YuccaError.http(status: -1, body: "")
     }
@@ -68,6 +74,16 @@ func checkedHTTPResponse(_ response: HTTPResponse) throws -> HTTPResponse {
     throw YuccaError.http(status: response.status, body: String(text.prefix(500)))
   }
   return response
+}
+
+extension Date {
+  init?(apiTimestamp text: String) {
+    guard
+      let date = (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+        ?? (try? Date(text, strategy: .iso8601))
+    else { return nil }
+    self = date
+  }
 }
 
 func decodeJSON<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {

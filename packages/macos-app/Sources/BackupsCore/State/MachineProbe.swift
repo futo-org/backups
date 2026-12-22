@@ -7,7 +7,7 @@ import Synchronization
 
 private struct NetworkState: Equatable {
   var onEthernet = false
-  var onMeteredConnection = false
+  var conditions = NetworkConditions()
 }
 
 public final class MachineProbe: Sendable {
@@ -22,7 +22,9 @@ public final class MachineProbe: Sendable {
       let connected = path.status == .satisfied
       let state = NetworkState(
         onEthernet: connected && path.usesInterfaceType(.wiredEthernet),
-        onMeteredConnection: connected && path.isExpensive)
+        conditions: NetworkConditions(
+          isConnected: connected, isExpensive: connected && path.isExpensive,
+          isConstrained: connected && path.isConstrained))
       let changed = self.network.withLock { previous in
         defer { previous = state }
         return previous != state
@@ -39,8 +41,12 @@ public final class MachineProbe: Sendable {
   public func current() -> MachineState {
     let network = network.withLock { $0 }
     return MachineState(
-      onPower: Self.isOnPower(), onEthernet: network.onEthernet, onMeteredConnection: network.onMeteredConnection,
+      onPower: Self.isOnPower(), onEthernet: network.onEthernet, onMeteredConnection: network.conditions.isExpensive,
       hasExternalDisplay: Self.hasExternalDisplay(), usbDevices: Self.usbDevices())
+  }
+
+  public func networkConditions() -> NetworkConditions {
+    network.withLock { $0.conditions }
   }
 
   public static func isOnPower() -> Bool {
