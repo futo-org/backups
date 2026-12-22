@@ -34,8 +34,13 @@ jobs:
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       - run: mise run prepare
 
-      - name: Install Playwright Chromium
-        run: pnpm --filter web exec playwright install --with-deps chromium
+      - name: Install Playwright Chromium and Firefox
+        run: pnpm --filter web exec playwright install --with-deps chromium firefox
+
+      - name: Test device dashboard in Chromium and Firefox
+        run: |
+          node --test packages/device-server/tools/dashboard.test.cjs
+          DEVICE_BROWSER=firefox node --test packages/device-server/tools/dashboard.test.cjs
 
       - name: Run checks
         run: mise run check
