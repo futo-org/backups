@@ -17,6 +17,7 @@ import { ApiTokenController } from 'src/controllers/api/apiToken.controller.js';
 import { AuthController } from 'src/controllers/api/auth.controller.js';
 import { BackupNotificationController } from 'src/controllers/api/backupNotification.controller.js';
 import { BillingController } from 'src/controllers/api/billing.controller.js';
+import { ClerkWebhookController } from 'src/controllers/api/clerkWebhook.controller.js';
 import { ConnectionController } from 'src/controllers/api/connection.controller.js';
 import { DiscordController } from 'src/controllers/api/discord.controller.js';
 import { DiscordInternalController } from 'src/controllers/api/discordInternal.controller.js';
@@ -72,6 +73,7 @@ import { ApiTokenService } from 'src/services/api/apiToken.service.js';
 import { AuthService } from 'src/services/api/auth.service.js';
 import { BackupNotificationService } from 'src/services/api/backupNotification.service.js';
 import { BillingCheckoutService } from 'src/services/api/billingCheckout.service.js';
+import { ClerkWebhookService } from 'src/services/api/clerkWebhook.service.js';
 import { ConnectionService } from 'src/services/api/connection.service.js';
 import { DiscordService } from 'src/services/api/discord.service.js';
 import { EmailPreferencesService } from 'src/services/api/emailPreferences.service.js';
@@ -110,6 +112,7 @@ export const controllers = [
   AnnouncementController,
   EmailPreferencesController,
   ResendWebhookController,
+  ClerkWebhookController,
   SessionController,
   ApiTokenController,
 ];
@@ -177,6 +180,7 @@ export const providers: Provider[] = [
   TestingGroupService,
   AnnouncementService,
   EmailPreferencesService,
+  ClerkWebhookService,
   BillingService,
   BillingCheckoutService,
   BillingSubscriptionService,

@@ -162,7 +162,11 @@ export class UserRepository {
   }
 
   getBySub(sub: string) {
-    return this.db.selectFrom('users').select(['id', 'disabled']).where('sub', '=', sub).executeTakeFirst();
+    return this.db
+      .selectFrom('users')
+      .select(['id', 'disabled', 'name', 'email'])
+      .where('sub', '=', sub)
+      .executeTakeFirst();
   }
 
   getByAccessToken(accessToken: string) {
@@ -223,6 +227,16 @@ export class UserRepository {
       .updateTable('users')
       .set(user)
       .where('id', '=', sql<string>`${id}::uuid`)
+      .returning('id')
+      .executeTakeFirst();
+  }
+
+  applyClerkProfile(id: string, profile: Pick<Updateable<UserTable>, 'email' | 'name'>, clerkUpdatedAt: Date) {
+    return this.db
+      .updateTable('users')
+      .set({ ...profile, clerkUpdatedAt })
+      .where('id', '=', sql<string>`${id}::uuid`)
+      .where((eb) => eb.or([eb('clerkUpdatedAt', 'is', null), eb('clerkUpdatedAt', '<', clerkUpdatedAt)]))
       .returning('id')
       .executeTakeFirst();
   }

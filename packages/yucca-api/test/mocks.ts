@@ -161,6 +161,7 @@ export const newUserRepositoryMock = (): jest.Mocked<RepositoryInterface<UserRep
     getFeatureOverrides: jest.fn().mockResolvedValue([]),
     getTestingGroupScopes: jest.fn().mockResolvedValue([]),
     update: jest.fn(),
+    applyClerkProfile: jest.fn(),
     list: jest.fn(),
     get: jest.fn(),
     delete: jest.fn(),

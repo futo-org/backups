@@ -178,6 +178,7 @@ describe('UserController (e2e)', () => {
           email: user.email,
           disabled: false,
           createdAt: expect.any(String),
+          clerkUpdatedAt: null,
         },
       });
     });
