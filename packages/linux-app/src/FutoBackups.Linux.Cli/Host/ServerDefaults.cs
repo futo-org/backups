@@ -14,6 +14,9 @@ internal static class ServerDefaults
             "/home/*/.local/share/Trash", "**/lost+found", "**/.snapshots", "**/.zfs", "/snap",
             "/var/lib/docker/overlay2", "/var/lib/docker/buildkit", "/var/lib/containers/storage/overlay",
         ],
+        [
+            "/home/*/.local/share/futo-backups/devices", "/home/*/.config/futo-backups/device-keys",
+        ],
     ];
 
     public static Schedule SpreadSchedule(Random random)

@@ -39,6 +39,11 @@ test "$(readlink -f "$lib/restic")" = "$cli_dir/Helpers/restic"
 "$lib/restic" version
 test -s "$lib/LICENSE.txt"
 test -s "$lib/futo-backups-cli.THIRD-PARTY-NOTICES.txt"
+test -x /usr/bin/futo-backups-devices
+test -s /usr/lib/systemd/user/futo-backups-devices.service
+runtime=$cli_dir/Helpers/runtime
+test -x "$runtime/device-stream"
+"$runtime/loader" --library-path "$runtime" "$runtime/idevice_id" --version
 if command -v pacman > /dev/null; then
   pacman -Qlq futo-backups-cli | grep -qxF /usr/share/doc/futo-backups-cli/copyright
 else
@@ -158,6 +163,8 @@ check_executable_context() {
   esac
 }
 check_executable_context "$launcher"
+check_executable_context /usr/bin/futo-backups-devices
+check_executable_context /usr/libexec/futo-backups/Helpers/runtime/loader
 check_executable_context "$lib/Helpers/restic"
 check_executable_context "$lib/Helpers/restic-proxy"
 if [ "$helper" = /usr/libexec/futo-backups/futo-backups-helper ]; then
@@ -302,7 +309,9 @@ if [ "$mode" = packages ]; then
       dnf install -y -q --setopt=install_weak_deps=False /previous/futo-backups-[0-9]*.$rpm_arch.rpm
       test \"\$(rpm -qf --qf '%{NAME}' /usr/lib/futo-backups/restic)\" = futo-backups
     fi
-    dnf install -y -q --disablerepo='futo-backups*' xorg-x11-server-Xvfb xauth dbus-daemon dbus-tools desktop-file-utils appstream \
+    skip=()
+    if [ -e /etc/yum.repos.d/futo-backups.repo ]; then skip=(--disablerepo='futo-backups*'); fi
+    dnf install -y -q \"\${skip[@]}\" xorg-x11-server-Xvfb xauth dbus-daemon dbus-tools desktop-file-utils appstream \
       /packages/futo-backups-[0-9]*.$rpm_arch.rpm /packages/futo-backups-{cli,helper}-*.$rpm_arch.rpm
     $checks
     $validate

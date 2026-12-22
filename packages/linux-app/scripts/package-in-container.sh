@@ -17,6 +17,12 @@ RUN apt-get update \
 RUN curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise MISE_INSTALL_MUSL=1 sh
 EOF
 
+case $(uname -m) in
+  x86_64) arch=amd64 ;;
+  aarch64) arch=arm64 ;;
+  *) exit 1 ;;
+esac
+bash "$app/scripts/device-runtime.sh" "$arch"
 user="$(id -u):$(id -g)"
 probe=$(mktemp -d "$cache/tmp/owner.XXXXXX")
 if [ "$user" != 0:0 ] && [ "$(docker run --rm -v "$probe:/probe" "$image" stat -c %u /probe)" = 0 ]; then
@@ -30,7 +36,7 @@ if common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2> 
 fi
 
 docker run --rm -t --user "$user" "${mounts[@]}" -w "$app" \
-  -e HOME=/cache/home -e TMPDIR=/cache/tmp -e NUGET_PACKAGES=/cache/nuget \
+  -e DEVICE_RUNTIME_PREPARED=1 -e HOME=/cache/home -e TMPDIR=/cache/tmp -e NUGET_PACKAGES=/cache/nuget \
   -e MISE_DATA_DIR=/cache/mise -e MISE_CACHE_DIR=/cache/mise-cache -e MISE_YES=1 \
   -e MISE_TRUSTED_CONFIG_PATHS="$repo" \
   -e MISE_DISABLE_TOOLS=node,pnpm,wrangler,golangci-lint,gh,k3d,kubectl,helm,tilt,kubeconform,kustomize,flux2,uv \

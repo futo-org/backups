@@ -60,10 +60,16 @@ public sealed class SecretService(DBusConnection session, SecretServiceTimeouts?
         }
     }
 
-    public async Task<string?> GetAsync(IReadOnlyDictionary<string, string> attributes, CancellationToken cancellationToken = default)
+    public Task<string?> GetAsync(IReadOnlyDictionary<string, string> attributes, CancellationToken cancellationToken = default) =>
+        ReadAsync(attributes, true, cancellationToken);
+
+    internal Task<string?> ObserveAsync(IReadOnlyDictionary<string, string> attributes, CancellationToken cancellationToken) =>
+        ReadAsync(attributes, false, cancellationToken);
+
+    private async Task<string?> ReadAsync(IReadOnlyDictionary<string, string> attributes, bool allowUnlock, CancellationToken cancellationToken)
     {
         var (unlocked, locked) = await SearchAsync(attributes, cancellationToken).ConfigureAwait(false);
-        if (unlocked.Length == 0 && locked.Length > 0)
+        if (allowUnlock && unlocked.Length == 0 && locked.Length > 0)
         {
             await UnlockAsync(locked, cancellationToken).ConfigureAwait(false);
             (unlocked, locked) = await SearchAsync(attributes, cancellationToken).ConfigureAwait(false);
@@ -85,7 +91,7 @@ public sealed class SecretService(DBusConnection session, SecretServiceTimeouts?
                 reader.ReadArrayOfByte();
                 return reader.ReadArrayOfByte();
             },
-            cancellationToken, timeouts.UserPrompt), cancellationToken), cancellationToken).ConfigureAwait(false);
+            cancellationToken, timeouts.UserPrompt), cancellationToken), cancellationToken, allowUnlock).ConfigureAwait(false);
         return Encoding.UTF8.GetString(secret);
     }
 
@@ -198,7 +204,7 @@ public sealed class SecretService(DBusConnection session, SecretServiceTimeouts?
             },
             cancellationToken, timeouts.UserPrompt);
 
-    private async Task<T> WhileUnlockedAsync<T>(string target, Func<Task<T>> call, CancellationToken cancellationToken)
+    private async Task<T> WhileUnlockedAsync<T>(string target, Func<Task<T>> call, CancellationToken cancellationToken, bool allowUnlock = true)
     {
         try
         {
@@ -206,6 +212,7 @@ public sealed class SecretService(DBusConnection session, SecretServiceTimeouts?
         }
         catch (DBusErrorReplyException error) when (error.ErrorName == IsLockedError)
         {
+            if (!allowUnlock) throw new SecretLockedException();
             await UnlockAsync([target], cancellationToken).ConfigureAwait(false);
         }
 

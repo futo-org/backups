@@ -55,6 +55,46 @@ public sealed class XdgDirectoriesTests
         Assert.False(Exclusions.IsExcluded("/home/ada/Documents", excludes, PathStyle.Unix));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HomeBackupsExcludeDeviceWorkAndKeysThroughAliases(bool customData)
+    {
+        var root = Directory.CreateTempSubdirectory("futo-device-home-");
+        try
+        {
+            var home = root.CreateSubdirectory("home").FullName;
+            var data = root.CreateSubdirectory("other-data").FullName;
+            var alias = Path.Combine(home, "app-data");
+            Directory.CreateSymbolicLink(alias, data);
+            var directories = XdgDirectories.FromEnvironment(name => name switch
+            {
+                "HOME" => home,
+                "XDG_DATA_HOME" => customData ? alias : null,
+                _ => null,
+            });
+            var location = customData ? data : Path.Combine(home, ".local", "share");
+            var devices = Path.Combine(location, "futo-backups", "devices");
+            var cache = Directory.CreateDirectory(Path.Combine(devices, "cache-123")).FullName;
+            var exports = Directory.CreateDirectory(Path.Combine(devices, "exports")).FullName;
+            var keys = Directory.CreateDirectory(Path.Combine(directories.AppConfig, "device-keys")).FullName;
+            string[] files = [Path.Combine(cache, "pack"), Path.Combine(exports, "archive"), Path.Combine(keys, "credentials.key")];
+            foreach (var path in files) File.WriteAllText(path, "test");
+
+            var paths = directories.MandatoryExcludedPaths([home, data]);
+            var excludes = Exclusions.EndingWith(paths, ["!**"], PathStyle.Unix);
+            foreach (var path in files) Assert.True(Exclusions.IsExcluded(path, excludes, PathStyle.Unix), path);
+            Assert.True(Exclusions.IsExcluded(Path.Combine(directories.Data, "futo-backups", "devices", "exports"), excludes, PathStyle.Unix));
+            Assert.True(Exclusions.IsExcluded(directories.SecretsFile, excludes, PathStyle.Unix));
+            Assert.False(Exclusions.IsExcluded(Path.Combine(location, "futo-backups", "devices-other"), excludes, PathStyle.Unix));
+            Assert.False(Exclusions.IsExcluded(Path.Combine(home, "Documents"), excludes, PathStyle.Unix));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     [Fact]
     public void AStateFolderReachedThroughALinkIsNeverBackedUpFromWhereItReallyIs()
     {

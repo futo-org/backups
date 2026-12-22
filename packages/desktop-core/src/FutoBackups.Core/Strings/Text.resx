@@ -1201,4 +1201,6 @@
   <data name="CliTuiInputHelp" xml:space="preserve"><value>Use a name, such as nightly, with up to 32 lower-case letters, digits or hyphens.</value><comment>Linux</comment></data>
   <data name="CliTuiRate" xml:space="preserve"><value>Upload limit   {0}   ·   Quiet hours   {1}</value><comment>Linux</comment></data>
   <data name="CliTuiServiceShort" xml:space="preserve"><value>Service {0} </value><comment>Linux</comment></data>
+  <data name="AppleDevicesTitle" xml:space="preserve"><value>iPhone &amp; iPad Backups</value></data>
+  <data name="AppleDevicesUnavailable" xml:space="preserve"><value>Could not open device backups. If you just changed packages, wait for any device backup to finish and try again. Check that your browser and systemd user session are available.</value></data>
 </root>

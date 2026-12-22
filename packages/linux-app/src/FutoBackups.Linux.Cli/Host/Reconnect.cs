@@ -66,7 +66,7 @@ internal sealed class Reconnect(Profile profile, InstanceServices services, Time
             backups.Add(new(name, applyExcludes(backup)));
         }
 
-        var current = await DeviceRepositories.LoadAsync(services.Account, config, cancellation);
+        var current = (await DeviceRepositories.LoadAsync(services.Account, config, cancellation)).FoldersOnly();
         if (current.Connection != device.Connection || current.Attached.Length != repositories.Count ||
             repositories.Any(repo => !current.Attached.Any(item => item.Id == repo.Id && item.ConnectionType == repo.ConnectionType &&
                 item.Worm == repo.Worm && item.Name == repo.Name))) throw CommandFailure.Failed(Text.CliReconnectChanged);

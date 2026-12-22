@@ -241,7 +241,7 @@ jobs:
               core) own='^packages/desktop-core/' ;;
               linux) own='^packages/(linux-app|desktop-core)/' ;;
               linux-helper) own='^packages/linux-helper/' ;;
-              cli-compat) own='^(packages/(linux-app|linux-helper|desktop-core)/|\.mise/(mise\.lock|tasks/generate-licenses)$|\.github/workflows/linux-release\.yml$|LICENSE$)' ;;
+              cli-compat) own='^(packages/(linux-app|linux-helper|desktop-core|macos-app/DeviceStream|device-server)/|\.mise/(mise\.lock|tasks/generate-licenses)$|\.github/workflows/linux-release\.yml$|LICENSE$)' ;;
             esac
             if [ "$unknown" = true ] || grep -Eq -e "$own" -e "$shared" <<< "$files"; then
               echo "$app=true" >> "$GITHUB_OUTPUT"
@@ -249,7 +249,7 @@ jobs:
               echo "$app=false" >> "$GITHUB_OUTPUT"
             fi
           done
-          if [ "$unknown" = true ] || grep -Eq '^(packages/linux-(app|helper)/(packaging/|data/|scripts/(package|cli[.-]|check-binaries)|mise\.toml$)|\.github/workflows/(ci|linux-release)\.yml$)' <<< "$files"; then
+          if [ "$unknown" = true ] || grep -Eq '^(packages/(device-server/|macos-app/DeviceStream/|standalone-app/Dockerfile$)|packages/linux-(app|helper)/(packaging/|data/|scripts/(package|cli[.-]|device-|check-binaries)|mise\.toml$)|\.github/workflows/(ci|linux-release)\.yml$)' <<< "$files"; then
             echo 'linux-packages=true' >> "$GITHUB_OUTPUT"
           fi
 
@@ -386,19 +386,20 @@ jobs:
         run: bash scripts/cli-in-baseline.sh "$ARCH"
 
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
-        if: matrix.arch == 'amd64' && needs.desktop-changes.outputs.linux-packages == 'true'
+        if: needs.desktop-changes.outputs.linux-packages == 'true'
         with:
           working_directory: packages/linux-app
           cache: false
 
       - name: Package and install the CLI and helper without the desktop
-        if: matrix.arch == 'amd64' && needs.desktop-changes.outputs.linux-packages == 'true'
+        if: needs.desktop-changes.outputs.linux-packages == 'true'
         working-directory: packages/linux-app
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends clang libglib2.0-dev-bin zlib1g-dev
-          REQUIRE_GLIBC_BASELINE=1 mise run lin:package amd64
+          REQUIRE_GLIBC_BASELINE=1 mise run lin:package "${{ matrix.arch }}"
           bash scripts/package-smoke.sh server build/packages
+          bash scripts/device-smoke.sh build/packages
 
   linux-helper:
     name: Linux snapshot helper

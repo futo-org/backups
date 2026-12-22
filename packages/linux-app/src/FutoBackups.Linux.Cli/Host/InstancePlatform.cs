@@ -50,5 +50,5 @@ internal sealed class InstancePlatform(Profile profile, string device, string ve
     public IReadOnlyList<string> NormalizedFolders(IEnumerable<string> paths) => NativePath.Folders(paths, profile.RuntimeDirectory);
 
     public IReadOnlyList<string> MandatoryExcludedPaths(IReadOnlyList<string> folders) =>
-        StateFolderExclusions.Paths(profile.PrivateDirectory, folders);
+        XdgDirectories.Current().MandatoryExcludedPaths(folders, profile.PrivateDirectory);
 }

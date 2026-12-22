@@ -125,7 +125,7 @@ public sealed class AccountCommandTests : IDisposable
         Assert.Equal(ScheduleKind.Daily, config.Schedule.Kind);
         Assert.InRange(config.Schedule.Hour, 1, 4);
         Assert.Equal(0, config.Schedule.Minute % 5);
-        Assert.Equal(1, config.ExcludeDefaultsVersion);
+        Assert.Equal(2, config.ExcludeDefaultsVersion);
         Assert.Contains(KeyFile, config.Excludes);
         Assert.Equal(Token, StoredToken);
         var key = File.ReadAllText(KeyFile).Trim();

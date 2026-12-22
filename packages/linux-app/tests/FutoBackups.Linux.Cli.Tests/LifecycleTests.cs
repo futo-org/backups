@@ -414,6 +414,7 @@ public sealed class LifecycleTests : IDisposable
     public async Task RebuildUsesOneVerifiedKeyOnlyForThisDeviceAndPreservesWriteOnce()
     {
         remote.Add(new("other", "not-here", false, "elsewhere", "linux"));
+        remote.Add(new("pad", "FUTO Devices v1-5781b8d906f5d6fc2080a407d01fef75", false, connection, "linux"));
         remote.Add(new("b", "Web App", true, connection, "linux"));
         remote.Add(new("a", "Web App", false, connection, "linux"));
         remote.Add(new("c", "../../", false, connection, "linux"));

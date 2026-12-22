@@ -206,7 +206,7 @@ func (s *server) stream(ctx context.Context, st state, d device, full bool, cach
 				s.progress(func(j *job) { j.Caching = true })
 			}
 		}
-		if s.desktop {
+		if s.desktop && !s.managed {
 			if raw, err := os.ReadFile(filepath.Join(s.dir, "connections")); err == nil {
 				if value, err := strconv.ParseUint(string(raw), 10, 16); err == nil && value > 0 {
 					env = append(env, "FUTO_UPLOAD_CONNECTIONS="+string(raw))

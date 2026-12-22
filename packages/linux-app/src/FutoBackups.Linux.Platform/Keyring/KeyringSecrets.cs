@@ -6,6 +6,12 @@ public sealed class KeyringSecrets(SecretService service, string application) : 
 
     public string? Get(string name) => Run(() => service.GetAsync(Attributes(name)));
 
+    public string? Observe(string name)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        return Run(() => service.ObserveAsync(Attributes(name), timeout.Token));
+    }
+
     public void Set(string name, string value) => Run(async () =>
     {
         await service.SetAsync($"FUTO Backups ({name})", Attributes(name), value).ConfigureAwait(false);

@@ -103,6 +103,7 @@ jobs:
           fi
           if [ -n "$previous" ] && git rev-parse -q --verify "refs/tags/v$previous" > /dev/null &&
             git diff --quiet "v$previous" "$sha" -- packages/linux-app packages/linux-helper packages/desktop-core \
+              packages/device-server packages/macos-app/DeviceStream packages/standalone-app/Dockerfile \
               packages/restic-proxy LICENSE .mise/config.toml .mise/mise.lock .mise/tasks/restic .mise/tasks/generate-licenses &&
             [ "$(restic_image "v$previous")" = "$(restic_image "$sha")" ]; then
             skip "Linux inputs unchanged since v$previous"

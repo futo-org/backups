@@ -3,6 +3,11 @@ using System.Runtime.InteropServices;
 using FutoBackups.Linux;
 using FutoBackups.Linux.Binding;
 
+if (args is ["--device-service"])
+{
+    return await FutoBackups.Linux.Platform.DeviceAccountService.RunAsync();
+}
+
 Adw.Module.Initialize();
 GLib.Functions.SetPrgname(LinuxApp.Id);
 GLib.UnhandledException.SetHandler(error => Guard.OnUnhandled(error, "ui"));

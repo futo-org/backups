@@ -22,6 +22,9 @@ case $arch in
     ;;
 esac
 
+devices=$app/build/device-runtime/$arch
+if [[ "${DEVICE_RUNTIME_PREPARED:-0}" != 1 ]]; then bash "$app/scripts/device-runtime.sh" "$arch"; fi
+test -x "$devices/runtime/device-stream"
 cli=$app/build/publish-cli/$rid
 if [ "${REQUIRE_GLIBC_BASELINE:-0}" = 1 ]; then
   export PACKAGE_HELPER_BINARY=$app/build/publish-helper/$rid/futo-backups-helper
@@ -51,7 +54,8 @@ mkdir -p "$stage/cli/Helpers"
 install -m 0755 "$cli/futo-backups-cli" "$stage/cli/"
 install -m 0755 "$cli/Helpers/restic" "$cli/Helpers/restic-proxy" "$stage/cli/Helpers/"
 install -m 0644 "$cli/LICENSE.txt" "$cli/futo-backups-cli.THIRD-PARTY-NOTICES.txt" "$stage/"
-cp "$data/futo-backups.service" "$stage/"
+cp -a "$devices/." "$stage/cli/Helpers/"
+cp "$data/futo-backups.service" "$data/futo-backups-devices.service" "$stage/"
 cp "$repo/LICENSE" "$stage/doc/copyright"
 cp "$data/org.futo.Backups.desktop" "$share/applications/"
 cp "$data/org.futo.Backups.service" "$share/dbus-1/services/"

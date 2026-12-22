@@ -17,7 +17,7 @@ internal sealed class ReconnectCommand(AccountHost host, ITerminal terminal, Com
         while (true)
         {
             await instance.SignInAsync(ui.Login, inspect: true);
-            var device = await DeviceRepositories.LoadAsync(services.Account, model.Config, cancellation);
+            var device = (await DeviceRepositories.LoadAsync(services.Account, model.Config, cancellation)).FoldersOnly();
             if (device.Connection != model.Account?.ConnectionId) throw CommandFailure.Failed(Text.CliReconnectChanged);
             if (device.Attached.Length == 0)
             {
