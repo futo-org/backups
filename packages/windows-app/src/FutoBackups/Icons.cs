@@ -24,6 +24,7 @@ public static class Icons
     public const string Ethernet = "\uE839";
     public const string FileExplorer = "\uEC50";
     public const string Folder = "\uE8B7";
+    public const string Globe = "\uE774";
     public const string HardDrive = "\uEDA2";
     public const string Help = "\uE897";
     public const string Hide = "\uED1A";

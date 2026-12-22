@@ -1,5 +1,6 @@
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Linux.Platform;
 using FutoBackups.Linux.Platform.Keyring;
@@ -16,6 +17,6 @@ public static class Composition
         var files = LocalFiles.Standard(desktop);
         var secrets = SecretStores.Preferred(directories, session, LinuxApp.Id);
         var (engine, account, missing) = EngineComposition.Build(platform, desktop, files, secrets, disks);
-        return (new AppModel(engine, account, ConfigStore.Standard(desktop), files, platform, missing), secrets);
+        return (new AppModel(engine, account, ConfigStore.Standard(desktop), files, platform, missing, automaticSpeedTests: AutomaticSpeedTests.Standard(desktop)), secrets);
     }
 }

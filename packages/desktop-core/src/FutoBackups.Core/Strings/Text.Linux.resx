@@ -108,6 +108,8 @@
   <data name="SettingsUpdateReady" xml:space="preserve"><value>Version {0} is available. Install it from your system's software updates.</value></data>
   <data name="SettingsVersion" xml:space="preserve"><value>v{0}, alpha. FUTO Backups updates come through your system's software updates.</value></data>
   <data name="SettingsVersionUpdating" xml:space="preserve"><value>v{0}, alpha. FUTO Backups updates come through your system's software updates.</value></data>
+  <data name="SpeedTestInterrupted" xml:space="preserve"><value>The test stopped because this computer went to sleep or lost its connection. Try again.</value></data>
+  <data name="SpeedTestNotNeeded" xml:space="preserve"><value>This computer already has a speed test result.</value></data>
   <data name="StatusBackupInterruptedSubtitle" xml:space="preserve"><value>The backup stopped {0} because FUTO Backups closed or this computer shut down. The next backup continues from what was uploaded.</value></data>
   <data name="StatusBackupMissing" xml:space="preserve"><value>This computer's backup is missing</value></data>
   <data name="StatusBackupMissingSubtitle" xml:space="preserve"><value>Start a new backup to keep this computer protected.</value></data>

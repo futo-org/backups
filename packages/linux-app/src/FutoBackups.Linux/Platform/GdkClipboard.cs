@@ -13,6 +13,9 @@ public sealed class GdkClipboard : IClipboard
         return true;
     }
 
+    public Task<bool> CopyImageAsync(byte[] png) =>
+        Task.FromResult(Gdk.Display.GetDefault() is { } display && display.GetClipboard().SetContent(Gdk.ContentProvider.NewForBytes("image/png", GLib.Bytes.New(png))));
+
     public bool CopySecret(string text)
     {
         if (Gdk.Display.GetDefault() is not { } display) return false;

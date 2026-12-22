@@ -37,6 +37,29 @@ public sealed class MachineProbeTests
         Assert.Equal(onEthernet, machine.OnEthernet);
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    [InlineData(4, false)]
+    public async Task NetworkManagerSaysWhetherTheConnectionIsMetered(int answer, bool metered)
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var bus = await PrivateBus.StartAsync();
+        using var services = await bus.ConnectAsync();
+        await FakeProperties.ServeAsync(services, NetworkManagerName, NetworkManagerPath, NetworkManagerName, new() { ["PrimaryConnectionType"] = "802-11-wireless", ["Metered"] = (uint)answer });
+        using var client = await bus.ConnectAsync();
+        var probe = new MachineProbe(new UPower(client), new NetworkManager(client), () => false, () => []);
+
+        var machine = await probe.ReadAsync();
+        var startup = await ReadWithinOffTheBusThread(probe);
+
+        Assert.Equal(metered, MachineStates.From(machine, []).OnMeteredConnection);
+        Assert.Equal(metered, MachineStates.From(startup, []).OnMeteredConnection);
+        Assert.Equal(metered, probe.Recheck(machine).OnMeteredConnection);
+    }
+
     [Fact]
     public async Task AStuckUPowerFallsBackToMainsWithinTheBound()
     {
@@ -260,6 +283,10 @@ public sealed class MachineProbeTests
             if (value is bool flag)
             {
                 writer.WriteVariantBool(flag);
+            }
+            else if (value is uint number)
+            {
+                writer.WriteVariantUInt32(number);
             }
             else
             {

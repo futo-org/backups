@@ -2,6 +2,7 @@ using System.Globalization;
 
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Cli.Syntax;
@@ -106,4 +107,5 @@ internal sealed class RepositoryDeletion(IAccountService account, DeviceReposito
     public Task<int> SendSupportBatchAsync(Uri url, string token, byte[] gzippedLines, int sequence, int droppedLines, bool final,
         CancellationToken cancellation) => throw new NotSupportedException();
     public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation) => throw new NotSupportedException();
+    public Task<IReadOnlyList<SpeedTestResult>> ListSpeedTestsAsync(CancellationToken cancellation) => throw new NotSupportedException();
 }

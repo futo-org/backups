@@ -2,6 +2,7 @@ using System.ComponentModel;
 
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.ResticWrapper;
 
@@ -37,6 +38,8 @@ public interface IDialogs
 
     Task ShowDeleteBackupAsync();
 
+    Task ShowSpeedTestImageAsync(SpeedTestResult result);
+
     Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot);
 }
 
@@ -56,6 +59,8 @@ public interface IClipboard
     bool Copy(string text);
 
     bool CopySecret(string text);
+
+    Task<bool> CopyImageAsync(byte[] png);
 }
 
 public interface IKeyPrinter

@@ -1,5 +1,6 @@
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Linux.Platform;
 using FutoBackups.Linux.Platform.Helper;
@@ -11,13 +12,15 @@ namespace FutoBackups.Linux.Cli.Host;
 
 internal sealed record InstanceServices(IBackupEngine? Engine, IAccountService Account)
 {
+    public AutomaticSpeedTests? AutomaticSpeedTests { get; init; }
+
     public static InstanceServices Build(Profile profile, InstancePlatform platform, LinuxSecretStore secrets)
     {
         var system = DBusConnection.System;
         platform.Diagnostics = new LinuxDiagnosticReport(new SnapshotHelper(system), Log.Recent);
         var (engine, account, _) = EngineComposition.Build(platform, platform.Desktop, LocalFiles.Standard(platform.Desktop),
             secrets, EngineComposition.DiskSnapshots(system), temporaryDirectory: profile.TemporaryDirectory);
-        return new(engine, account);
+        return new(engine, account) { AutomaticSpeedTests = AutomaticSpeedTests.Standard(platform.Desktop) };
     }
 }
 
@@ -34,7 +37,7 @@ internal sealed class InstanceFactory(Profile profile, InstancePlatform platform
         }
 
         var files = new LocalFiles(store.FilePath, profile.CacheDirectory);
-        var model = new AppModel(services.Engine, services.Account, store, files, platform, null);
+        var model = new AppModel(services.Engine, services.Account, store, files, platform, null, automaticSpeedTests: services.AutomaticSpeedTests);
         var instance = new AppModelInstance(model, store, services, platform, name, knownIds, cancellation);
         try
         {

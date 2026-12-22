@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Dialogs;
 using FutoBackups.Linux.Pages;
@@ -51,6 +53,9 @@ public sealed partial class MockDriver
                 break;
             case "check" when dialog is not null && Find<Gtk.CheckButton>(dialog, check => check.GetName() == argument) is { } check:
                 check.SetActive(!check.GetActive());
+                break;
+            case "select" when dialog is not null && Split(argument) is var (choiceName, index) && Find<Gtk.DropDown>(dialog, choice => choice.GetName() == choiceName) is { } choice:
+                choice.SetSelected(uint.Parse(index, CultureInfo.InvariantCulture));
                 break;
             case "type-key" or "type-wrong-key" when dialog is not null && ShownKey(dialog) is { Length: > 0 } key && Find<Gtk.Entry>(dialog, entry => entry.GetName() == ChangeRecoveryKeyDialog.TypedEntry) is { } entry:
                 entry.SetText(name == "type-key" ? key : Mismatched(key));

@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Presentation;
 using FutoBackups.ResticWrapper;
@@ -41,6 +42,8 @@ internal sealed class FakeDialogs : IDialogs
 
     public Task ShowDeleteBackupAsync() => Show("delete-backup");
 
+    public Task ShowSpeedTestImageAsync(SpeedTestResult result) => Show($"speed-test-image {result.Id}");
+
     public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot)
     {
         Shown.Add($"browse {snapshot.Id}");
@@ -63,6 +66,8 @@ internal sealed class FakePickers : IPickers
     public List<string> Requests { get; } = [];
 
     public Exception? SaveFailure { get; set; }
+
+    public TaskCompletionSource<string?>? SaveChoice { get; init; }
 
     public Exception? PickFailure { get; set; }
 
@@ -88,7 +93,8 @@ internal sealed class FakePickers : IPickers
     public Task<string?> PickSaveFileAsync(string suggestedName, string typeName, string extension)
     {
         Requests.Add($"save {suggestedName} {extension}");
-        return SaveFailure is { } failure ? Task.FromException<string?>(failure) : Task.FromResult(Results.Dequeue());
+        if (SaveFailure is { } failure) return Task.FromException<string?>(failure);
+        return SaveChoice?.Task ?? Task.FromResult(Results.Dequeue());
     }
 }
 
@@ -97,6 +103,8 @@ internal sealed class FakeFiles : IFileReveal, IClipboard, IBrowser
     public List<string> Calls { get; } = [];
 
     public bool Copies { get; set; } = true;
+
+    public Exception? CopyError { get; set; }
 
     public Task OpenFolderAsync(string folder)
     {
@@ -120,6 +128,12 @@ internal sealed class FakeFiles : IFileReveal, IClipboard, IBrowser
     {
         Calls.Add($"copy secret {text}");
         return Copies;
+    }
+
+    public Task<bool> CopyImageAsync(byte[] png)
+    {
+        Calls.Add($"copy image {string.Join(',', png)}");
+        return CopyError is { } error ? Task.FromException<bool>(error) : Task.FromResult(Copies);
     }
 
     public void Open(Uri url) => Calls.Add($"browse {url}");

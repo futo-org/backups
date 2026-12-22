@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 
+using FutoBackups.Core.Api;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 
@@ -10,7 +11,7 @@ public sealed class ResticProxyTests
     private static readonly Uri ApiRoot = new("http://127.0.0.1:9/api/");
 
     private static ResticProxyLauncher Launcher(string executable, TimeSpan? readyTimeout = null, Action<string>? onLog = null) =>
-        new(executable, DesktopPlatform.Current.ResticProxyVariables, BuiltHelpers.ProxyChannel(), readyTimeout, onLog: onLog);
+        new(new ResticProxyCommand(executable, DesktopPlatform.Current.ResticProxyVariables, new ClientHeaders("test-app", "1.2.3")), BuiltHelpers.ProxyChannel(), readyTimeout, onLog: onLog);
 
     [Fact]
     public async Task AStartedProxyListensOnALoopbackPort()

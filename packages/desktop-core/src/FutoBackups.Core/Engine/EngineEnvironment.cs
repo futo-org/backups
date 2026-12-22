@@ -3,6 +3,7 @@ using System.Threading.Channels;
 
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
@@ -32,6 +33,8 @@ public sealed record EngineEnvironment(
     public ICloudOnlyScanner CloudOnlyScanner { get; init; } = new NoCloudOnlyScan();
 
     public IDiskSnapshotBackups? DiskSnapshots { get; init; }
+
+    public ISpeedTestRunning? SpeedTests { get; init; }
 
     public ISkippedMounts SkippedMounts { get; init; } = new NoSkippedMounts();
 

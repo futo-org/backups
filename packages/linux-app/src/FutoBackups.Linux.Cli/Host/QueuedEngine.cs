@@ -1,6 +1,8 @@
+using FutoBackups.Core;
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Support;
 using FutoBackups.ResticWrapper;
@@ -88,4 +90,10 @@ internal sealed class QueuedEngine(IBackupEngine engine, IReadOnlySet<string>? k
 
     public Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default) =>
         engine.ReportScheduleAsync(config, zone, cancellation);
+
+    public Task<SpeedTestResult> TestSpeedAsync(AppConfig config, SpeedTestTrigger trigger, Action<SpeedTestEvent> onEvent, CancellationToken cancellation = default) =>
+        IsRunning ? throw new EngineException(EngineError.Busy) : engine.TestSpeedAsync(config, trigger, onEvent, cancellation);
+
+    public Task<byte[]> DrawSpeedTestAsync(SpeedTestResult result, SpeedTestImageTheme theme, CancellationToken cancellation = default) =>
+        engine.DrawSpeedTestAsync(result, theme, cancellation);
 }

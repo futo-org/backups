@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 
+using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Tests;
@@ -29,6 +30,7 @@ public sealed partial class OperationCommandTests : IAsyncLifetime
     private CancellationToken snapshotReadToken;
     private int opened;
     private int awake;
+    private AuthInfo? accountInfo;
 
     public OperationCommandTests()
     {
@@ -76,6 +78,7 @@ public sealed partial class OperationCommandTests : IAsyncLifetime
             return new SleepHold(() => awake--);
         };
         var account = new FakeAccount(secrets);
+        if (accountInfo is { } info) account.Me = () => Task.FromResult(info);
         engine.Secrets = secrets;
         if (!realEngine) return new(engine, account);
         var fixture = new EngineFixture(paths.TemporaryDirectory, platform.Desktop, environment => environment with

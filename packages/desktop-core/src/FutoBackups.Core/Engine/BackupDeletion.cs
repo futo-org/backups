@@ -1,4 +1,5 @@
 using FutoBackups.Core.Api;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.YuccaApi;
@@ -237,6 +238,7 @@ public sealed class PcReset(LocalFiles files, ISecretStore secrets)
         }
 
         var directory = Path.GetDirectoryName(files.ConfigFile)!;
+        settingsRemoved &= remove(Path.Combine(directory, AutomaticSpeedTests.FileName));
         try
         {
             if (Directory.Exists(directory))

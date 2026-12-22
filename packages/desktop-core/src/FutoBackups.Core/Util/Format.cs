@@ -39,6 +39,30 @@ public static class Format
         return string.Format(CultureInfo.CurrentCulture, format, value.ToString(value < 10 ? "0.0" : "0", Culture));
     }
 
+    public static string Speed(long bitsPerSecond)
+    {
+        var (value, unit) = SpeedParts(bitsPerSecond);
+        return string.Format(CultureInfo.CurrentCulture, unit, Short(value));
+    }
+
+    public static string Milliseconds(double milliseconds) => string.Format(CultureInfo.CurrentCulture, Text.FormatMilliseconds, Short(milliseconds));
+
+    public static string AtLeastSpeed(long bitsPerSecond)
+    {
+        var (value, unit) = SpeedParts(bitsPerSecond);
+        return string.Format(CultureInfo.CurrentCulture, unit, value.ToString(HasOneDecimal(value) ? "0.#" : "0", Culture) + "+");
+    }
+
+    private static (double Value, string Unit) SpeedParts(long bitsPerSecond)
+    {
+        var megabits = Math.Max(0, bitsPerSecond) / 1e6;
+        return Math.Round(megabits, MidpointRounding.AwayFromZero) < 1000 ? (megabits, Text.FormatMbps) : (megabits / 1000, Text.FormatGbps);
+    }
+
+    private static string Short(double value) => value.ToString(HasOneDecimal(value) ? "0.0" : "0", Culture);
+
+    private static bool HasOneDecimal(double value) => Math.Round(value * 10, MidpointRounding.AwayFromZero) < 100;
+
     public static string Time(DateTimeOffset date) => date.ToLocalTime().ToString("t", Culture);
 
     public static string List(IReadOnlyList<string> items) => items.Count switch

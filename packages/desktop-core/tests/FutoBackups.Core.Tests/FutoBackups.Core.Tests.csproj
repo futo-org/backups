@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <None Include="..\..\src\FutoBackups.Core\Strings\Text*.resx" Link="Strings\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="SpeedTests\fake-restic-proxy.sh" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="CopyLinuxCore" AfterTargets="CopyFilesToOutputDirectory">

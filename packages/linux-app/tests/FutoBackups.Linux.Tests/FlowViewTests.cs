@@ -3,6 +3,7 @@ using FutoBackups.Core.Api;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Linux.Pages.Flow;
 using FutoBackups.Linux.Platform;
@@ -203,11 +204,15 @@ public sealed class FlowViewTests : IAsyncDisposable
 
         public Task ShowDeleteBackupAsync() => Task.CompletedTask;
 
+        public Task ShowSpeedTestImageAsync(SpeedTestResult result) => Task.CompletedTask;
+
         public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot) => Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
 
         public bool Copy(string text) => true;
 
         public bool CopySecret(string text) => true;
+
+        public Task<bool> CopyImageAsync(byte[] png) => Task.FromResult(true);
 
         public void Open(Uri url)
         {

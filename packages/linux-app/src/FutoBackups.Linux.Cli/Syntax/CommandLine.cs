@@ -37,7 +37,8 @@ internal sealed record CommandLine(string? Verb, IReadOnlyDictionary<string, Lis
             {
                 case Verbs.Backup or Verbs.Wait or Verbs.DeviceName or Verbs.ServerOption or Verbs.ImportKey or Verbs.SaveKey
                     or Verbs.Name or Verbs.Folder or Verbs.Exclude or Verbs.ScheduleOption or Verbs.Retention
-                    or Verbs.Target or Verbs.PathOption or Verbs.Limit or Verbs.QuietHours or Verbs.Runs or Verbs.Existing:
+                    or Verbs.Target or Verbs.PathOption or Verbs.Limit or Verbs.QuietHours or Verbs.Runs or Verbs.Existing
+                    or Verbs.Image or Verbs.Theme:
                     if (string.IsNullOrWhiteSpace(token.Value))
                     {
                         error ??= Format(Text.CliMissingFlagValue, token.Name);

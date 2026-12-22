@@ -29,6 +29,7 @@ internal sealed partial class OperationCommand(ITerminal terminal, CommandLine c
             Verbs.Folders => FoldersAsync(operations),
             Verbs.Excludes => ExcludesAsync(operations),
             Verbs.RetentionCommand => RetentionAsync(operations),
+            Verbs.SpeedTest => SpeedTestAsync(operations, cancellation),
             Verbs.Support => Task.FromResult(Support(operations)),
             Verbs.Settings => SettingsAsync(operations),
             Verbs.Key => KeyAsync(operations),

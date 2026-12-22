@@ -379,7 +379,7 @@
   <data name="FlowStepReady" xml:space="preserve"><value>Ready</value><comment>Step name in the progress indicator. Adjective.</comment></data>
   <data name="FlowStepSaveKey" xml:space="preserve"><value>Save key</value><comment>Step name in the progress indicator. &quot;Save&quot; is a verb.</comment></data>
   <data name="FlowTagline" xml:space="preserve"><value>Automatic, end-to-end encrypted backups of the folders you care about.</value></data>
-  <data name="FlowTelemetryCollects" xml:space="preserve"><value>FUTO Backups collects usage and diagnostic data to learn how people use it and to find problems.</value></data>
+  <data name="FlowTelemetryCollects" xml:space="preserve"><value>FUTO Backups collects usage and diagnostic data to learn how people use it and to find problems. This includes a check of your connection speed.</value></data>
   <data name="FlowTelemetryNever" xml:space="preserve"><value>FUTO Backups never collects your photos, files or recovery key, and they never leave your device unencrypted.</value></data>
   <data name="FlowTelemetryTitle" xml:space="preserve"><value>Telemetry required during the beta</value></data>
   <data name="FlowThisPc" xml:space="preserve"><value>This PC</value><comment>Small badge on the entry for this computer in the list of existing backups.</comment></data>
@@ -441,11 +441,14 @@
   <data name="FormatBytes" xml:space="preserve"><value>{0} bytes</value><comment>{0} is a number of bytes from 2 to 999.</comment></data>
   <data name="FormatGb" xml:space="preserve"><value>{0} GB</value><comment>{0} is a size such as 1.5. The unit is gigabytes (1 GB is 1000 MB).</comment></data>
   <data name="FormatGbitPerSecond" xml:space="preserve"><value>{0} Gbit/s</value><comment>{0} is a transfer speed such as 1.5. The unit is gigabits per second.</comment></data>
+  <data name="FormatGbps" xml:space="preserve"><value>{0} Gbps</value><comment>{0} is a connection speed such as 1.5 or 10+. The unit is gigabits per second.</comment></data>
   <data name="FormatHoursMinutesLeft" xml:space="preserve"><value>{0} hr, {1} min left</value><comment>Time remaining. {0} is whole hours and {1} is minutes. hr and min are abbreviations of hours and minutes.</comment></data>
   <data name="FormatKb" xml:space="preserve"><value>{0} KB</value><comment>{0} is a size such as 12.5. The unit is kilobytes (1 KB is 1000 bytes).</comment></data>
   <data name="FormatKbitPerSecond" xml:space="preserve"><value>{0} kbit/s</value><comment>{0} is a transfer speed such as 640. The unit is kilobits per second.</comment></data>
   <data name="FormatMb" xml:space="preserve"><value>{0} MB</value><comment>{0} is a size such as 12.5. The unit is megabytes (1 MB is 1000 KB).</comment></data>
   <data name="FormatMbitPerSecond" xml:space="preserve"><value>{0} Mbit/s</value><comment>{0} is a transfer speed such as 12.5. The unit is megabits per second.</comment></data>
+  <data name="FormatMbps" xml:space="preserve"><value>{0} Mbps</value><comment>{0} is a connection speed such as 94. The unit is megabits per second.</comment></data>
+  <data name="FormatMilliseconds" xml:space="preserve"><value>{0} ms</value><comment>{0} is a time such as 23 or 1.4. The unit is milliseconds.</comment></data>
   <data name="FormatMinutesLeft" xml:space="preserve"><value>{0} min left</value><comment>Time remaining. {0} is minutes. min is an abbreviation of minutes.</comment></data>
   <data name="FormatOneByte" xml:space="preserve"><value>1 byte</value><comment>Exactly one byte.</comment></data>
   <data name="FormatPb" xml:space="preserve"><value>{0} PB</value><comment>{0} is a size such as 1.5. The unit is petabytes.</comment></data>
@@ -879,6 +882,60 @@
   <data name="SettingsWriteOnceTurnOn" xml:space="preserve"><value>Turn On</value><comment>Button in the write-once dialog. Verb.</comment></data>
   <data name="SettingsWriteOnceWaiting" xml:space="preserve"><value>Confirm in your browser to turn off write-once.</value><comment>Shown after the browser opens to confirm turning off write-once.</comment></data>
   <data name="SettingsWriteOnceNotOpened" xml:space="preserve"><value>The approval page didn't open, so write-once is still on. Check your default browser, then try again.</value><comment>Linux</comment></data>
+  <data name="SpeedTestAlreadyQueued" xml:space="preserve"><value>A speed test is already running for your account. Wait for it to finish, then try again.</value></data>
+  <data name="SpeedTestAutomaticNote" xml:space="preserve"><value>FUTO Backups made this short check on its own. Start a test to compare more connections and share the result.</value><comment>Shown under a result that was measured in the background.</comment></data>
+  <data name="SpeedTestBackupStarted" xml:space="preserve"><value>The test stopped because a backup started. Try again when the backup finishes.</value></data>
+  <data name="SpeedTestCancelling" xml:space="preserve"><value>Cancelling the test</value></data>
+  <data name="SpeedTestConnections" xml:space="preserve"><value>Connections</value><comment>Column heading above the numbers of connections that were tested. Noun.</comment></data>
+  <data name="SpeedTestCooldown" xml:space="preserve"><value>You tested your speed a moment ago. Try again in {0} seconds.</value><comment>{0} is a number of seconds, up to 60.</comment></data>
+  <data name="SpeedTestDailyLimit" xml:space="preserve"><value>You reached the limit for speed tests in one day. Try again tomorrow.</value></data>
+  <data name="SpeedTestDownload" xml:space="preserve"><value>Download</value><comment>Column heading above download speeds. Noun.</comment></data>
+  <data name="SpeedTestExpired" xml:space="preserve"><value>The test ended before it was complete. Try again.</value></data>
+  <data name="SpeedTestHint" xml:space="preserve"><value>Uploads test data, then downloads it. A test uses about 0.6 GB at 100 Mbps, and more on faster connections. It ignores your upload limit. Results are saved to your account, and FUTO support can see them.</value><comment>Description of the speed test in Settings, shown before a test starts. Mbps is megabits per second.</comment></data>
+  <data name="SpeedTestImageAlt" xml:space="preserve"><value>Upload {0}, download {1}</value><comment>Accessible name of the picture of a speed test result. {0} and {1} are speeds such as 94 Mbps.</comment></data>
+  <data name="SpeedTestImageDark" xml:space="preserve"><value>Dark</value><comment>Choice of colours for the picture of a speed test result.</comment></data>
+  <data name="SpeedTestImageFailed" xml:space="preserve"><value>FUTO Backups could not make the image. Try again.</value></data>
+  <data name="SpeedTestImageFileName" xml:space="preserve"><value>FUTO Backups speed test</value><comment>Suggested file name for the picture of a speed test result, without its extension.</comment></data>
+  <data name="SpeedTestImageLight" xml:space="preserve"><value>Light</value><comment>Choice of colours for the picture of a speed test result.</comment></data>
+  <data name="SpeedTestImageNotSaved" xml:space="preserve"><value>FUTO Backups could not save the image: {0}</value><comment>{0} is the technical detail.</comment></data>
+  <data name="SpeedTestImageTheme" xml:space="preserve"><value>Colours</value><comment>Accessible name of the choice between a dark and a light picture.</comment></data>
+  <data name="SpeedTestImageType" xml:space="preserve"><value>PNG image</value><comment>Name of the picture file type in the Save dialog.</comment></data>
+  <data name="SpeedTestInterrupted" xml:space="preserve"><value>The test stopped because this PC went to sleep or lost its connection. Try again.</value></data>
+  <data name="SpeedTestLastTested" xml:space="preserve"><value>Last tested: {0}</value><comment>{0} is a date and time.</comment></data>
+  <data name="SpeedTestLatency" xml:space="preserve"><value>Latency {0}</value><comment>How long an answer from FUTO Backups takes. {0} is a time such as 23 ms.</comment></data>
+  <data name="SpeedTestLatencyAndJitter" xml:space="preserve"><value>Latency {0}, jitter {1}</value><comment>How long an answer from FUTO Backups takes, and how much that varies. {0} and {1} are times such as 23 ms.</comment></data>
+  <data name="SpeedTestLatencyWhileDownloading" xml:space="preserve"><value>Latency {0} while downloading</value><comment>How long an answer from FUTO Backups takes while the connection is busy. {0} is a time such as 85 ms.</comment></data>
+  <data name="SpeedTestLatencyWhileUploading" xml:space="preserve"><value>Latency {0} while uploading</value><comment>How long an answer from FUTO Backups takes while the connection is busy. {0} is a time such as 85 ms.</comment></data>
+  <data name="SpeedTestLatencyWhileUploadingAndDownloading" xml:space="preserve"><value>Latency {0} while uploading, {1} while downloading</value><comment>How long an answer from FUTO Backups takes while the connection is busy. {0} and {1} are times such as 85 ms.</comment></data>
+  <data name="SpeedTestLive" xml:space="preserve"><value>{0} with {1} connections</value><comment>{0} is the speed right now, such as 94 Mbps. {1} is how many connections are in use, 2 or more.</comment></data>
+  <data name="SpeedTestLiveOneConnection" xml:space="preserve"><value>{0} with 1 connection</value><comment>{0} is the speed right now, such as 94 Mbps.</comment></data>
+  <data name="SpeedTestNetwork" xml:space="preserve"><value>The connection to FUTO Backups was lost during the test. Try again.</value></data>
+  <data name="SpeedTestNotAllowed" xml:space="preserve"><value>Your account cannot run speed tests.</value></data>
+  <data name="SpeedTestNotMeasured" xml:space="preserve"><value>Not measured</value><comment>Shown in place of a speed when the test stopped before measuring it.</comment></data>
+  <data name="SpeedTestNotNeeded" xml:space="preserve"><value>This PC already has a speed test result.</value></data>
+  <data name="SpeedTestQueueFull" xml:space="preserve"><value>Too many people are waiting to test their speed. Try again later.</value></data>
+  <data name="SpeedTestQueueNext" xml:space="preserve"><value>You are next in line.</value></data>
+  <data name="SpeedTestQueuePosition" xml:space="preserve"><value>You are number {0} in line.</value><comment>{0} is a place in the queue, 2 or more.</comment></data>
+  <data name="SpeedTestRealBackups" xml:space="preserve"><value>Backups can be slower than this, because they also read and encrypt your files.</value></data>
+  <data name="SpeedTestRestoreStarted" xml:space="preserve"><value>The test stopped because a restore started. Try again when the restore finishes.</value></data>
+  <data name="SpeedTestSaveImage" xml:space="preserve"><value>Save Image</value><comment>Button that saves the picture of a speed test result to a file. Verb.</comment></data>
+  <data name="SpeedTestShare" xml:space="preserve"><value>Share</value><comment>Button that opens a preview of a picture of the speed test result. Verb.</comment></data>
+  <data name="SpeedTestShareTitle" xml:space="preserve"><value>Share your connection speed</value><comment>Title of a dialog.</comment></data>
+  <data name="SpeedTestStart" xml:space="preserve"><value>Start Test</value><comment>Button that starts the speed test. Verb.</comment></data>
+  <data name="SpeedTestStarting" xml:space="preserve"><value>Starting the test</value></data>
+  <data name="SpeedTestStopped" xml:space="preserve"><value>The test stopped because of a problem. Try again, or contact FUTO support if it keeps happening.</value></data>
+  <data name="SpeedTestTestingDownload" xml:space="preserve"><value>Testing your download speed</value></data>
+  <data name="SpeedTestTestingUpload" xml:space="preserve"><value>Testing your upload speed</value></data>
+  <data name="SpeedTestTitle" xml:space="preserve"><value>Test connection speed</value><comment>Title of a Settings row. Verb phrase.</comment></data>
+  <data name="SpeedTestUnavailable" xml:space="preserve"><value>Speed tests are not available now. Try again later.</value></data>
+  <data name="SpeedTestUpdateNeeded" xml:space="preserve"><value>This version of FUTO Backups cannot test your connection speed. Install the latest version, then try again.</value></data>
+  <data name="SpeedTestUpload" xml:space="preserve"><value>Upload</value><comment>Column heading above upload speeds. Noun.</comment></data>
+  <data name="SpeedTestWaitMinutes" xml:space="preserve"><value>The wait is about {0} minutes.</value><comment>{0} is a number of minutes, 2 or more.</comment></data>
+  <data name="SpeedTestWaitOneMinute" xml:space="preserve"><value>The wait is about 1 minute.</value></data>
+  <data name="SpeedTestWaitSeconds" xml:space="preserve"><value>The wait is about {0} seconds.</value><comment>{0} is a number of seconds, from 5 to 60.</comment></data>
+  <data name="SpeedTestWaitingDownload" xml:space="preserve"><value>Waiting to test your download speed</value></data>
+  <data name="SpeedTestWaitingUpload" xml:space="preserve"><value>Waiting to test your upload speed</value></data>
+  <data name="SpeedTestYourSetting" xml:space="preserve"><value>Your setting</value><comment>Marks the number of simultaneous uploads that is set now.</comment></data>
   <data name="StartupCrashHint" xml:space="preserve"><value>FUTO Backups stopped before it could open. Try opening it again. If this keeps happening, copy the details below and send them to FUTO support.</value><comment>Linux</comment></data>
   <data name="StartupReportFailed" xml:space="preserve"><value>The report could not be sent. Check your connection and try again.</value><comment>Shown on the start-up error bar when sending the report failed.</comment></data>
   <data name="StartupReportNeedsSignIn" xml:space="preserve"><value>Sign in to send this report to FUTO.</value><comment>Shown on the start-up error bar when the report cannot be sent because nobody is signed in.</comment></data>
@@ -1042,6 +1099,11 @@
   <data name="CliExcludesHelp" xml:space="preserve"><value>List exclusions or use add PATTERN…, remove PATTERN… or reset to restore missing defaults.</value><comment>Linux</comment></data>
   <data name="CliShowRetentionHelp" xml:space="preserve"><value>Show retention or give a preset. A rule that could delete more snapshots needs confirmation.</value><comment>Linux</comment></data>
   <data name="CliSettingsHelp" xml:space="preserve"><value>Use show, throttle off|KiB/s [--quiet-hours HH:MM-HH:MM], upload-connections N|auto, read-concurrency N|auto or disk-snapshots on|off.</value><comment>Linux</comment></data>
+  <data name="CliSpeedTestHelp" xml:space="preserve"><value>Measure upload and download speeds with FUTO Backups. Uses about 0.6 GB at 100 Mbps. Ctrl+C cancels the test.</value><comment>Linux</comment></data>
+  <data name="CliSpeedTestImageHelp" xml:space="preserve"><value>Also save the speed test result as a PNG image to share.</value><comment>Linux</comment></data>
+  <data name="CliSpeedTestThemeHelp" xml:space="preserve"><value>Choose the colours of the speed test image. The default is dark.</value><comment>Linux</comment></data>
+  <data name="CliSpeedTestImageFolder" xml:space="preserve"><value>Choose a file in an existing folder with --image PATH.</value><comment>Linux</comment></data>
+  <data name="CliSpeedTestImageSaved" xml:space="preserve"><value>Saved the image to {0}.</value><comment>Linux</comment></data>
   <data name="CliSupportHelp" xml:space="preserve"><value>Use on [--runs N] [--share-with-futo] [--include-paths], off or logs. By default only one run is logged locally without paths.</value><comment>Linux</comment></data>
   <data name="CliKeyHelp" xml:space="preserve"><value>Use show to reveal the recovery key after confirmation or verify to check a key privately.</value><comment>Linux</comment></data>
   <data name="CliSetupFirst" xml:space="preserve"><value>Run setup to create the first backup.</value><comment>Linux</comment></data>

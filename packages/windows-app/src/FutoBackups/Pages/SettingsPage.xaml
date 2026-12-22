@@ -8,6 +8,7 @@
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:i="using:FutoBackups"
     xmlns:vm="using:FutoBackups.Presentation.ViewModels"
+    xmlns:speed="using:FutoBackups.Core.SpeedTests"
     NavigationCacheMode="Enabled">
     <Page.Resources>
         <x:Double x:Key="SettingControlWidth">200</x:Double>
@@ -121,6 +122,81 @@
                     </StackPanel>
                 </controls:SettingRow>
                 <TextBlock Text="{x:Bind ViewModel.QuietError, Mode=OneWay}" Style="{StaticResource InlineErrorStyle}" AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind ViewModel.HasQuietError, Mode=OneWay}" />
+                <StackPanel Spacing="4" Visibility="{x:Bind SpeedTest.IsShown, Mode=OneWay}">
+                    <controls:SettingRow Glyph="{x:Bind i:Icons.Globe}" Header="{x:Bind s:Text.SpeedTestTitle}" Description="{x:Bind s:Text.SpeedTestHint}" Visibility="{x:Bind SpeedTest.IsOffered, Mode=OneWay}">
+                        <Button x:Name="SpeedTestButton" Content="{x:Bind SpeedTest.ActionLabel, Mode=OneWay}" Command="{x:Bind SpeedTest.StartOrCancelCommand}" AutomationProperties.HelpText="{x:Bind s:Text.SpeedTestHint}" />
+                    </controls:SettingRow>
+                    <TextBlock Text="{x:Bind SpeedTest.Refusal, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind SpeedTest.IsRefused, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind SpeedTest.Error, Mode=OneWay}" Style="{StaticResource InlineErrorStyle}" AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind SpeedTest.HasError, Mode=OneWay}" />
+                    <Border Style="{StaticResource CardStyle}" Visibility="{x:Bind SpeedTest.IsActive, Mode=OneWay}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="{x:Bind SpeedTest.Status, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock Text="{x:Bind SpeedTest.Detail, Mode=OneWay}" Style="{StaticResource BodySecondaryTextStyle}" Visibility="{x:Bind SpeedTest.HasDetail, Mode=OneWay}" />
+                            <ProgressBar
+                                Maximum="1"
+                                Value="{x:Bind SpeedTest.Progress, Mode=OneWay}"
+                                IsIndeterminate="{x:Bind SpeedTest.IsPending, Mode=OneWay}"
+                                AutomationProperties.Name="{x:Bind SpeedTest.Status, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardStyle}" Visibility="{x:Bind SpeedTest.HasResult, Mode=OneWay}">
+                        <StackPanel Spacing="12">
+                            <StackPanel Orientation="Horizontal" Spacing="40">
+                                <StackPanel>
+                                    <TextBlock Text="{x:Bind s:Text.SpeedTestUpload}" Style="{StaticResource SecondaryTextStyle}" />
+                                    <TextBlock Text="{x:Bind SpeedTest.UploadSpeed, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="{x:Bind s:Text.SpeedTestDownload}" Style="{StaticResource SecondaryTextStyle}" />
+                                    <TextBlock Text="{x:Bind SpeedTest.DownloadSpeed, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Text="{x:Bind SpeedTest.Latency, Mode=OneWay}" Style="{StaticResource BodySecondaryTextStyle}" Visibility="{x:Bind SpeedTest.HasLatency, Mode=OneWay}" />
+                            <TextBlock Text="{x:Bind SpeedTest.LoadedLatency, Mode=OneWay}" Style="{StaticResource BodySecondaryTextStyle}" Visibility="{x:Bind SpeedTest.HasLoadedLatency, Mode=OneWay}" />
+                            <StackPanel Spacing="6">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Bind s:Text.SpeedTestConnections}" Style="{StaticResource SecondaryTextStyle}" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind s:Text.SpeedTestUpload}" Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind s:Text.SpeedTestDownload}" Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Right" />
+                                </Grid>
+                                <ItemsControl ItemsSource="{x:Bind SpeedTest.Rows, Mode=OneWay}" IsTabStop="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="speed:SpeedTestRow">
+                                            <Grid ColumnSpacing="12" Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="2*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{x:Bind ConnectionsText}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{x:Bind s:Text.SpeedTestYourSetting}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" Visibility="{x:Bind IsYourSetting}" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Upload}" HorizontalAlignment="Right" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind Download}" HorizontalAlignment="Right" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <TextBlock Text="{x:Bind s:Text.SpeedTestRealBackups}" Style="{StaticResource SecondaryTextStyle}" />
+                            <TextBlock Text="{x:Bind s:Text.SpeedTestAutomaticNote}" Style="{StaticResource SecondaryTextStyle}" Visibility="{x:Bind SpeedTest.IsAutomaticResult, Mode=OneWay}" />
+                            <Grid ColumnSpacing="12" Visibility="{x:Bind SpeedTest.HasTestedText, Mode=OneWay}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Bind SpeedTest.TestedText, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Content="{x:Bind s:Text.SpeedTestShare}" Command="{x:Bind SpeedTest.ShareCommand}" AutomationProperties.HelpText="{x:Bind s:Text.SpeedTestShareTitle}" Visibility="{x:Bind SpeedTest.CanShare, Mode=OneWay}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
                 <TextBlock Text="{x:Bind s:Text.SettingsSnapshots}" Style="{StaticResource SectionHeaderStyle}" />
                 <controls:SettingRow Glyph="{x:Bind i:Icons.History}" Header="{x:Bind s:Text.SettingsDeleteOldSnapshots}" Description="{x:Bind ViewModel.RetentionDescription, Mode=OneWay}">

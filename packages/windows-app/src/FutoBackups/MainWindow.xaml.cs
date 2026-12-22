@@ -125,15 +125,18 @@ public sealed partial class MainWindow : Window
     {
         foreach (var page in shownPages)
         {
-            IDisposable? model = page switch
+            IDisposable[] models = page switch
             {
-                OverviewPage overview => overview.ViewModel,
-                FoldersPage folders => folders.ViewModel,
-                HistoryPage history => history.ViewModel,
-                SettingsPage settings => settings.ViewModel,
-                _ => null,
+                OverviewPage overview => [overview.ViewModel],
+                FoldersPage folders => [folders.ViewModel],
+                HistoryPage history => [history.ViewModel],
+                SettingsPage settings => [settings.ViewModel, settings.SpeedTest],
+                _ => [],
             };
-            model?.Dispose();
+            foreach (var model in models)
+            {
+                model.Dispose();
+            }
         }
 
         shownPages.Clear();

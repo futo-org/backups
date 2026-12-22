@@ -107,6 +107,25 @@ public sealed class DaemonTests
         Assert.Equal(2, result.GetProperty("backups").GetArrayLength());
     }
 
+    [Theory]
+    [InlineData("--image=speed.png", "speed.png")]
+    [InlineData("--image speed.png", "speed.png")]
+    [InlineData("--image -", "-")]
+    public async Task TheServiceSavesASpeedTestImageWhereTheClientRuns(string option, string path)
+    {
+        await using var fixture = new ControlFixture();
+        var connector = new HostConnector(fixture.Client, () => throw new InvalidOperationException(), fixture.Clock);
+        await fixture.StartAsync((command, _) =>
+        {
+            Assert.Equal(Path.GetFullPath(path), command.Value("--image"));
+            return Task.FromResult(0);
+        });
+        var runtime = new ServiceRuntime(connector, new FakeHost().CreateDaemon(fixture), (_, _) => throw new InvalidOperationException());
+        var app = new CliApp(fixture.Capture, () => 0, "1.2.3", runtime.RunAsync);
+
+        Assert.Equal(0, await app.RunAsync(["speed-test", .. option.Split(' ')], Cancellation));
+    }
+
     [Fact]
     public async Task TyposAtTheServiceAndRunPromptsDoNotRestartSetupOrChooseTheDefault()
     {

@@ -272,7 +272,7 @@ public sealed class LinuxApp : IDisposable
             disks = sessionHelper
                 ? EngineComposition.DiskSnapshots(DBusConnection.Session)
                 : new DiskSnapshotSources(mockDisks, mockDisks);
-            model = MockServices.Model(platform, usePlatformInteractions: true, mounts: disks.Mounts);
+            model = MockServices.Model(platform, usePlatformInteractions: true, mounts: disks.Mounts, speedTestImages: EngineComposition.SpeedTestImages(platform));
         }
         else
         {

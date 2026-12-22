@@ -3,6 +3,7 @@ using System.Globalization;
 
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Support;
@@ -240,6 +241,7 @@ public sealed partial class BackupEngine : IBackupEngine
         using var scanCancellation = new CancellationTokenSource();
         try
         {
+            await StopSpeedTestAsync(SpeedTestFailure.BackupStarted);
             var server = await ServerInfoAsync(config.ServerUrl, cancellation);
             var madeApi = Environment.MakeApi(server.ApiRoot, token);
             api = madeApi;
@@ -980,6 +982,7 @@ public sealed partial class BackupEngine : IBackupEngine
         var token = AccessToken();
         var masterKey = RequireMasterKey();
         using var claim = Claim(support);
+        await StopSpeedTestAsync(SpeedTestFailure.RestoreStarted);
         await using var session = await StartSessionAsync(config, repositoryId, masterKey, token, cancellation);
         var server = await ServerInfoAsync(config.ServerUrl, cancellation);
         var api = Environment.MakeApi(server.ApiRoot, token);

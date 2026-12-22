@@ -16,6 +16,10 @@ internal static partial class PrivateStorage
 
     public static bool IsSocket(string path) => Exists(path, 0xc000);
 
+    public static bool IsReplaceableFile(string path) => Statx(CurrentDirectory, path, NoFollow, BasicStats, out var status) == 0
+        ? (status.Mode & TypeMask) == RegularFile
+        : Marshal.GetLastPInvokeError() == Missing;
+
     private static bool Exists(string path, int type)
     {
         if (Statx(CurrentDirectory, path, NoFollow, BasicStats, out var status) != 0)

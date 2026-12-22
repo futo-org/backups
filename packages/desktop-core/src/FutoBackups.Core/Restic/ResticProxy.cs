@@ -45,8 +45,7 @@ public interface IResticProxyChannel : IAsyncDisposable
 }
 
 public sealed class ResticProxyLauncher(
-    string executable,
-    IReadOnlyList<string> inheritedVariables,
+    ResticProxyCommand command,
     Func<CancellationToken, Task<IResticProxyChannel>> openChannel,
     TimeSpan? readyTimeout = null,
     TimeSpan? progressInterval = null,
@@ -58,54 +57,28 @@ public sealed class ResticProxyLauncher(
     public async Task<IResticProxyHandle> StartAsync(Uri apiRoot, Throttle throttle, CancellationToken cancellation = default)
     {
         var channel = await openChannel(cancellation);
-        var start = new ProcessStartInfo(executable)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        start.Environment.Clear();
-        foreach (var name in inheritedVariables)
-        {
-            if (Environment.GetEnvironmentVariable(name) is { } value)
-            {
-                start.Environment[name] = value;
-            }
-        }
-
+        var start = command.Prepare();
         start.Environment["RESTIC_PROXY_API_URL"] = apiRoot.AbsoluteUri.TrimEnd('/');
-        start.Environment["RESTIC_PROXY_HOST"] = "127.0.0.1";
-        start.Environment["RESTIC_PROXY_PORT"] = "0";
         start.Environment["RESTIC_PROXY_PROGRESS_INTERVAL_MS"] = ((int)progressInterval.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
         start.Environment["RESTIC_PROXY_THROTTLE_BYTES_PER_SEC"] = throttle.BytesPerSec.ToString(CultureInfo.InvariantCulture);
         start.Environment["RESTIC_PROXY_THROTTLE_QUIET_HOURS"] = throttle.QuietHours;
-        start.Environment["LOG_FORMAT"] = "json";
-        start.Environment["LOG_LEVEL"] = "info";
 
-        Process? process;
+        Process process;
         try
         {
             start.Environment["RESTIC_PROXY_READY_FD"] = channel.InheritChildEnd();
-            process = Process.Start(start);
+            process = ResticProxyCommand.Start(start);
         }
         catch (Exception error)
         {
             await channel.DisposeAsync();
-            throw new ResticProxyException(error.Message);
-        }
-
-        if (process is null)
-        {
-            await channel.DisposeAsync();
-            throw new ResticProxyException("spawn failed");
+            throw error as ResticProxyException ?? new ResticProxyException(error.Message);
         }
 
         await channel.ReleaseChildEndAsync();
         process.StandardInput.Close();
         _ = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        _ = ForwardLogAsync(process.StandardError);
+        _ = ResticProxyCommand.ForwardLogAsync(process.StandardError, onLog);
 
         var reader = new StreamReader(channel.Stream, Encoding.UTF8, false, 4096, true);
         string? line;
@@ -121,7 +94,7 @@ public sealed class ResticProxyLauncher(
         }
         catch (Exception)
         {
-            Kill(process);
+            ResticProxyCommand.Kill(process);
             reader.Dispose();
             await channel.DisposeAsync();
             throw;
@@ -130,20 +103,12 @@ public sealed class ResticProxyLauncher(
         var address = line is null ? null : TryReadAddress(line);
         if (address is null)
         {
-            Kill(process);
+            ResticProxyCommand.Kill(process);
             await channel.DisposeAsync();
             throw new ResticProxyException(line is null ? "timeout or exited before ready" : "invalid ready line");
         }
 
         return new ProxyHandle(process, channel, reader, address);
-    }
-
-    private async Task ForwardLogAsync(StreamReader log)
-    {
-        while (await log.ReadLineAsync(CancellationToken.None) is { } line)
-        {
-            onLog?.Invoke(line);
-        }
     }
 
     private static string? TryReadAddress(string line)
@@ -156,20 +121,6 @@ public sealed class ResticProxyLauncher(
         catch (JsonException)
         {
             return null;
-        }
-    }
-
-    internal static void Kill(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(true);
-            }
-        }
-        catch (InvalidOperationException)
-        {
         }
     }
 
@@ -233,7 +184,7 @@ public sealed class ResticProxyLauncher(
 
         public async ValueTask DisposeAsync()
         {
-            Kill(process);
+            ResticProxyCommand.Kill(process);
             await channel.DisposeAsync();
             await progress;
             process.Dispose();

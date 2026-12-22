@@ -27,7 +27,7 @@ internal sealed class OperationHost(AccountHost host, string version, ITerminal 
         var add = command.Verb == Verbs.BackupField && command.Arguments is [Verbs.Add, _];
         var machineChange = ChangesMachine;
         var name = command.Value(Verbs.Backup);
-        if (name is null && (machineChange || command.Verb == Verbs.Key)) name = state.Name;
+        if (name is null && (machineChange || command.Verb is Verbs.Key or Verbs.SpeedTest)) name = state.Name;
         if (status is null && !list && !add && !command.Has(Verbs.All)) name = state.Select(name).Name;
 
         if (status is not null && name is not null)

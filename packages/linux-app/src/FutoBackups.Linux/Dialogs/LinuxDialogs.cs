@@ -1,4 +1,5 @@
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.Linux.Platform;
 using FutoBackups.Presentation;
@@ -30,6 +31,8 @@ public sealed class LinuxDialogs(WindowHost host, AlertPresenter? presentAlert =
     public Func<Task>? ShowUnlink { get; set; }
 
     public Func<Task>? ShowDeleteBackup { get; set; }
+
+    public Func<SpeedTestResult, Task>? ShowSpeedTestImage { get; set; }
 
     public event Action? Closed;
 
@@ -108,6 +111,8 @@ public sealed class LinuxDialogs(WindowHost host, AlertPresenter? presentAlert =
     public Task ShowUnlinkAsync() => ShowUnlink?.Invoke() ?? Task.CompletedTask;
 
     public Task ShowDeleteBackupAsync() => ShowDeleteBackup?.Invoke() ?? Task.CompletedTask;
+
+    public Task ShowSpeedTestImageAsync(SpeedTestResult result) => ShowSpeedTestImage?.Invoke(result) ?? Task.CompletedTask;
 
     public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot) => Browse?.Invoke(snapshot) ?? Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
 }

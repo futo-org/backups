@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Cli.Host;
 using FutoBackups.Linux.Cli.Syntax;
@@ -49,6 +50,9 @@ internal static class HumanRenderer
         Entry(Verbs.Excludes, Text.CliExcludesHelp),
         Entry(Verbs.RetentionCommand, Text.CliShowRetentionHelp),
         Entry(Verbs.Settings, Text.CliSettingsHelp),
+        Entry(Verbs.SpeedTest, Text.CliSpeedTestHelp),
+        Option(Verbs.Image, Verbs.PathValue, Text.CliSpeedTestImageHelp),
+        Option(Verbs.Theme, Verbs.ThemeValue, Text.CliSpeedTestThemeHelp),
         Entry(Verbs.Support, Text.CliSupportHelp),
         Entry(Verbs.Key, Text.CliKeyHelp),
         string.Empty,
@@ -122,6 +126,27 @@ internal static class HumanRenderer
         var size = bytes is >= 0 ? Core.Util.Format.Bytes(bytes) : Text.CliUnknownValue;
         return Format(Text.CliStorageLine, estimated == true ? Format(Text.CliStorageEstimate, size) : size,
             count?.ToString(CultureInfo.CurrentCulture) ?? Text.CliUnknownValue);
+    }
+
+    public static IEnumerable<string> SpeedTestLines(SpeedTestResult result)
+    {
+        var rows = SpeedTestRow.For(result.Upload, result.Download, result.Connections, Text.SpeedTestNotMeasured);
+        string[][] table = [[Text.SpeedTestConnections, Text.SpeedTestUpload, Text.SpeedTestDownload], .. rows.Select(row => (string[])[row.ConnectionsText, row.Upload, row.Download])];
+        var widths = Enumerable.Range(0, table[0].Length).Select(column => table.Max(cells => cells[column].Length)).ToArray();
+
+        yield return Format(Text.CliRunNamed, Text.SpeedTestUpload.PadRight(widths[0]), SpeedTestText.Headline(result.Upload) ?? Text.SpeedTestNotMeasured);
+        yield return Format(Text.CliRunNamed, Text.SpeedTestDownload.PadRight(widths[0]), SpeedTestText.Headline(result.Download) ?? Text.SpeedTestNotMeasured);
+        if (SpeedTestText.Latency(result) is { } latency) yield return latency;
+        if (SpeedTestText.LoadedLatency(result) is { } loadedLatency) yield return loadedLatency;
+        yield return string.Empty;
+        yield return Line(table[0], string.Empty);
+        foreach (var (row, cells) in rows.Zip(table.Skip(1))) yield return Line(cells, row.IsYourSetting ? Text.SpeedTestYourSetting : string.Empty);
+        yield return string.Empty;
+        yield return Text.SpeedTestRealBackups;
+
+        string Line(string[] cells, string mark) =>
+            cells.Select((cell, column) => cell.PadRight(widths[column])).Append(mark)
+                .Aggregate((left, right) => Format(Text.CliRunNamed, left, right)).TrimEnd();
     }
 
     public static void Doctor(TextWriter output, DoctorResult result)

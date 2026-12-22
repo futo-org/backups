@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using FutoBackups.Linux.Cli.Host;
@@ -32,6 +33,7 @@ internal sealed record VersionResult([property: JsonPropertyName(Verbs.Version)]
 [JsonSerializable(typeof(ResultDocument<VersionResult>), TypeInfoPropertyName = "Version")]
 [JsonSerializable(typeof(ResultDocument<StatusResult>), TypeInfoPropertyName = "Status")]
 [JsonSerializable(typeof(ResultDocument<DoctorResult>), TypeInfoPropertyName = "Doctor")]
+[JsonSerializable(typeof(ResultDocument<JsonElement>), TypeInfoPropertyName = "SpeedTest")]
 [JsonSerializable(typeof(LoginEvent))]
 [JsonSerializable(typeof(ResultDocument<AccountResult>), TypeInfoPropertyName = "Account")]
 [JsonSerializable(typeof(ErrorDocument))]

@@ -33,7 +33,7 @@ internal sealed class ServiceRuntime(HostConnector connector, Daemon daemon, Han
     private async Task<int> ExecuteAsync(string[] args, CommandLine command, CommandTerminal terminal)
     {
         if (profile is not null && LocalCommands.ReadOnly(profile, command)) return await local(command, terminal);
-        var absolute = command.Verb == Verbs.Setup ? ResolveFiles(args) : args;
+        var absolute = command.Verb is Verbs.Setup or Verbs.SpeedTest ? ResolveFiles(args) : args;
         var code = await connector.ExecuteAsync(absolute, command, terminal, () => local(command, terminal));
         if (code != ExitCode.Done || command.Verb != Verbs.Setup || terminal.Setup is not { } setup) return code;
 
@@ -70,9 +70,9 @@ internal sealed class ServiceRuntime(HostConnector connector, Daemon daemon, Han
             if (argument == Verbs.EndFlags) break;
             var equals = argument.IndexOf(Verbs.FlagAssignment);
             var flag = equals < 0 ? argument : argument[..equals];
-            if (flag is not (Verbs.ImportKey or Verbs.SaveKey)) continue;
+            if (flag is not (Verbs.ImportKey or Verbs.SaveKey or Verbs.Image)) continue;
             var path = equals < 0 ? copied[++index] : argument[(equals + 1)..];
-            if (path == Verbs.StandardInput || Path.IsPathFullyQualified(path)) continue;
+            if ((path == Verbs.StandardInput && flag != Verbs.Image) || Path.IsPathFullyQualified(path)) continue;
             var full = Path.GetFullPath(path);
             copied[index] = equals < 0 ? full : flag + Verbs.FlagAssignment + full;
         }

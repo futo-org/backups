@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
+using FutoBackups.Core.SpeedTests;
 using FutoBackups.Core.State;
 using FutoBackups.YuccaApi;
 
@@ -20,7 +21,13 @@ public sealed record AuthInfo(string Id, string Name, string Email, string? Conn
 {
     public const string SupportLogStreaming = "support-log-streaming";
 
-    public bool StreamsSupportLogs => Features?.GetValueOrDefault(SupportLogStreaming) == true;
+    public const string SpeedTest = "speed-test";
+
+    public bool StreamsSupportLogs => Has(SupportLogStreaming);
+
+    public bool TestsSpeed => Has(SpeedTest);
+
+    private bool Has(string feature) => Features?.GetValueOrDefault(feature) == true;
 }
 
 public sealed record SupportSession(string Id, string Token, string Url, DateTimeOffset ExpiresAt);
@@ -69,6 +76,8 @@ public interface IAccountApi
     Task<int> SendSupportBatchAsync(Uri url, string token, byte[] gzippedLines, int sequence, int droppedLines, bool final, CancellationToken cancellation = default);
 
     Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default);
+
+    Task<IReadOnlyList<SpeedTestResult>> ListSpeedTestsAsync(CancellationToken cancellation = default);
 }
 
 public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToken = null, Func<TimeSpan, CancellationToken, Task>? sleep = null) : IYuccaRepositoryApi, IAccountApi
@@ -170,6 +179,12 @@ public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToke
     {
         var list = await api.ListAnnouncementsAsync(AnnouncementApp, cancellation);
         return list.Items.Select(AnnouncementFrom).ToList();
+    }
+
+    public async Task<IReadOnlyList<SpeedTestResult>> ListSpeedTestsAsync(CancellationToken cancellation = default)
+    {
+        var list = await api.ListSpeedTestResultsAsync(cancellation);
+        return list.Results.Select(SpeedTestResult.From).ToList();
     }
 
     public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => api.DeleteConnectionAsync(id, null, cancellation);

@@ -13,6 +13,7 @@ public sealed record DesktopPlatform
     {
         ConnectionType = "windows",
         TelemetryClient = "windows",
+        HostApp = "windows",
         PathStyle = PathStyle.Windows,
         DefaultExcludesByVersion =
         [
@@ -52,6 +53,8 @@ public sealed record DesktopPlatform
 
     public required string TelemetryClient { get; init; }
 
+    public required string HostApp { get; init; }
+
     public required PathStyle PathStyle { get; init; }
 
     public required IReadOnlyList<IReadOnlyList<string>> DefaultExcludesByVersion { get; init; }
@@ -78,6 +81,7 @@ public sealed record DesktopPlatform
     {
         ConnectionType = "linux",
         TelemetryClient = "linux",
+        HostApp = "linux",
         PathStyle = PathStyle.Unix,
         DefaultExcludesByVersion =
         [
