@@ -13,6 +13,7 @@ resources:
   - ./victoria-logs/ks.yaml
   - ./michael/ks.yaml
   - ./support-logs-streamer/ks.yaml
+  - ./speed-test/ks.yaml
   - ./metrics-worker/ks.yaml
   - ./futo-backups-bot/ks.yaml
   - ./yucca-api/ks.yaml

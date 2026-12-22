@@ -1,0 +1,10 @@
+apiVersion: v2
+name: speed-test
+description: Measures how fast a client can upload and download (Go)
+type: application
+version: 0.1.0
+appVersion: "main"
+dependencies:
+  - name: yucca-common
+    version: 0.2.0
+    repository: "file://../../lib/yucca-common"

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Measure how fast speed-test itself can go, over loopback"
+#MISE dir="{{config_root}}/packages/speed-test"
+set -e
+
+go test ./... -run '^$' -bench . -benchtime 1x "$@"
