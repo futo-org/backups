@@ -383,7 +383,17 @@ export const getRepositoryActions = (
   t: typeof gt,
   local?: boolean,
   webUrl?: string,
-) => {
+): Record<
+  | 'BackupNow'
+  | 'Snapshots'
+  | 'History'
+  | 'Configure'
+  | 'Import'
+  | 'MetricsHistory'
+  | 'Delete'
+  | 'ManageOnWebApp',
+  ActionItem
+> => {
   const online = Boolean(
     repository.configuration && repository.backends?.primary.online,
   );

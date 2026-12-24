@@ -131,7 +131,7 @@ export const getResticEndpointActions = (
   endpoint: ResticEndpointDto,
   baseUrl: string | undefined,
   t: typeof gt,
-) => {
+): Record<'RotateSecret' | 'Delete', ActionItem> => {
   const RotateSecret: ActionItem = {
     title: t(msg`Rotate secret`),
     icon: mdiKeyChange,

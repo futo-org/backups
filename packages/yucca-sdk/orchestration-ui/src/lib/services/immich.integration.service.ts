@@ -26,7 +26,7 @@ export const getBackupPageActions = (
   repositoryId: string | undefined,
   onConfigure: () => void,
   t: typeof gt,
-) => {
+): Record<'Configure' | 'ViewRecoveryKey' | 'BackUpNow', ActionItem> => {
   const Configure: ActionItem = {
     title: t(msg`Configure`),
     icon: mdiCogOutline,

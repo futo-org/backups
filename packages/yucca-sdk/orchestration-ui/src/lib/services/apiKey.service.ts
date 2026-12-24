@@ -56,7 +56,10 @@ export const handleRemoveApiKey = async (apiKey: ApiKeyDto) => {
   }
 };
 
-export const getApiKeyActions = (apiKey: ApiKeyDto, t: typeof gt) => {
+export const getApiKeyActions = (
+  apiKey: ApiKeyDto,
+  t: typeof gt,
+): Record<'Revoke', ActionItem> => {
   const Revoke: ActionItem = {
     title: t(msg`Revoke`),
     icon: mdiDelete,

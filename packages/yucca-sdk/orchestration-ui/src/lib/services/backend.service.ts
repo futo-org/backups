@@ -214,7 +214,7 @@ export const getBackendActions = (
   t: typeof gt,
   repositoryBackend?: RepositoryBackendDto & { primary?: boolean },
   onLogin?: () => void,
-) => {
+): Record<'LoginAgain' | 'Reconfigure' | 'Delete', ActionItem> => {
   const LoginAgain: ActionItem = {
     icon: mdiLogin,
     title: t(msg`Log in again`),
