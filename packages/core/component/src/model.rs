@@ -462,7 +462,7 @@ macro_rules! tuples {
     ($(($($name:ident $index:tt),+) $length:literal;)*) => {$(
         impl<$($name: ToJs),+> ToJs for ($($name,)+) {
             fn to_js(&self) -> JsValue {
-                JsValue::Array(vec![$(self.$index.to_js()),+])
+                JsValue::Array(vec![$(self.$index.to_js()),+].into())
             }
         }
 
@@ -504,8 +504,12 @@ pub fn encode_error(error: &Error) -> JsValue {
     if let Some(status) = error.upstream_status() {
         encoded.insert("status", status);
     }
-    if !error.fields().is_empty() {
-        encoded.insert("own", error.fields().clone());
+    let mut own = error.fields().clone();
+    if !error.errors().is_empty() {
+        own.insert("errors", error.errors().iter().map(encode_error).collect::<Vec<_>>());
+    }
+    if !own.is_empty() {
+        encoded.insert("own", own);
     }
     if let Some(cause) = error.cause() {
         encoded.insert("cause", encode_error(cause));

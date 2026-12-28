@@ -1,2 +1,15 @@
+pub mod announcement;
+pub mod api_token;
+pub mod auth;
+pub mod backup_notification;
+pub mod billing_checkout;
 pub mod connection;
+pub mod discord;
+pub mod email_preferences;
+pub mod family;
+pub mod meta;
+pub mod metrics;
+pub mod repository;
 pub mod session;
+pub mod support_log;
+pub mod testing_group;

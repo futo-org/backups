@@ -14,13 +14,15 @@ node packages/core/testbridge/js/run.mjs                                     # t
 node packages/core/testbridge/js/run.mjs --suite integration test/session    # needs postgres and mock-oidc
 node packages/core/testbridge/js/run.mjs --suite sql                         # statements, TypeScript against Rust
 node packages/core/testbridge/js/run.mjs --suite services                    # random mocks, TypeScript against Rust
+node packages/core/testbridge/js/run.mjs --suite base                        # settings, utils, enums and rows, TypeScript against Rust
 node packages/core/testbridge/js/run.mjs --package packages/yucca-sdk/orchestration-api
 node packages/core/testbridge/js/run.mjs --package packages/core/testbridge/tests/probe --features probe
 ```
 
 | Option | Effect |
 |---|---|
-| `--only A,B` | redirect only these classes; use it while a class is partly ported |
+| `--only A,B` | redirect only these classes |
+| `--except A,B` | redirect everything but these classes; use it while a class is partly ported |
 | `--no-redirects` | run the TypeScript, for a baseline |
 | `--sabotage Class.method` | make that method throw when JavaScript calls it, to see which tests depend on it |
 | `--no-build` | reuse the last addon |
@@ -57,10 +59,11 @@ After the run, each spec file lists what was `redirected`, what JavaScript `call
    is injected. Methods are matched by camelCase name. `self.list()` honours spies like
    `this.list()`, so call public methods through `self`.
 2. Add its path to `components!` in `src/registry.rs`. Module functions carry `#[js_function]` and
-   go in `modules!` as `"name" => path => [function],`.
+   go in `modules!` as `"name" => path => [function],`. A function that is generic in Rust gets an
+   adapter in `src/registry/adapters.rs`.
 3. Add `"src/….ts": "ClassName"` to `redirects` in `js/manifest.json` (an array for several).
 4. Run its spec, then break the Rust on purpose and check that the spec fails.
-5. For a repository, add a case per method to `tests/sql/`. The original specs do not notice a
+5. For a repository, add a spec with a case per method to `tests/sql/`. The original specs do not notice a
    wrong `order by`; this suite does. For a service, add a scenario to `tests/services/`.
 
 Method options, `#[js(…)]`: `name = "…"`, `skip`, `static`, `get`, `set`, `observable` (an
@@ -94,9 +97,11 @@ Field options, `#[model(…)]`: `rename = "…"`, `optional` (`None` leaves the 
 
 - A missing number formats as `NaN`, and a missing boolean, integer or enum looks like `false`, `0` or
   the first variant. Use `Option` or `Rest` where a spec depends on it.
-- Numeric SQL parameters arrive at Kysely as strings, as node-postgres would send them.
+- The `sql` suite tells a number from the same number as text, so bind what the TypeScript binds.
 - Mocks that only implement fluent query builder verbs do not work: Rust sends SQL text.
 - Timers are always unref'd, and worlds live until the Jest worker exits. A `for await` in
   Rust does not wait for the `return()` of a JavaScript iterator.
+- The spec `keeps the later of two overlapping invoice refreshes` fails, with or without Rust, when both
+  refreshes save in the same millisecond.
 - Cargo unifies features: building this crate together with a production binary compiles the bridge
   into both. Build release binaries with `-p`.

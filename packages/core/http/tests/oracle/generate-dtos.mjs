@@ -30,7 +30,7 @@ const value = (input) => {
     return `JsValue::from(${input})`;
   }
   if (Array.isArray(input)) {
-    return `JsValue::Array(vec![${input.map((item) => value(item)).join(', ')}])`;
+    return `JsValue::Array(vec![${input.map((item) => value(item)).join(', ')}].into())`;
   }
   return `JsValue::from(${object(input)})`;
 };
@@ -164,7 +164,7 @@ class Emitter {
         return closure(def.tx);
       }
       case 'custom': {
-        const path = def.path ? `.error_path([${def.path.map((part) => text(part)).join(', ')}])` : '';
+        const path = def.path ? `.error_path([${def.path.map((part) => text(part)).join(', ')}].into())` : '';
         return `${closure(def.fn)}${error}${path}`;
       }
       case 'string_format': {
@@ -196,7 +196,7 @@ class Emitter {
     if (!kind) {
       throw new Error(`Unknown catchall ${def.catchall._zod.def.type}`);
     }
-    return entries.length === 0 ? `${kind}::<&str>([])` : `${kind}([${entries.join(', ')}])`;
+    return entries.length === 0 ? `${kind}::<&str>([])` : `${kind}([${entries.join(', ')}].into())`;
   }
 
   base(schema) {
@@ -223,7 +223,7 @@ class Emitter {
         return `${def.type}()`;
       }
       case 'enum': {
-        return `enumeration([${schema.options.map((option) => text(option)).join(', ')}])`;
+        return `enumeration([${schema.options.map((option) => text(option)).join(', ')}].into())`;
       }
       case 'literal': {
         return `literal(${value(def.values[0])})`;

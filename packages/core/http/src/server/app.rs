@@ -20,13 +20,25 @@ use super::reply::{Body, Conditions, empty, full, send, send_error, send_reply};
 use super::request::Request;
 use super::route::{Failure, Next, Pipeline, Route, Stage};
 use super::router::{PathPattern, UndecodableSegment, below, check_escapes, find};
+use super::swagger::{Documentation, StaticFiles};
 use super::text::{escape_html, latin1};
+
+enum Content {
+    Fixed(&'static str, Bytes),
+    Page { plain: Bytes, below: Bytes },
+    Absent,
+}
 
 struct Asset {
     pattern: PathPattern,
-    content_type: &'static str,
-    body: Bytes,
+    content: Content,
 }
+
+const HTML: &str = "text/html; charset=utf-8";
+const JSON: &str = "application/json; charset=utf-8";
+const YAML: &str = "text/yaml; charset=utf-8";
+const SCRIPT: &str = "application/javascript; charset=utf-8";
+const DOCUMENTATION: &str = "/doc";
 
 pub struct App<T> {
     routes: Vec<Route<T>>,
@@ -34,6 +46,7 @@ pub struct App<T> {
     prefix: Option<&'static str>,
     keeps_raw_body: bool,
     assets: Vec<Asset>,
+    files: Option<StaticFiles>,
 }
 
 pub(super) type Answer = (Head, Body);
@@ -109,7 +122,14 @@ fn not_found_page(call: &Call) -> Answer {
 
 impl<T: Send + Sync + 'static> App<T> {
     pub fn new(routes: Vec<Route<T>>, pipeline: impl Pipeline<T>) -> Self {
-        Self { routes, pipeline: Box::new(pipeline), prefix: None, keeps_raw_body: false, assets: Vec::new() }
+        Self {
+            routes,
+            pipeline: Box::new(pipeline),
+            prefix: None,
+            keeps_raw_body: false,
+            assets: Vec::new(),
+            files: None,
+        }
     }
 
     /// The global prefix: unknown paths outside it are answered by Express, in HTML.
@@ -124,9 +144,28 @@ impl<T: Send + Sync + 'static> App<T> {
     }
 
     /// Answers GET `path` with a fixed body, before the body parsers.
-    pub fn asset(mut self, path: &str, content_type: &'static str, body: impl Into<Bytes>) -> Self {
-        self.assets.push(Asset { pattern: PathPattern::new(path), content_type, body: body.into() });
+    pub fn asset(self, path: &str, content_type: &'static str, body: impl Into<Bytes>) -> Self {
+        self.answer_with(path, Content::Fixed(content_type, body.into()))
+    }
+
+    fn answer_with(mut self, path: &str, content: Content) -> Self {
+        self.assets.push(Asset { pattern: PathPattern::new(path), content });
         self
+    }
+
+    /// `SwaggerModule.setup('doc', app, document, options)` with the options of the applications: the Swagger UI below
+    /// `/doc`, and the document at `/api/spec.json` and `/api/spec.yaml`.
+    pub fn swagger(mut self, document: JsObject, title: &str) -> Self {
+        let Documentation { page, page_below, script, json, yaml } = Documentation::new(document, title);
+        let page = || Content::Page { plain: page.clone(), below: page_below.clone() };
+        self.files = Some(StaticFiles::default());
+        self.asset("/doc/swagger-ui-init.js", SCRIPT, script.clone())
+            .asset("/doc/doc/swagger-ui-init.js", SCRIPT, script)
+            .answer_with(DOCUMENTATION, page())
+            .answer_with("/doc/index.html", page())
+            .answer_with("/doc/LICENSE", Content::Absent)
+            .asset("/api/spec.json", JSON, json)
+            .asset("/api/spec.yaml", YAML, yaml)
     }
 
     pub fn routes(&self) -> &[Route<T>] {
@@ -136,10 +175,29 @@ impl<T: Send + Sync + 'static> App<T> {
     fn send_asset(&self, call: &Call) -> Option<Answer> {
         let found = find(&self.assets, |asset| (&Method::GET, &asset.pattern), &call.conditions.method, &call.path);
         let (asset, _) = found.ok()??;
+        let (content_type, content) = match &asset.content {
+            Content::Fixed(content_type, body) => (*content_type, body),
+            Content::Page { below, .. } if call.conditions.target.ends_with('/') => (HTML, below),
+            Content::Page { plain, .. } => (HTML, plain),
+            Content::Absent => {
+                let error = Error::http_without_message("NotFoundException", 404, "Not Found");
+                return Some(self.fail(call, Stage::Body, None, new_head(), &error));
+            }
+        };
         let mut head = new_head();
-        head.headers.set_static(CONTENT_TYPE, asset.content_type);
-        let body = send(&call.conditions, &mut head, Some(asset.body.clone()));
+        head.headers.set_static(CONTENT_TYPE, content_type);
+        let body = send(&call.conditions, &mut head, Some(content.clone()));
         Some((head, body))
+    }
+
+    async fn send_file(&self, call: &Call) -> Option<Answer> {
+        let files = self.files.as_ref()?;
+        let path = below(&call.path, DOCUMENTATION)?;
+        let mut head = new_head();
+        Some(match files.send(&call.conditions, &mut head, path).await? {
+            Ok(body) => (head, body),
+            Err(error) => self.fail(call, Stage::Body, None, head, &error),
+        })
     }
 
     fn fail(&self, call: &Call, stage: Stage, route: Option<&Route<T>>, mut head: Head, error: &Error) -> Answer {
@@ -208,7 +266,11 @@ impl<T: Send + Sync + 'static> App<T> {
 
     /// Fails when the body never arrives in full, and answers nothing once the runtime is shutting down.
     pub(super) async fn answer(self: Arc<Self>, call: Call, body: Incoming) -> Result<Option<Answer>, BodyError> {
-        if let Some(answer) = self.send_asset(&call) {
+        let answer = match self.send_asset(&call) {
+            Some(answer) => Some(answer),
+            None => self.send_file(&call).await,
+        };
+        if let Some(answer) = answer {
             tokio::spawn(discard(body, call.is_persistent));
             return Ok(Some(answer));
         }

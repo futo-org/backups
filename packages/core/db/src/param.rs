@@ -1,10 +1,11 @@
 use component::{Error, Result};
-use js_compat::{JsDate, JsValue, number_to_string, stringify};
+use js_compat::{JsDate, JsValue, stringify};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SqlParam {
     Null,
     Text(String),
+    Number(f64),
     Bool(bool),
     Timestamp(JsDate),
     Json(String),
@@ -18,6 +19,7 @@ impl SqlParam {
             JsValue::Null => Ok(Self::Null),
             JsValue::Bool(value) => Ok(Self::Bool(*value)),
             JsValue::Date(value) => Ok(Self::Timestamp(*value)),
+            JsValue::Number(value) => Ok(Self::Number(*value)),
             value => stringify(value).map(Self::Json).ok_or_else(undefined_value),
         }
     }
@@ -82,7 +84,7 @@ impl From<JsDate> for SqlParam {
 
 impl From<f64> for SqlParam {
     fn from(value: f64) -> Self {
-        Self::Text(number_to_string(value))
+        Self::Number(value)
     }
 }
 
@@ -90,7 +92,7 @@ macro_rules! from_integer {
     ($($kind:ty),*) => {$(
         impl From<$kind> for SqlParam {
             fn from(value: $kind) -> Self {
-                Self::Text(value.to_string())
+                Self::Number(value as f64)
             }
         }
     )*};

@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { environments, nestScenarios, scenarios, timeZones } from './scenarios.mjs';
+import { appScenario, environments, nestScenarios, scenarios, timeZones } from './scenarios.mjs';
 import { render } from './wire.mjs';
 
 const local = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -50,7 +50,7 @@ const run = async (script, input, env) => {
   if (child.exitCode !== 0) {
     throw new Error(`${script} failed: ${stderr}`);
   }
-  return { stdout, stderr, pid: child.pid };
+  return { stdout, stderr, pid: child.pid, file };
 };
 
 const normalise = (text, pid) =>
@@ -96,7 +96,7 @@ const renderRequests = (requests, signal, { timing, summary }) => {
   return signal === 'logs' ? texts.sort((left, right) => (key(left) < key(right) ? -1 : 1)) : texts;
 };
 
-const runScenario = async (scenario) => {
+const runScenario = async (scenario, script = 'runner.mjs', settings = {}) => {
   const server = await capture(scenario.responses);
   const urls = {
     OTEL_METRICS: '{origin}/v1/metrics',
@@ -107,7 +107,7 @@ const runScenario = async (scenario) => {
   const env = Object.fromEntries(
     Object.entries(urls).map(([key, value]) => [key, value.replace('{origin}', server.origin)]),
   );
-  const { stdout, stderr, pid } = await run('runner.mjs', { steps: scenario.steps }, env);
+  const { stdout, stderr, pid, file } = await run(script, scenario, { ...settings, ...env });
   server.close();
   const shown = lines(shutdownLast(normalise(stdout, pid)));
   return {
@@ -119,7 +119,15 @@ const runScenario = async (scenario) => {
       logs: renderRequests(server.requests, 'logs', scenario),
       metrics: renderRequests(server.requests, 'metrics', scenario),
     },
+    file,
   };
+};
+
+const runApp = async (scenario) => {
+  const settings = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.startsWith('POSTGRES_')));
+  const { file, ...result } = await runScenario(scenario, 'app.mjs', settings);
+  result.expected.responses = JSON.parse(readFileSync(`${file}.responses`, 'utf8'));
+  return result;
 };
 
 const inBatches = async (items, work) => {
@@ -151,9 +159,13 @@ const only = process.argv.slice(2);
 const wanted = (name) => only.length === 0 || only.includes(name);
 for (const result of await inBatches(
   scenarios.filter(({ name }) => wanted(name)),
-  runScenario,
+  (scenario) => runScenario(scenario),
 )) {
-  write(result.name, result);
+  const { file, ...recorded } = result;
+  write(result.name, recorded);
+}
+if (wanted('app')) {
+  write('app', await runApp(appScenario));
 }
 if (wanted('environments')) {
   write('environments', await inBatches(environments, runEnvironment));

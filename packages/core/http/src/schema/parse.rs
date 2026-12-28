@@ -284,7 +284,7 @@ impl Schema {
             payload.absorb(index as f64, result.issues);
             parsed.push(result.value);
         }
-        payload.value = JsValue::Array(parsed);
+        payload.value = JsValue::Array(parsed.into());
         Ok(payload)
     }
 

@@ -1,3 +1,5 @@
+#![allow(clippy::disallowed_methods)]
+
 //! `node tests/generate/fixtures.mjs` records the fixtures, and
 //! `node tests/generate/fuzz.mjs <seed> <cases per function> [functions]` prints fresh vectors for
 //! `cargo test -p js-compat --release --test vectors -- --ignored --nocapture`. Both need Node 26.15.1.
@@ -176,6 +178,12 @@ fn evaluate(function: &str, input: &[&str]) -> Result<String, String> {
             url.set_search(input[4]);
             url.to_string()
         }
+        "urlSetHash" => {
+            let mut url = JsUrl::parse(text).map_err(|error| fail(&error))?;
+            url.set_hash(input[1]);
+            url.to_string()
+        }
+        "localZone" => optional(js_compat::local_zone_name(text)),
         "searchParams" => {
             let params = UrlSearchParams::parse(text);
             let pairs = params.iter().map(|(key, value)| JsValue::from(vec![key, value])).collect();
@@ -235,6 +243,9 @@ fn matches_the_recorded_vectors() {
     let mut counts = BTreeMap::new();
     for entry in std::fs::read_dir(fixtures).expect("fixtures") {
         let path = entry.expect("entry").path();
+        if path.extension().is_none_or(|extension| extension != "jsonl") {
+            continue;
+        }
         let mut text = Vec::new();
         std::fs::File::open(&path).and_then(|mut file| file.read_to_end(&mut text)).expect("fixture");
         for (function, (total, failed)) in check(&path.display().to_string(), text.trim_ascii_end()) {

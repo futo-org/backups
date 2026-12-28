@@ -14,7 +14,7 @@ html5ever = "0.36"
 js-compat.workspace = true
 regress = "0.12"
 sha2.workspace = true
-stacker = "0.1"
+stacker.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

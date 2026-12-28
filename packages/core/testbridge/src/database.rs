@@ -50,6 +50,7 @@ fn parameter(value: &SqlParam) -> JsValue {
         SqlParam::Null => JsValue::Null,
         SqlParam::Text(text) => text.as_str().into(),
         SqlParam::Json(text) => tagged("$json", text.as_str()),
+        SqlParam::Number(value) => (*value).into(),
         SqlParam::Bool(value) => (*value).into(),
         SqlParam::Timestamp(at) => (*at).into(),
     }
@@ -116,7 +117,7 @@ struct JsSession {
 impl JsSession {
     async fn finish(mut self: Box<Self>, commit: bool) -> Result<()> {
         self.finished = true;
-        let payload = JsValue::Array(vec![(self.id as f64).into(), commit.into()]);
+        let payload = JsValue::Array(vec![(self.id as f64).into(), commit.into()].into());
         let finished = World::current().request("session.end", &payload);
         finished.await.map(|_| ())
     }

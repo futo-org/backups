@@ -7,11 +7,11 @@ use std::time::Duration;
 use component::{Ctx, Level};
 use js_compat::{JsObject, JsValue};
 use support::capture::CaptureServer;
-use support::context::{MapEnv, Recorder, context};
+use support::context::{MapEnv, Recorder, context, environment};
 use support::decode::{Decoded, decode, decode_optional};
 use support::normalise::normalise;
-use support::wire::{Style, render_requests};
-use support::{array, assert_lines, fixture, flag, number, strings, text};
+use support::wire::Style;
+use support::{array, assert_lines, assert_telemetry, fixture, flag, number, strings, text};
 use telemetry::{
     LoggingExceptionFilter, LoggingInterceptor, NestLogger, OtelEnv, Telemetry, WideContextRepository, WideRequest,
 };
@@ -146,11 +146,6 @@ fn wide_request(request: &JsValue) -> WideRequest<'_> {
     }
 }
 
-fn environment(scenario: &JsValue, origin: &str) -> MapEnv {
-    let entries = scenario.get("env").and_then(JsValue::as_object).unwrap().iter();
-    MapEnv(entries.map(|(name, value)| (name, value.as_str().unwrap().replace("{origin}", origin))).collect())
-}
-
 async fn replay(name: &str) {
     let scenario = fixture(name);
     let server = CaptureServer::start(scenario.get("responses")).await;
@@ -164,23 +159,7 @@ async fn replay(name: &str) {
     telemetry.shutdown().await;
 
     let style = Style { timing: flag(&scenario, "timing"), summary: flag(&scenario, "summary") };
-    let requests = server.finish();
-    let expected = scenario.get("expected").unwrap();
-    let (stdout, stderr) = recorder.texts();
-    let mut stdout = normalise(&stdout);
-    if style.summary {
-        stdout = stdout.split_off(stdout.len().saturating_sub(25));
-    }
-    assert_lines(&format!("{name} stdout"), &stdout, &strings(array(expected, "stdout")));
-    assert_lines(&format!("{name} stderr"), &normalise(&stderr), &strings(array(expected, "stderr")));
-    for signal in ["logs", "metrics"] {
-        let actual = render_requests(&requests, signal, style);
-        let expected = array(expected, signal);
-        for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
-            assert_lines(&format!("{name} {signal} request {index}"), actual, &strings(expected.as_array().unwrap()));
-        }
-        assert_eq!(actual.len(), expected.len(), "{name}: number of {signal} requests");
-    }
+    assert_telemetry(name, &recorder, &server.finish(), scenario.get("expected").unwrap(), style);
 }
 
 macro_rules! scenarios {
@@ -194,7 +173,7 @@ macro_rules! scenarios {
 
         #[test]
         fn every_scenario_is_replayed() {
-            let mut known = vec!["environments", "log-burst", "nest", "time-zones", $($name),*];
+            let mut known = vec!["app", "environments", "log-burst", "nest", "time-zones", $($name),*];
             known.sort_unstable();
             let directory = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
             let mut present: Vec<_> = std::fs::read_dir(directory)

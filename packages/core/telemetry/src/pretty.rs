@@ -1,5 +1,5 @@
 use component::EnvSource;
-use js_compat::{JsObject, JsValue, json_parse, number_to_string, stringify_pretty};
+use js_compat::{JsObject, JsValue, deeper, json_parse, number_to_string, stringify_pretty};
 
 use crate::env::{raw, string};
 use crate::local_time::LocalTime;
@@ -140,8 +140,10 @@ fn to_display(value: &JsValue) -> String {
     match value {
         JsValue::Object(_) => "[object Object]".to_owned(),
         JsValue::Array(values) => {
-            let parts: Vec<_> =
-                values.iter().map(|value| if value.is_nullish() { String::new() } else { to_display(value) }).collect();
+            let parts: Vec<_> = values
+                .iter()
+                .map(|value| if value.is_nullish() { String::new() } else { deeper(|| to_display(value)) })
+                .collect();
             parts.join(",")
         }
         JsValue::Date(date) => date.to_iso_string(),

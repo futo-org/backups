@@ -1,15 +1,28 @@
 use std::fmt::Write;
 
 use crate::numbers::write_number;
-use crate::{JsObject, JsValue};
+use crate::value::array_index;
+use crate::{JsError, JsObject, JsValue, deeper};
+
+/// From this many keys on, V8 keeps an object in a hash table.
+const DICTIONARY_KEYS: usize = 128;
 
 pub fn stringify(value: &JsValue) -> Option<String> {
+    stringify_within(value, usize::MAX).ok().flatten()
+}
+
+/// V8 writes plain objects and arrays without recursion, and everything else with a recursion that ends in a
+/// `RangeError` when more than `levels` containers are nested.
+pub fn stringify_within(value: &JsValue, levels: usize) -> Result<Option<String>, JsError> {
     if value.is_undefined() {
-        return None;
+        return Ok(None);
     }
-    let mut out = String::new();
-    write_value(&mut out, value);
-    Some(out)
+    let mut writer = Writer::default();
+    writer.value(value);
+    if writer.is_recursive && writer.deepest > levels {
+        return Err(JsError::range("Maximum call stack size exceeded"));
+    }
+    Ok(Some(writer.out))
 }
 
 pub fn stringify_pretty(value: &JsValue) -> Option<String> {
@@ -31,7 +44,7 @@ fn write_pretty(out: &mut String, value: &JsValue, depth: usize) {
             for (index, value) in values.iter().enumerate() {
                 out.push(if index == 0 { '[' } else { ',' });
                 break_line(out, depth);
-                write_pretty(out, value, depth + 1);
+                deeper(|| write_pretty(out, value, depth + 1));
             }
             break_line(out, depth - 1);
             out.push(']');
@@ -42,51 +55,74 @@ fn write_pretty(out: &mut String, value: &JsValue, depth: usize) {
                 break_line(out, depth);
                 write_string(out, key);
                 out.push_str(": ");
-                write_pretty(out, value, depth + 1);
+                deeper(|| write_pretty(out, value, depth + 1));
             }
             break_line(out, depth - 1);
             out.push('}');
         }
-        value => write_value(out, value),
+        value => out.push_str(&stringify(value).unwrap_or_else(|| "null".to_owned())),
     }
 }
 
-fn write_value(out: &mut String, value: &JsValue) {
-    match value {
-        JsValue::Undefined | JsValue::Null => out.push_str("null"),
-        JsValue::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
-        JsValue::Number(value) if value.is_finite() => write_number(out, *value),
-        JsValue::Number(_) => out.push_str("null"),
-        JsValue::String(value) => write_string(out, value),
-        JsValue::Date(value) => write_string(out, &value.to_iso_string()),
-        JsValue::Array(values) => write_array(out, values),
-        JsValue::Object(object) => write_object(out, object),
-    }
+#[derive(Default)]
+struct Writer {
+    out: String,
+    depth: usize,
+    deepest: usize,
+    is_recursive: bool,
 }
 
-fn write_array(out: &mut String, values: &[JsValue]) {
-    out.push('[');
-    for (index, value) in values.iter().enumerate() {
-        if index > 0 {
-            out.push(',');
+impl Writer {
+    fn value(&mut self, value: &JsValue) {
+        match value {
+            JsValue::Undefined | JsValue::Null => self.out.push_str("null"),
+            JsValue::Bool(value) => self.out.push_str(if *value { "true" } else { "false" }),
+            JsValue::Number(value) if value.is_finite() => write_number(&mut self.out, *value),
+            JsValue::Number(_) => self.out.push_str("null"),
+            JsValue::String(value) => write_string(&mut self.out, value),
+            JsValue::Date(value) => {
+                self.is_recursive = true;
+                write_string(&mut self.out, &value.to_iso_string());
+            }
+            JsValue::Array(values) => self.nested(|writer| writer.array(values)),
+            JsValue::Object(object) => self.nested(|writer| writer.object(object)),
         }
-        write_value(out, value);
     }
-    out.push(']');
-}
 
-fn write_object(out: &mut String, object: &JsObject) {
-    out.push('{');
-    let mut first = true;
-    for (key, value) in object.iter().filter(|(_, value)| !value.is_undefined()) {
-        if !std::mem::take(&mut first) {
-            out.push(',');
-        }
-        write_string(out, key);
-        out.push(':');
-        write_value(out, value);
+    fn nested(&mut self, write: impl FnOnce(&mut Self)) {
+        self.depth += 1;
+        self.deepest = self.deepest.max(self.depth);
+        deeper(|| write(self));
+        self.depth -= 1;
     }
-    out.push('}');
+
+    fn array(&mut self, values: &[JsValue]) {
+        self.out.push('[');
+        for (index, value) in values.iter().enumerate() {
+            if index > 0 {
+                self.out.push(',');
+            }
+            self.value(value);
+        }
+        self.out.push(']');
+    }
+
+    fn object(&mut self, object: &JsObject) {
+        let mut entries = object.iter().peekable();
+        let has_index = entries.peek().is_some_and(|(key, _)| array_index(key).is_some());
+        self.is_recursive |= object.is_bare() || has_index || object.len() >= DICTIONARY_KEYS;
+        self.out.push('{');
+        let mut first = true;
+        for (key, value) in entries.filter(|(_, value)| !value.is_undefined()) {
+            if !std::mem::take(&mut first) {
+                self.out.push(',');
+            }
+            write_string(&mut self.out, key);
+            self.out.push(':');
+            self.value(value);
+        }
+        self.out.push('}');
+    }
 }
 
 fn write_string(out: &mut String, value: &str) {

@@ -8,12 +8,12 @@ use http::header::{CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, EXPECT, TRANS
 use http_body_util::BodyExt;
 use hyper::body::{Body, Incoming};
 use js_compat::qs::{QsCharset, parse_urlencoded_body};
+use js_compat::zlib::{self, InflateError, Inflater};
 use js_compat::{JsObject, JsValue, json_parse_body};
 use tokio::time::timeout;
 
 use super::connection::KEEP_ALIVE_TIMEOUT;
 use super::content_type;
-use super::inflate::{InflateError, Inflater};
 use super::text::{joined, latin1};
 
 const LIMIT: usize = 100 * 1024;
@@ -164,11 +164,11 @@ async fn read_plain(body: &mut Incoming, length: Option<usize>) -> Result<Bytes,
     Err(BodyError::Rejected(too_large()))
 }
 
-async fn read_inflated(body: &mut Incoming, mut inflater: Inflater) -> Result<Bytes, BodyError> {
+async fn read_inflated(body: &mut Incoming, mut inflater: Box<Inflater>) -> Result<Bytes, BodyError> {
     let failed = |error| {
         BodyError::Rejected(match error {
             InflateError::TooLarge => too_large(),
-            InflateError::Corrupt(message) => http_error(400, message).with_class("BadRequestError"),
+            InflateError::Corrupt(corrupt) => http_error(400, corrupt.message).with_class("BadRequestError"),
         })
     };
     while let Some(chunk) = next_chunk(body).await? {
@@ -179,7 +179,7 @@ async fn read_inflated(body: &mut Incoming, mut inflater: Inflater) -> Result<By
 
 enum Source {
     Plain(Option<usize>),
-    Inflated(Inflater),
+    Inflated(Box<Inflater>),
 }
 
 impl Source {
@@ -189,10 +189,16 @@ impl Source {
             let length = headers.get(CONTENT_LENGTH).and_then(|length| length.to_str().ok()?.parse().ok());
             return Ok(Self::Plain(length));
         }
-        Inflater::new(&encoding, LIMIT).map(Self::Inflated).ok_or_else(|| {
-            http_error(415, format!("unsupported content encoding \"{encoding}\""))
-                .with_class("UnsupportedMediaTypeError")
-        })
+        let format = match &*encoding {
+            "deflate" => zlib::Format::Zlib,
+            "gzip" => zlib::Format::Gzip,
+            "br" => zlib::Format::Brotli,
+            _ => {
+                let message = format!("unsupported content encoding \"{encoding}\"");
+                return Err(http_error(415, message).with_class("UnsupportedMediaTypeError"));
+            }
+        };
+        Ok(Self::Inflated(Box::new(Inflater::new(format, LIMIT))))
     }
 
     fn is_declared_too_large(&self) -> bool {

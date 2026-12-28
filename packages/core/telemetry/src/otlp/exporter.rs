@@ -15,6 +15,7 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::{TokioExecutor, TokioTimer};
 use js_compat::JsObject;
 use js_compat::uri::decode_uri_component;
+use js_compat::urls::JsUrl;
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, sleep, timeout};
 
@@ -201,12 +202,9 @@ fn jitter() -> f64 {
 }
 
 fn parse_url(url: &str) -> Option<Uri> {
-    let mut url = url::Url::parse(url).ok()?;
-    url.set_query(None);
-    url.set_fragment(None);
-    let _ = url.set_username("");
-    let _ = url.set_password(None);
-    url.as_str().parse().ok()
+    let url = JsUrl::parse(url).ok()?;
+    let scheme = if url.protocol() == "http:" { "http" } else { "https" };
+    format!("{scheme}://{}{}", url.host(), url.pathname()).parse().ok()
 }
 
 fn network_failure(error: &(dyn std::error::Error + 'static)) -> Response {

@@ -117,6 +117,11 @@ impl JsUrl {
         self.update(|record| record.set_query((!search.is_empty()).then_some(&query)));
     }
 
+    pub fn set_hash(&mut self, hash: &str) {
+        let fragment = without_line_breaks(hash.strip_prefix('#').unwrap_or(hash));
+        self.update(|record| record.set_fragment((!hash.is_empty()).then_some(&fragment)));
+    }
+
     pub fn search_params(&self) -> UrlSearchParams {
         UrlSearchParams::parse(self.search())
     }

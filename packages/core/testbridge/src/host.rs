@@ -120,11 +120,11 @@ fn parse(reference: &str) -> u32 {
 fn call_payload(target: Target, member: &str, arguments: Vec<JsValue>) -> JsValue {
     let target = match target {
         Target::Object(reference) => JsValue::from(reference),
-        Target::Function(reference) => JsValue::Array(vec![reference.into()]),
+        Target::Function(reference) => JsValue::Array(vec![reference.into()].into()),
         Target::Class(class) => class.into(),
         Target::Missing => JsValue::Undefined,
     };
-    JsObject::new().with("target", target).with("member", member).with("arguments", JsValue::Array(arguments)).into()
+    JsObject::new().with("target", target).with("member", member).with("arguments", arguments).into()
 }
 
 struct ImportedStream {
@@ -144,7 +144,8 @@ impl Stream for ImportedStream {
         }
         let (id, reference) = (stream.id, stream.reference);
         let pending = stream.pending.get_or_insert_with(|| {
-            World::current().request("iterator.next", &JsValue::Array(vec![(id as f64).into(), reference.into()]))
+            World::current()
+                .request("iterator.next", &JsValue::Array(vec![(id as f64).into(), reference.into()].into()))
         });
         let step = futures::ready!(pending.as_mut().poll(context));
         stream.pending = None;

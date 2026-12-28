@@ -376,6 +376,10 @@ impl Record {
         self.query = query.map(|query| escaped(query, set));
     }
 
+    pub(crate) fn set_fragment(&mut self, fragment: Option<&str>) {
+        self.fragment = fragment.map(|fragment| escaped(fragment, EscapeSet::Fragment));
+    }
+
     pub(crate) fn origin(&self) -> String {
         if self.scheme == "blob" {
             return Self::parse(&self.path, None)

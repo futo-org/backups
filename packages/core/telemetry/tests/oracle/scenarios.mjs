@@ -70,6 +70,10 @@ const driverErrors = [
   error('TimeoutError'),
   error('AbortedSleep'),
   error('FailedFetch'),
+  error('RefusedAddresses'),
+  error('RefusedConnection'),
+  error('AggregateError', 'several', { errors: [error('Error', 'one', { code: 'E1' }), error('TypeError', 'two')] }),
+  error('AggregateError', 'none', { errors: [] }),
   error('HttpException', 'upstream refused', { status: 422 }),
   error('HttpException', undefined, { status: 409, fields: { message: 'taken', extra: [1] } }),
   error('Error', 'request failed', { cause: error('TimeoutError') }),
@@ -532,3 +536,62 @@ export const timeZones = [
   ':America/Phoenix',
   'Unknown/Zone',
 ];
+
+const item = (digit, fields) => ({ id: `${String(digit).repeat(8)}-0000-4000-8000-000000000000`, ...fields });
+const first = item(1, { name: 'first', price: 12.5, size: '9007199254740993', data: { a: [1, null, 'é'] } });
+const second = item(2, { name: 'second' });
+const send = (method, path, body, headers = { 'x-token': 'customer' }) => ({
+  method,
+  path,
+  headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers },
+  body: typeof body === 'string' || body === undefined ? body : JSON.stringify(body),
+});
+
+export const appScenario = {
+  name: 'app',
+  env: { ...production, OTEL_SERVICE_NAME: 'app', APP_REGION: 'eu' },
+  schema: [
+    'drop table if exists telemetry_app_items',
+    `create table telemetry_app_items (
+      id uuid primary key,
+      name text not null constraint telemetry_app_items_name unique,
+      price numeric,
+      size bigint not null,
+      data jsonb,
+      "createdAt" timestamptz not null default '2026-01-02T03:04:05.678Z'
+    )`,
+  ],
+  requests: [
+    send('GET', '/api/items'),
+    send('POST', '/api/items', first),
+    send('POST', '/api/items', second, {
+      'x-token': 'customer',
+      'x-request-id': 'request-1',
+      'x-sdk-version': '1.2.3',
+      'x-host-app': 'immich',
+      'x-host-version': '3.0',
+    }),
+    send('POST', '/api/items', item(3, { name: 'first' })),
+    send('POST', '/api/items', item(4, {})),
+    send('POST', '/api/items', item(4, { name: 'fourth', size: '9223372036854775808' })),
+    send('GET', '/api/items?unused=1'),
+    send('GET', `/api/items/${first.id}`),
+    send('GET', `/api/items/${item(9).id}`),
+    send('GET', '/api/items/not-a-uuid'),
+    send('DELETE', '/api/items/not-a-uuid'),
+    send('DELETE', `/api/items/${second.id}`),
+    send('POST', '/api/items/replace', [item(5, { name: 'fifth' }), item(6, { name: 'fifth' })]),
+    send('GET', '/api/items'),
+    send('POST', '/api/items/replace', [item(5, { name: 'fifth' }), item(6, { name: 'sixth' })]),
+    send('GET', '/api/items'),
+    send('GET', '/api/items', undefined, {}),
+    send('POST', '/api/items', '{"id": ', { 'x-token': 'customer', 'x-request-id': 'request-2' }),
+    send('POST', '/api/relay', { é: [1.0, 1e21, null] }),
+    send('GET', '/api/refused'),
+    send('GET', '/api/cause'),
+    send('GET', '/api/slow'),
+    send('GET', '/api/environment'),
+    send('GET', '/api/absent?token=1'),
+    send('GET', '/elsewhere'),
+  ],
+};

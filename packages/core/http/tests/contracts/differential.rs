@@ -54,7 +54,7 @@ fn tagged(value: &JsValue) -> JsValue {
 
 fn outcome(schema: &Schema, is_encode: bool, input: JsValue) -> JsValue {
     let result = if is_encode { schema.encode(input) } else { schema.parse(input) };
-    JsValue::Array(match result {
+    JsValue::from(match result {
         Ok(value) => vec![1.0.into(), tagged(&value)],
         Err(ZodError::Issues(issues)) => vec![0.0.into(), issues],
         Err(ZodError::Unidirectional) => vec![2.0.into(), "$ZodEncodeError".into()],

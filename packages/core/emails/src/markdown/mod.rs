@@ -1,9 +1,12 @@
+mod anchored;
 mod block;
 mod inline;
 mod lexer;
 mod render;
 mod rules;
+mod runs;
 mod scan;
+mod text;
 mod token;
 
 use component::Result;

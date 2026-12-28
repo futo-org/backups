@@ -464,9 +464,9 @@ impl ResticCommand {
 
     fn extend(&mut self, name: &'static str, schema: &Schema, values: Vec<JsValue>) -> Result<()> {
         if !self.values.contains_key(name) {
-            self.values.insert(name, JsValue::Array(Vec::new()));
+            self.values.insert(name, JsValue::Array(vec![].into()));
         }
-        let parsed = schema.parse(&JsValue::Array(values))?;
+        let parsed = schema.parse(&values.into())?;
         if let (Some(JsValue::Array(existing)), JsValue::Array(added)) = (self.values.get_mut(name), parsed) {
             existing.extend(added);
         }

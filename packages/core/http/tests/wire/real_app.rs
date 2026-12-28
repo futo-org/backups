@@ -9,7 +9,7 @@ use http_server::server::{App, Next, Pipeline, Reply, Request, Route, ServerEven
 use js_compat::{JsValue, json_parse};
 
 use super::exchange::{Message, exchange, messages, serve};
-use super::fixture::{bytes, lines};
+use super::fixture::{bytes, document, lines};
 use super::nest::as_hyper_writes;
 use super::routing::{list, route, text, without_tag};
 
@@ -120,18 +120,17 @@ fn is_refused_by_hyper(request: &str) -> bool {
     request.lines().next().unwrap_or_default().contains(['<', '"', '#'])
 }
 
-/// The Swagger UI is not part of the port, but the document it shows is.
-fn is_swagger_ui(request: &str) -> bool {
-    request.starts_with("GET /doc") || request.starts_with("GET /api/spec.yaml")
-}
-
 fn app(recorded: &Recorded, table: &[JsValue]) -> App<()> {
     let canned = Canned(Arc::new(recorded.messages.last().cloned().unwrap_or_else(|| panic!("an answer"))));
     let Some(table) = table.iter().find(|table| text(table, "role") == recorded.app) else {
         return App::new(Vec::new(), canned);
     };
     let app = App::new(list(table, "routes").iter().map(route).collect(), canned).prefix("/api");
-    if recorded.app == "api" { app.keep_raw_body() } else { app }
+    match &*recorded.app {
+        "api" => app.keep_raw_body().swagger(document("yucca-api-client"), "yucca API Documentation"),
+        "admin" => app.swagger(document("admin-web"), "yucca admin API Documentation"),
+        _ => app,
+    }
 }
 
 /// The raw batteries once sent to the real applications, replayed on their route tables.
@@ -139,7 +138,7 @@ fn app(recorded: &Recorded, table: &[JsValue]) -> App<()> {
 async fn answers_like_the_real_applications() {
     let table: Vec<_> = lines("routing.jsonl.gz").map(|line| json_parse(&line).unwrap()).collect();
     let recorded: Vec<_> = lines("real-app.jsonl.gz").map(|line| recorded(&line)).collect();
-    let recorded = recorded.iter().filter(|case| !is_refused_by_hyper(&case.request) && !is_swagger_ui(&case.request));
+    let recorded = recorded.iter().filter(|case| !is_refused_by_hyper(&case.request));
     let played = stream::iter(recorded).map(|case| {
         let app = app(case, &table);
         async move {

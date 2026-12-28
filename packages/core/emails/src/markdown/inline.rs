@@ -1,16 +1,17 @@
 use std::sync::LazyLock;
 
 use component::Result;
-use regress::{Match, Regex};
+use regress::Regex;
 
 use super::lexer::{INLINE_FRAME, Lexer, Link, infinite_loop};
 use super::rules::{
     INLINE_ANY_PUNCTUATION, INLINE_AUTOLINK, INLINE_BACKPEDAL, INLINE_BLOCK_SKIP, INLINE_BR, INLINE_CODE,
-    INLINE_DEL_L_DELIM, INLINE_DEL_R_DELIM, INLINE_EM_STRONG_L_DELIM, INLINE_EM_STRONG_R_DELIM_AST,
-    INLINE_EM_STRONG_R_DELIM_UND, INLINE_LINK, INLINE_NOLINK, INLINE_PUNCTUATION, INLINE_REFLINK,
-    INLINE_REFLINK_SEARCH, INLINE_TAG, INLINE_TEXT, INLINE_URL,
+    INLINE_DEL_L_DELIM, INLINE_EM_STRONG_L_DELIM, INLINE_LINK, INLINE_NOLINK, INLINE_PUNCTUATION, INLINE_REFLINK,
+    INLINE_REFLINK_SEARCH, INLINE_TAG, INLINE_URL,
 };
+use super::runs::{Runs, Side};
 use super::scan::{Closing, closing_parenthesis, collapse_spaces, group, unescape};
+use super::text::TextScanner;
 use super::token::InlineToken;
 use crate::js_text::{is_space, take_units, to_lowercase, trim, utf16_len};
 
@@ -19,10 +20,28 @@ static LETTER_OR_NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::with_flags(r"
 /// Stands for half of a surrogate pair, which is neither punctuation nor alphanumeric.
 const ASTRAL: char = '\u{e000}';
 
+struct Delimiters {
+    /// The source with links, code and escapes blanked out, byte for byte.
+    masked: String,
+    asterisks: Runs,
+    underscores: Runs,
+    tildes: Runs,
+}
+
+impl Delimiters {
+    fn new(masked: String) -> Self {
+        let runs = |marker| Runs::find(&masked, marker);
+        Self { asterisks: runs('*'), underscores: runs('_'), tildes: runs('~'), masked }
+    }
+}
+
 struct Cursor<'t> {
     rest: &'t str,
-    /// `rest` with links, code and escapes blanked out, byte for byte.
-    masked: &'t str,
+    offset: usize,
+    delimiters: &'t Delimiters,
+    /// Whether a link can still end after this point.
+    before_parenthesis: bool,
+    starts_url: bool,
     previous: Option<char>,
 }
 
@@ -44,29 +63,6 @@ struct Target<'t> {
     raw: &'t str,
     text: &'t str,
     link: Link,
-}
-
-enum Delimiter {
-    Opening,
-    Closing,
-    Either,
-}
-
-fn delimiter(found: &Match) -> Option<(usize, Delimiter)> {
-    (1..=6).find_map(|index| {
-        let length = found.group(index)?.len();
-        let kind = match index {
-            1 | 2 => Delimiter::Closing,
-            3 | 4 => Delimiter::Opening,
-            _ => Delimiter::Either,
-        };
-        Some((length, kind))
-    })
-}
-
-fn span_end(masked: &str, found: &Match, opening: usize, closing: usize) -> usize {
-    let before = masked[found.range()].chars().next().map_or(0, char::len_utf8);
-    opening + found.start() + before + closing
 }
 
 fn blanked(length: usize) -> String {
@@ -137,11 +133,16 @@ impl Lexer {
     }
 
     pub(super) fn inline_tokens(&mut self, source: &str, tokens: &mut Vec<InlineToken>) -> Result<()> {
-        let masked = self.mask(source);
+        let delimiters = Delimiters::new(self.mask(source));
+        let last_parenthesis = source.rfind(')').unwrap_or_default();
+        let mut scanner = TextScanner::new(source);
         let mut offset = 0;
         let mut previous = None;
         while offset < source.len() {
-            let cursor = Cursor { rest: &source[offset..], masked: &masked[offset..], previous };
+            let before_parenthesis = offset < last_parenthesis;
+            let starts_url = scanner.starts_link(offset);
+            let rest = &source[offset..];
+            let cursor = Cursor { rest, offset, delimiters: &delimiters, before_parenthesis, starts_url, previous };
             previous = None;
             if let Some((length, token)) = self.span(&cursor)? {
                 if length == 0 {
@@ -154,8 +155,7 @@ impl Lexer {
                 }
                 continue;
             }
-            let Some(found) = INLINE_TEXT.find(cursor.rest) else { return Err(infinite_loop(cursor.rest)) };
-            let text = &cursor.rest[found.range()];
+            let text = &source[offset..scanner.end(offset)];
             offset += text.len();
             previous = match text.chars().next_back() {
                 Some('_') => cursor.previous,
@@ -172,15 +172,15 @@ impl Lexer {
         match rest.as_bytes()[0] {
             b'\\' => Ok(escape(rest).or_else(|| line_break(rest))),
             b'<' => Ok(self.tag(rest).or_else(|| autolink(rest))),
-            b'[' | b'!' => self.link_or_reference(rest),
+            b'[' | b'!' => self.link_or_reference(cursor),
             b'*' | b'_' => match self.emphasis(cursor)? {
-                None => Ok(self.url(rest)),
+                None => Ok(self.url(cursor)),
                 span => Ok(span),
             },
             b'`' => Ok(code_span(rest)),
             b'~' => self.strikethrough(cursor),
             b' ' | b'\n' => Ok(line_break(rest)),
-            _ => Ok(self.url(rest)),
+            _ => Ok(self.url(cursor)),
         }
     }
 
@@ -200,8 +200,10 @@ impl Lexer {
         Some((tag.len(), InlineToken::Html { text: tag.to_owned() }))
     }
 
-    fn link_or_reference(&mut self, rest: &str) -> Result<Option<(usize, InlineToken)>> {
-        if let Some(target) = inline_link(rest)
+    fn link_or_reference(&mut self, cursor: &Cursor) -> Result<Option<(usize, InlineToken)>> {
+        let rest = cursor.rest;
+        if cursor.before_parenthesis
+            && let Some(target) = inline_link(rest)
             && let Some(token) = self.output_link(&target)?
         {
             return Ok(Some((target.raw.len(), token)));
@@ -258,10 +260,11 @@ impl Lexer {
         Ok(Some((offset, InlineToken::Strikethrough(tokens))))
     }
 
-    fn url(&self, rest: &str) -> Option<(usize, InlineToken)> {
-        if self.in_link {
+    fn url(&self, cursor: &Cursor) -> Option<(usize, InlineToken)> {
+        if self.in_link || !cursor.starts_url {
             return None;
         }
+        let rest = cursor.rest;
         let found = INLINE_URL.find(rest)?;
         let mut url = &rest[found.range()];
         if found.group(2).is_some() {
@@ -365,22 +368,22 @@ fn emphasis_end(cursor: &Cursor) -> Option<EmphasisEnd> {
     let marker = cursor.rest.as_bytes()[0];
     let width = cursor.rest.bytes().take_while(|byte| *byte == marker).count();
     let inside_run = cursor.previous == Some(char::from(marker));
-    let rule = if marker == b'*' { &INLINE_EM_STRONG_R_DELIM_AST } else { &INLINE_EM_STRONG_R_DELIM_UND };
-    let masked = &cursor.masked[width..];
+    let Delimiters { masked, asterisks, underscores, .. } = cursor.delimiters;
+    let runs = if marker == b'*' { asterisks } else { underscores };
     let mut open = width;
     let mut skipped = 0;
-    for found in rule.find_iter(masked) {
-        let Some((length, kind)) = delimiter(&found) else { continue };
-        match kind {
-            Delimiter::Opening => {
+    for run in runs.after(masked, cursor.offset + width) {
+        let length = run.length;
+        match run.side {
+            Side::Opening => {
                 open += length;
                 continue;
             }
-            Delimiter::Either if !width.is_multiple_of(3) && (width + length).is_multiple_of(3) => {
+            Side::Either if !width.is_multiple_of(3) && (width + length).is_multiple_of(3) => {
                 skipped += length;
                 continue;
             }
-            Delimiter::Either if inside_run => return None,
+            Side::Either if inside_run => return None,
             _ => {}
         }
         if open > length {
@@ -389,7 +392,7 @@ fn emphasis_end(cursor: &Cursor) -> Option<EmphasisEnd> {
         }
         let closing = length.min(open + skipped);
         return Some(EmphasisEnd {
-            offset: span_end(masked, &found, width, closing),
+            offset: run.start - cursor.offset + closing,
             single: !width.min(closing).is_multiple_of(2),
         });
     }
@@ -402,16 +405,15 @@ fn strikethrough_end(cursor: &Cursor) -> Option<(usize, usize)> {
         return None;
     }
     let width = cursor.rest.bytes().take_while(|byte| *byte == b'~').count();
-    let masked = &cursor.masked[width..];
+    let Delimiters { masked, tildes, .. } = cursor.delimiters;
     let mut open = width;
-    for found in INLINE_DEL_R_DELIM.find_iter(masked) {
-        let Some((length, kind)) = delimiter(&found).filter(|(length, _)| *length == width) else { continue };
-        if matches!(kind, Delimiter::Opening) {
-            open += length;
-        } else if open > length {
-            open -= length;
+    for run in tildes.after(masked, cursor.offset + width).iter().filter(|run| run.length == width) {
+        if run.side == Side::Opening {
+            open += width;
+        } else if open > width {
+            open -= width;
         } else {
-            return Some((span_end(masked, &found, width, open), width));
+            return Some((run.start - cursor.offset + open, width));
         }
     }
     None

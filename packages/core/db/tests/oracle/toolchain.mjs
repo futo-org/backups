@@ -92,7 +92,7 @@ export const tag = (value) => {
 
 export const describeError = (error) => {
   const { name, message, code, line, query, parameters, args, types, ...fields } = error;
-  return { class: name, text: String(error), message, code, fields };
+  return { class: name, text: String(error), message, code, fields, order: Object.keys(error) };
 };
 
 export const lines = (vectors) => vectors.map((vector) => `${JSON.stringify(vector)}\n`).join('');

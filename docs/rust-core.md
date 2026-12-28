@@ -7,12 +7,14 @@ container load it through a Node addon, and the desktop apps link it through a C
 
 | Path | Crate | Contents |
 |---|---|---|
-| `packages/core/js-compat` | `js-compat` | JavaScript semantics the wire format depends on: `JsValue`, `JSON.stringify`, V8's `JSON.parse` errors, number and date formatting, UTF-16 strings, `qs`, `cron` 4.4.0, collation, countries, `html-to-text`, `marked` |
+| `packages/core/js-compat` | `js-compat` | JavaScript semantics the wire format depends on: `JsValue`, `JSON.stringify`, V8's `JSON.parse` errors, number and date formatting, UTF-16 strings, `qs`, `cron` 4.4.0, `luxon`, `zlib` errors, WHATWG URLs, collation, countries |
 | `packages/core/component-macros` | `component-macros` | `#[component]`, `#[derive(Model)]`, `#[derive(Row)]` |
 | `packages/core/component` | `component` | `Ctx` and its host seams, `Error`, `Value`, the override lookup used by the test bridge |
 | `packages/core/db` | `db` | `Db`, `SqlParam`, `Row`, transactions, session locks, the Kysely compatible migrator, tokio-postgres and host executors |
-| `packages/core/http` | `http-server` | ordered router, body stage, schema combinators, OpenAPI output, error bodies, response headers |
+| `packages/core/http` | `http-server` | ordered router, body stage, schema combinators, OpenAPI output, error bodies, response headers, the Swagger UI |
 | `packages/core/telemetry` | `telemetry` | pino shaped logger, OTLP logs and metrics |
+| `packages/core/host` | `host` | `Ctx` on a real machine: clock, environment, `fetch` as Node's undici does it, processes, random values, tasks |
+| `packages/core/emails` | `emails` | the transactional templates, campaigns, `marked` 18 and `html-to-text` 10 |
 | `packages/core/shared` | `backups-shared` | rules more than one client uses: connections math, features, connection types, JWT, HKDF, restic arguments and messages, redaction |
 | `packages/core/yucca-api` | `yucca-api` | the API, admin and worker roles and their command-line tools |
 | `packages/core/orchestrator` | `orchestrator` | the backup orchestrator, without a host |
@@ -22,18 +24,31 @@ container load it through a Node addon, and the desktop apps link it through a C
 
 ## Rules
 
-1. **Behaviour is the TypeScript's, including its defects.** An accidental 500 stays a 500. A defect found on the way goes
-   into `docs/rust-core-defects.md`, never into a silent fix.
+1. **Behaviour is the TypeScript's, including its defects.** An accidental 500 stays a 500. A defect found on the way
+   is reported, never silently fixed. This repository is public: a defect that is still live is not described here.
 2. **One TypeScript class is one Rust component**, with the same name, methods, argument order, call order and call count.
    Rust names are the snake_case form. The specs observe all of these.
 3. **No global state** and no direct clock, environment, network, process or OS access in a component. Everything goes
-   through `Ctx`. Clippy's `disallowed-methods` enforces it.
+   through `Ctx`. Clippy's `disallowed-methods` (`packages/core/clippy.toml`) enforces it everywhere but in `host`,
+   `telemetry`, `testbridge`, tests, and the two modules that own sockets: `db::native` and `http_server::server`.
 4. **SQL is the text Kysely emits**, unless a query is not reachable by a spec snapshot and the change is measured to be faster
    with the same result, ordering and errors.
 5. **Numbers that are JavaScript numbers in TypeScript are `f64`.** `int8` columns stay strings until the TypeScript converts them.
 6. **Components never run on a detached clock.** One `setTimeout` is one `Clock::sleep`.
 7. **No comments** that restate code (see `CLAUDE.md`).
 8. A handler runs to completion when the client disconnects.
+
+## Tests
+
+| Command | Compares with |
+|---|---|
+| `cargo test` | fixtures recorded from the original |
+| `cargo test -p db -p telemetry --features db/postgres-tests,telemetry/postgres-tests` | the same, on the server `POSTGRES_*` names. `telemetry/tests/app.rs` runs a whole application |
+| `cargo test -p host --features host/node-tests` | the Node on the `PATH`, live |
+| `node packages/core/testbridge/js/run.mjs` | the original specs, see `packages/core/testbridge/README.md` |
+
+The scripts that record the fixtures are beside the tests, in `tests/oracle` or `tests/generate`. Record again with the
+Node version in `.mise/config.toml` after changing a library they cover, and never edit a fixture by hand.
 
 ## Known differences
 
@@ -46,4 +61,12 @@ Only these are accepted. Anything else is a bug in the port.
 | A database connection lost inside a transaction answers 500 | Node exited with an uncaught exception |
 | Lone UTF-16 surrogates are replaced by U+FFFD | Rust strings cannot hold them |
 | `process.runtime.*` telemetry resource attributes | they describe the runtime |
-
+| Text of TLS protocol errors; HTTP/2 pseudo-header order; byte counts in the socket details of a failed `fetch` | rustls and h2 instead of OpenSSL and nghttp2 |
+| A server certificate without subject alternative names is refused | rustls does not fall back to the common name |
+| `fetch` does not accept `data:` addresses | nothing in the core fetches one |
+| JSON overflows the stack at a slightly different depth than in Node (4,932 levels, Node varies between 4,929 and 4,931); log records are exported down to 1,024 levels | the limit in Node is the size of its stack |
+| `code` of some corrupt Brotli bodies names another block length error | another decoder; the answer to the client is the same |
+| `ETag` and `Last-Modified` of the Swagger UI files are fixed | they were the time of `pnpm install` |
+| A Tailwind class typed as raw HTML in an unfinished tag of a campaign stays a class | the Tailwind compiler is not part of the port |
+| Table tags in an unfinished `<template>` of a campaign | parse5 ignores the template there, the standard does not |
+| The nesting at which a campaign is refused | the limit in Node is the size of its stack |

@@ -1,4 +1,4 @@
-#![allow(dead_code)]
+#![allow(clippy::disallowed_methods, dead_code)]
 
 use std::sync::Arc;
 use std::time::Duration;

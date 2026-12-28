@@ -3,7 +3,8 @@ import { campaigns } from './campaigns.mjs';
 import { randomDocument, randomWrapping } from './documents.mjs';
 import { compileMarkdownEmail, createRandom, digest, emails } from './oracle.mjs';
 
-const [output = new URL('../fixtures/markdown.jsonl', import.meta.url), documents = 340, wrappings = 12, seed = 1] = process.argv.slice(2);
+const [output = new URL('../fixtures/markdown.jsonl', import.meta.url), documents = 460, wrappings = 12, seed = 1] =
+  process.argv.slice(2);
 
 const outcome = async ([input, recipient]) => {
   try {

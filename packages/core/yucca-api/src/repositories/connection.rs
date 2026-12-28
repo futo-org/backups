@@ -2,21 +2,9 @@ use component::{Ctx, Maybe, Model, Rest, Result, Row, SyncCallback, component};
 use db::{Db, FromRow, Sql, SqlParam};
 use js_compat::{JsDate, JsValue};
 
-use crate::repositories::repository::{Repository, RepositoryRepository};
-
-#[derive(Clone, Debug, Model, Row)]
-pub struct Connection {
-    pub id: String,
-    pub user_id: String,
-    #[model(rename = "type")]
-    pub kind: String,
-    pub name: String,
-    pub created_at: JsDate,
-    pub last_seen_at: Option<JsDate>,
-    pub client_name: String,
-    #[model(rest)]
-    pub rest: Rest,
-}
+use crate::repositories::repository::RepositoryRepository;
+use crate::schema::tables::connection::Connection;
+use crate::schema::tables::repository::Repository;
 
 #[derive(Clone, Debug, Model)]
 pub struct NewConnection {

@@ -1,66 +1,11 @@
-use component::{Error, Model, Rest, Result, component};
-use js_compat::{JsDate, JsObject};
+use component::{Error, Result, component};
 
+use crate::dto::api::auth::AuthDto;
+use crate::dto::api::session::{
+    SessionKind, UserSession, UserSessionConnection, UserSessionListResponse, UserSessionRevokeOthersResponse,
+};
 use crate::repositories::session::{SessionActivity, SessionRepository};
-
-#[derive(Clone, Debug, Model)]
-pub struct AuthDto {
-    pub id: String,
-    pub name: String,
-    pub email: String,
-    pub session_id: Option<String>,
-    pub api_token_id: Option<String>,
-    pub scopes: Option<Vec<String>>,
-    pub connection_id: Option<String>,
-    pub features: JsObject,
-    #[model(rest)]
-    pub rest: Rest,
-}
-
-#[derive(Clone, Copy, Debug, Model, PartialEq)]
-pub enum SessionKind {
-    Web,
-    Device,
-}
-
-#[derive(Clone, Debug, Model)]
-pub struct UserSessionConnection {
-    pub id: String,
-    pub name: String,
-    #[model(rename = "type")]
-    pub kind: String,
-}
-
-#[derive(Clone, Debug, Model)]
-pub struct UserSession {
-    pub id: String,
-    pub created_at: Option<JsDate>,
-    pub last_seen_at: Option<JsDate>,
-    pub last_seen_ip: Option<String>,
-    pub user_agent: Option<String>,
-    pub kind: Option<SessionKind>,
-    pub current: bool,
-    pub connection: Option<UserSessionConnection>,
-    #[model(rest)]
-    pub rest: Rest,
-}
-
-#[derive(Clone, Debug, Model)]
-pub struct UserSessionListResponse {
-    pub sessions: Vec<UserSession>,
-}
-
-#[derive(Clone, Debug, Model)]
-pub struct UserSessionRevokeOthersResponse {
-    pub revoked: f64,
-}
-
-pub fn require_session(auth: &AuthDto) -> Result<&str> {
-    match auth.session_id.as_deref() {
-        Some(session_id) if !session_id.is_empty() => Ok(session_id),
-        _ => Err(Error::forbidden("Sign in to do this; an API token cannot")),
-    }
-}
+use crate::utils::api_token::require_session;
 
 fn describe(row: SessionActivity, current: Option<&str>) -> UserSession {
     let connection = match (row.connection_id, row.connection_name, row.connection_type) {

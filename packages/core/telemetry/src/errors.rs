@@ -101,8 +101,16 @@ pub(crate) fn http_options(error: &Error) -> JsValue {
     }
 }
 
+pub(crate) fn is_aggregate(error: &Error) -> bool {
+    error.is("AggregateError") || !error.errors().is_empty()
+}
+
 pub(crate) fn stack(error: &Error) -> String {
     match (error_name(error), error.message()) {
+        (name, "") if !error.errors().is_empty() => match error.code() {
+            Some(code) => format!("{name} [{code}]: "),
+            None => name.to_owned(),
+        },
         (name, "") => name.to_owned(),
         (name, message) => format!("{name}: {message}"),
     }
@@ -184,8 +192,8 @@ fn serialize_error(error: &Error) -> JsObject {
         .with("type", constructor_name(error))
         .with("message", messages.join(": "))
         .with("stack", stacks.join(CAUSED_BY));
-    if let Some(errors) = error.fields().get("errors").and_then(JsValue::as_array) {
-        serialized.insert("aggregateErrors", errors.iter().map(serialize_value).collect::<Vec<_>>());
+    if let Some(errors) = aggregate_errors(error) {
+        serialized.insert("aggregateErrors", errors);
     }
     let mut own = own_properties(error);
     if error.cause().is_some() {
@@ -194,6 +202,13 @@ fn serialize_error(error: &Error) -> JsObject {
     copy_properties(&mut serialized, &own);
     copy_properties(&mut serialized, &dom_exception_properties(error));
     serialized
+}
+
+fn aggregate_errors(error: &Error) -> Option<Vec<JsValue>> {
+    if is_aggregate(error) {
+        return Some(error.errors().iter().map(|error| serialize_error(error).into()).collect());
+    }
+    Some(error.fields().get("errors")?.as_array()?.iter().map(serialize_value).collect())
 }
 
 fn copy_properties(serialized: &mut JsObject, own: &JsObject) {

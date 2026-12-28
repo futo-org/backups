@@ -1,0 +1,57 @@
+[package]
+name = "host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[features]
+# These tests run Node, which has to be on the PATH.
+node-tests = []
+
+[dependencies]
+async-trait.workspace = true
+bytes.workspace = true
+component.workspace = true
+dns-lookup = "4"
+futures.workspace = true
+gethostname = "1"
+getrandom = "0.4"
+h2 = "0.4"
+http.workspace = true
+indexmap.workspace = true
+js-compat = { workspace = true, features = ["zlib"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+socket2 = "0.6"
+tokio.workspace = true
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
+webpki-roots = "1"
+x509-parser = "0.18"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(not(unix))'.dependencies]
+iana-time-zone = "0.1"
+
+[dev-dependencies]
+flate2 = "1"
+rcgen = "0.14"
+tempfile = "3"
+time = "0.3"
+
+[[test]]
+name = "secure"
+required-features = ["node-tests"]
+
+[[test]]
+name = "processes"
+required-features = ["node-tests"]
+
+[[test]]
+name = "system"
+required-features = ["node-tests"]
+
+[lints.clippy]
+disallowed_methods = "allow"

@@ -13,6 +13,7 @@ const { values: options, positionals } = parseArgs({
     package: { type: 'string', default: 'packages/yucca-api' },
     suite: { type: 'string', default: 'unit' },
     only: { type: 'string' },
+    except: { type: 'string' },
     sabotage: { type: 'string' },
     features: { type: 'string' },
     'no-build': { type: 'boolean', default: false },
@@ -104,7 +105,9 @@ const shimRoot = path.join(output, `${lane}-shims`);
 const planFile = path.join(output, `${lane}-plan.json`);
 const configFile = path.join(output, `${lane}-jest.json`);
 const journalFile = path.join(output, `${lane}.log`);
-const only = options['no-redirects'] ? [] : options.only?.split(',');
+const excluded = options.except?.split(',') ?? [];
+const included = options.only?.split(',') ?? Object.values(entry.redirects).flat();
+const only = options['no-redirects'] ? [] : included.filter((name) => !excluded.includes(name));
 const redirects = writeShims({
   entry,
   packageRoot,

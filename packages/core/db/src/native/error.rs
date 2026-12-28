@@ -1,7 +1,11 @@
+use std::io::ErrorKind;
+
 use component::Error;
+use host::stream_error;
+use js_compat::JsValue;
 use tokio_postgres::error::{DbError, ErrorPosition, Severity};
 
-pub const CONNECTION_CLOSED: &str = "CONNECTION_CLOSED";
+const CONNECTION_CLOSED: &str = "CONNECTION_CLOSED";
 
 pub fn from_server(error: &DbError) -> Error {
     let owned = |value: Option<&str>| value.map(str::to_owned);
@@ -14,6 +18,7 @@ pub fn from_server(error: &DbError) -> Error {
     [
         ("severity_local", Some(error.severity().to_owned())),
         ("severity", error.parsed_severity().map(|severity| severity.to_string())),
+        ("code", Some(error.code().code().to_owned())),
         ("detail", owned(error.detail())),
         ("hint", owned(error.hint())),
         ("position", position),
@@ -38,24 +43,29 @@ pub fn from_server(error: &DbError) -> Error {
 
 pub fn from_query(error: &tokio_postgres::Error, address: &Address) -> Error {
     match error.as_db_error() {
-        Some(server) if !matches!(server.parsed_severity(), Some(Severity::Fatal | Severity::Panic)) => {
-            from_server(server)
-        }
-        Some(_) => address.closed(CONNECTION_CLOSED),
-        None if error.is_closed() || io_error(error).is_some() => address.closed(CONNECTION_CLOSED),
-        None => refused_parameter(error).unwrap_or_else(|| Error::plain(describe(error))),
+        Some(server) if !is_fatal(server) => from_server(server),
+        Some(_) => address.closed(),
+        None if error.is_closed() => address.closed(),
+        None => io_error(error)
+            .map(|cause| address.interrupted(cause))
+            .or_else(|| refused_parameter(error))
+            .unwrap_or_else(|| Error::plain(describe(error))),
     }
 }
 
 pub fn from_connect(error: &tokio_postgres::Error, address: &Address) -> Error {
-    if let Some(server) = error.as_db_error() {
-        return from_server(server);
+    match error.as_db_error() {
+        Some(server) => from_server(server),
+        None => from_query(error, address),
     }
-    match io_error(error) {
-        Some(cause) => address.unreachable(cause),
-        None if error.is_closed() => address.closed(CONNECTION_CLOSED),
-        None => Error::plain(describe(error)),
-    }
+}
+
+pub fn ends_connection(error: &tokio_postgres::Error) -> bool {
+    error.is_closed() || io_error(error).is_some() || error.as_db_error().is_some_and(is_fatal)
+}
+
+fn is_fatal(error: &DbError) -> bool {
+    matches!(error.parsed_severity(), Some(Severity::Fatal | Severity::Panic))
 }
 
 pub struct Address {
@@ -64,25 +74,30 @@ pub struct Address {
 }
 
 impl Address {
-    pub fn closed(&self, code: &str) -> Error {
-        Error::plain(format!("write {code} {}:{}", self.host, self.port)).with_code(code)
+    /// Once the socket is gone postgres.js reads the address from its options, where the host and the port are lists.
+    pub fn closed(&self) -> Error {
+        let listed = |value: JsValue| vec![value];
+        self.failure(CONNECTION_CLOSED, listed(self.host.as_str().into()), listed(self.port.into()))
     }
 
-    fn unreachable(&self, cause: &std::io::Error) -> Error {
-        use std::io::ErrorKind;
+    pub fn timed_out(&self) -> Error {
+        self.failure("CONNECT_TIMEOUT", self.host.as_str(), self.port)
+    }
 
-        let code = match cause.kind() {
-            ErrorKind::TimedOut => return self.closed("CONNECT_TIMEOUT"),
-            ErrorKind::ConnectionRefused => "ECONNREFUSED",
-            ErrorKind::ConnectionReset => "ECONNRESET",
-            ErrorKind::HostUnreachable => "EHOSTUNREACH",
-            ErrorKind::NetworkUnreachable => "ENETUNREACH",
-            _ if cause.raw_os_error().is_none() => {
-                return Error::plain(format!("getaddrinfo ENOTFOUND {}", self.host)).with_code("ENOTFOUND");
-            }
-            _ => return Error::plain(cause.to_string()),
-        };
-        Error::plain(format!("connect {code} {}:{}", self.host, self.port)).with_code(code)
+    fn failure(&self, code: &str, address: impl Into<JsValue>, port: impl Into<JsValue>) -> Error {
+        Error::plain(format!("write {code} {}:{}", self.host, self.port))
+            .with_code(code)
+            .with_field("code", code)
+            .with_field("errno", code)
+            .with_field("address", address)
+            .with_field("port", port)
+    }
+
+    pub fn interrupted(&self, cause: &std::io::Error) -> Error {
+        if cause.raw_os_error().is_none() {
+            return self.closed();
+        }
+        stream_error(cause, if cause.kind() == ErrorKind::BrokenPipe { "write" } else { "read" })
     }
 }
 
@@ -90,7 +105,7 @@ fn refused_parameter(error: &tokio_postgres::Error) -> Option<Error> {
     std::error::Error::source(error)?.downcast_ref().cloned()
 }
 
-fn io_error(error: &tokio_postgres::Error) -> Option<&std::io::Error> {
+pub fn io_error(error: &tokio_postgres::Error) -> Option<&std::io::Error> {
     std::error::Error::source(error)?.downcast_ref()
 }
 

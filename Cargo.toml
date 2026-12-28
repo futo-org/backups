@@ -6,6 +6,7 @@ members = [
   "packages/core/db",
   "packages/core/desktop",
   "packages/core/emails",
+  "packages/core/host",
   "packages/core/http",
   "packages/core/js-compat",
   "packages/core/orchestrator",
@@ -29,6 +30,7 @@ component = { path = "packages/core/component" }
 component-macros = { path = "packages/core/component-macros" }
 db = { path = "packages/core/db" }
 emails = { path = "packages/core/emails" }
+host = { path = "packages/core/host" }
 http-server = { path = "packages/core/http" }
 js-compat = { path = "packages/core/js-compat" }
 orchestrator = { path = "packages/core/orchestrator" }
@@ -46,7 +48,7 @@ indexmap = { version = "2", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
-thiserror = "2"
+stacker = "0.1"
 tokio = { version = "1", features = ["full"] }
 tokio-postgres = "0.7"
 tokio-util = "0.7"

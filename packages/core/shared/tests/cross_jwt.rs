@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 #![cfg(feature = "server")]
 
 mod support;

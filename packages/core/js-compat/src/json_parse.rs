@@ -1,11 +1,7 @@
 use std::borrow::Cow;
 
 use crate::utf16::{len, offset, substring};
-use crate::{JsError, JsObject, JsValue};
-
-/// Containers nested deeper than this parse as empty ones, so that recursive code over the result cannot
-/// exhaust the stack.
-pub const MAX_DEPTH: usize = 1024;
+use crate::{JsArray, JsError, JsObject, JsValue};
 
 /// `JSON.parse(text)`, with V8's error messages.
 pub fn json_parse(text: &str) -> Result<JsValue, JsError> {
@@ -56,7 +52,7 @@ impl Parser<'_> {
                     self.at += 1;
                     if self.peek() == Some(b']') {
                         self.at += 1;
-                        JsValue::Array(Vec::new())
+                        JsValue::Array(JsArray::default())
                     } else {
                         open.push(Container::Array(Vec::new()));
                         continue;
@@ -65,7 +61,6 @@ impl Parser<'_> {
                 _ => self.scalar()?,
             };
             loop {
-                let depth = open.len();
                 let Some(container) = open.last_mut() else {
                     return match self.peek() {
                         None => Ok(value),
@@ -82,7 +77,7 @@ impl Parser<'_> {
                             }
                             Some(b']') => {
                                 self.at += 1;
-                                value = JsValue::Array(bounded(depth, std::mem::take(values)));
+                                value = JsValue::Array(std::mem::take(values).into());
                             }
                             _ => return Err(self.positioned("Expected ',' or ']' after array element in JSON")),
                         }
@@ -97,7 +92,7 @@ impl Parser<'_> {
                             }
                             Some(b'}') => {
                                 self.at += 1;
-                                value = JsValue::Object(bounded(depth, std::mem::take(object)));
+                                value = JsValue::Object(std::mem::take(object));
                             }
                             _ => return Err(self.positioned("Expected ',' or '}' after property value in JSON")),
                         }
@@ -307,8 +302,4 @@ impl Parser<'_> {
         };
         JsError::syntax(format!("Unexpected token '{token}', {before}\"{excerpt}\"{after} is not valid JSON"))
     }
-}
-
-fn bounded<T: Default>(depth: usize, container: T) -> T {
-    if depth > MAX_DEPTH { T::default() } else { container }
 }

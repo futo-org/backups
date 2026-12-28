@@ -33,6 +33,15 @@ const transactions = [
   { name: 'retries until the deadlock is gone', statements: ['select 1', raiseUntil(3)], retryDeadlocks: true },
   { name: 'does not retry a serialization failure', statements: [raise('40001')], retryDeadlocks: true },
   { name: 'does not retry a thrown error', statements: ['select 1'], throws: 'boom', retryDeadlocks: true },
+  { name: 'retries a thrown deadlock error', statements: [], throws: 'boom', code: '40P01', retryDeadlocks: true },
+  {
+    name: 'does not retry a thrown object that is no error',
+    statements: [],
+    throws: 'boom',
+    code: '40P01',
+    isPlainObject: true,
+    retryDeadlocks: true,
+  },
   { name: 'reports a failed commit', statements: ['insert into oracle_sessions.children values (1)'] },
   {
     name: 'retries a deadlock at commit',
@@ -82,7 +91,7 @@ const observe = async (operation) => {
 };
 
 const operation =
-  ({ statements, throws, swallows, concurrent }, calls) =>
+  ({ statements, throws, code, isPlainObject, swallows, concurrent }, calls) =>
   async (target) => {
     calls.count++;
     if (concurrent) {
@@ -93,7 +102,7 @@ const operation =
       await (swallows ? run(target, sql).catch(() => {}) : run(target, sql));
     }
     if (throws) {
-      throw new Error(throws);
+      throw isPlainObject ? { message: throws, code } : Object.assign(new Error(throws), code && { code });
     }
     return calls.count;
   };

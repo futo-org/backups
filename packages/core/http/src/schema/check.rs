@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use js_compat::urls::JsUrl;
 use js_compat::{JsObject, JsValue, utf16};
-use url::Url;
 
 use super::issue::{Flow, Issue};
 use super::pattern::Pattern;
@@ -275,15 +275,15 @@ impl Check {
         if http_only && !patterns::starts_like_http(trimmed) {
             return self.raise(issues, value, fields().with("note", "Invalid URL format"));
         }
-        let Ok(url) = Url::parse(trimmed) else {
+        let Ok(url) = JsUrl::parse(trimmed) else {
             return self.raise(issues, value, fields());
         };
         if http_only {
-            if !patterns::is_domain(url.host_str().unwrap_or_default()) {
+            if !patterns::is_domain(url.hostname()) {
                 let fields = fields().with("note", "Invalid hostname").with("pattern", patterns::DOMAIN);
                 self.raise(issues, value, fields);
             }
-            if !matches!(url.scheme(), "http" | "https") {
+            if !matches!(url.protocol(), "http:" | "https:") {
                 let fields = fields().with("note", "Invalid protocol").with("pattern", patterns::HTTP_PROTOCOL);
                 self.raise(issues, value, fields);
             }

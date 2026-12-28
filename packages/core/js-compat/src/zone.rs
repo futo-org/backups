@@ -2,6 +2,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use crate::JsDate;
+use crate::tables::LOCAL_ZONES;
 
 /// Names ICU accepts that the IANA database does not have, with the zone whose rules they follow.
 const ICU_ONLY: [(&str, &str); 34] = [
@@ -52,6 +53,19 @@ const SYSTEM_V: [(&str, &str); 6] = [
 
 /// The start of the year 9000. Later instants are looked up a whole number of 400-year cycles earlier.
 const LAST_SECOND: i64 = 221_845_392_000;
+
+/// The name `Intl` gives the local time zone when the environment variable `TZ` has this value, if it has one.
+pub fn local_zone_name(variable: &str) -> Option<&str> {
+    if variable.is_empty() {
+        return Some("Etc/Unknown");
+    }
+    let name = variable.strip_prefix(':').unwrap_or(variable);
+    let name = ["posix/", "right/"].iter().find_map(|prefix| name.strip_prefix(prefix)).unwrap_or(name);
+    if let Ok(index) = LOCAL_ZONES.binary_search_by_key(&name, |(alias, _)| alias) {
+        return Some(LOCAL_ZONES[index].1);
+    }
+    jiff_tzdb::get(name).map(|(known, _)| known).filter(|known| *known == name)
+}
 
 #[derive(Clone, Debug)]
 pub struct Zone {

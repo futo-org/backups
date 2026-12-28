@@ -1,26 +1,14 @@
-use std::cell::RefCell;
-use std::sync::LazyLock;
-
 use component::Result;
 use js_compat::uri::encode_uri_component;
-use regress::{Match, Regex};
 use sha2::{Digest, Sha256};
 
 use crate::components::{SUPPORT_URL, page};
 use crate::dom::Dom;
-use crate::js_text::trim;
+use crate::js_text::{is_space, trim};
 use crate::markdown::{class, escape_html, to_email_html};
 use crate::plain_text::to_plain_text;
 use crate::props::RenderedEmail;
 use crate::serialize::{inline_styles, serialize};
-
-static VARIABLE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\{\{\s*(name|email|inviteCode|inviteUrl)\s*(?:\|([^}]*))?\}\}").expect("the variable syntax compiles")
-});
-
-static INVITE_VARIABLE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\{\{\s*(?:inviteCode|inviteUrl)\s*(?:\|[^}]*)?\}\}").expect("the variable syntax compiles")
-});
 
 const RAW_URL_SCHEME: &str = "https://";
 
@@ -60,18 +48,58 @@ struct Slot {
     fallback: String,
 }
 
-impl Slot {
-    fn parse(source: &str, found: &Match) -> Self {
-        let capture = |index| found.group(index).map_or("", |range| &source[range]);
-        let variable = match capture(1) {
-            "name" => Variable::Name,
-            "email" => Variable::Email,
-            "inviteCode" => Variable::InviteCode,
-            _ => Variable::InviteUrl,
-        };
-        Self { variable, fallback: trim(capture(2)).to_owned() }
-    }
+struct FoundSlot<'t> {
+    start: usize,
+    end: usize,
+    variable: Variable,
+    fallback: &'t str,
+}
 
+impl FoundSlot<'_> {
+    fn slot(&self) -> Slot {
+        Slot { variable: self.variable, fallback: self.fallback.to_owned() }
+    }
+}
+
+const NAMES: [(&str, Variable); 4] = [
+    ("name", Variable::Name),
+    ("email", Variable::Email),
+    ("inviteCode", Variable::InviteCode),
+    ("inviteUrl", Variable::InviteUrl),
+];
+
+/// `{{ name }}` or `{{ name | fallback }}`, where the fallback goes on to the first closing brace.
+fn slot_at(source: &str, start: usize) -> Option<FoundSlot<'_>> {
+    let after = source[start..].strip_prefix("{{")?.trim_start_matches(is_space);
+    let (variable, after) =
+        NAMES.into_iter().find_map(|(name, variable)| Some((variable, after.strip_prefix(name)?)))?;
+    let after = after.trim_start_matches(is_space);
+    let (fallback, after) = match after.strip_prefix('|') {
+        Some(fallback) => fallback.split_at(fallback.find('}')?),
+        None => ("", after),
+    };
+    let after = after.strip_prefix("}}")?;
+    Some(FoundSlot { start, end: source.len() - after.len(), variable, fallback: trim(fallback) })
+}
+
+fn find_slot(source: &str, from: usize) -> Option<FoundSlot<'_>> {
+    let starts = source[from..].match_indices('{');
+    starts.filter_map(|(offset, _)| slot_at(source, from + offset)).next()
+}
+
+fn replace_slots(source: &str, mut replacement: impl FnMut(FoundSlot) -> String) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut copied = 0;
+    while let Some(found) = find_slot(source, copied) {
+        out.push_str(&source[copied..found.start]);
+        copied = found.end;
+        out.push_str(&replacement(found));
+    }
+    out.push_str(&source[copied..]);
+    out
+}
+
+impl Slot {
     fn resolve<'v>(&'v self, variables: &'v EmailVariables) -> &'v str {
         let value = match self.variable {
             Variable::Name => &variables.name,
@@ -84,14 +112,14 @@ impl Slot {
 }
 
 pub fn uses_invite_variables(input: &MarkdownEmailInput) -> bool {
-    [Some(&input.subject), Some(&input.markdown), input.preview.as_ref()]
-        .into_iter()
-        .flatten()
-        .any(|source| INVITE_VARIABLE.find(source).is_some())
+    [Some(&input.subject), Some(&input.markdown), input.preview.as_ref()].into_iter().flatten().any(|source| {
+        let mut slots = source.match_indices('{').filter_map(|(start, _)| slot_at(source, start));
+        slots.any(|slot| matches!(slot.variable, Variable::InviteCode | Variable::InviteUrl))
+    })
 }
 
 pub fn fill_email_variables(template: &str, variables: &EmailVariables) -> String {
-    VARIABLE.replace_all_with(template, |found| Slot::parse(template, found).resolve(variables).to_owned())
+    replace_slots(template, |found| found.slot().resolve(variables).to_owned())
 }
 
 /// Variables become alphanumeric tokens that survive Markdown, URL encoding and upper-casing. The original
@@ -109,11 +137,9 @@ impl Tokens {
     }
 
     fn insert(&mut self, source: &str) -> String {
-        let slots = RefCell::new(&mut self.slots);
-        VARIABLE.replace_all_with(source, |found| {
-            let mut slots = slots.borrow_mut();
-            slots.push(Slot::parse(source, found));
-            format!("{}t{}x", self.namespace, slots.len() - 1)
+        replace_slots(source, |found| {
+            self.slots.push(found.slot());
+            format!("{}t{}x", self.namespace, self.slots.len() - 1)
         })
     }
 
@@ -315,10 +341,11 @@ pub fn compile_markdown_email(input: &MarkdownEmailInput) -> Result<MarkdownEmai
 
     let mut dom = Dom::parse(&page.into_html());
     inline_styles(&mut dom);
+    let html = serialize(&dom);
     Ok(MarkdownEmailTemplate {
         subject: input.subject.clone(),
-        html: tokens.segment(&serialize(&dom)),
-        text: tokens.segment(&to_plain_text(&dom)),
+        text: tokens.segment(&to_plain_text(&html)?),
+        html: tokens.segment(&html),
         slots: tokens.slots,
     })
 }

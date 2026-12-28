@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use component::model::{UNDEFINED_DATE, UNDEFINED_NUMBER, UNDEFINED_TEXT};
-use js_compat::{JsDate, JsObject, JsValue, Origin, json_parse, stringify};
+use js_compat::{JsDate, JsObject, JsValue, Origin, deeper, json_parse, stringify};
 
 const UNDEFINED: &str = "{\"$undef\":1}";
 const TAGS: [&str; 7] = ["$big", "$bytes", "$url", "$map", "$set", "$err", "$json"];
@@ -60,7 +60,7 @@ fn write_array(out: &mut String, values: &[JsValue]) {
         if index > 0 {
             out.push(',');
         }
-        write_value(out, value);
+        deeper(|| write_value(out, value));
     }
     out.push(']');
 }
@@ -81,7 +81,7 @@ fn write_object(out: &mut String, object: &JsObject) {
             false => write_string(out, key),
         }
         out.push(':');
-        write_value(out, value);
+        deeper(|| write_value(out, value));
     }
     out.push('}');
 }
@@ -95,17 +95,17 @@ pub fn decode(text: &str) -> JsValue {
 
 pub fn decode_all(text: &str) -> Vec<JsValue> {
     match decode(text) {
-        JsValue::Array(values) => values,
+        JsValue::Array(values) => values.into_vec(),
         value => vec![value],
     }
 }
 
 fn resolve(value: JsValue) -> JsValue {
-    match value {
+    deeper(|| match value {
         JsValue::Array(values) => JsValue::Array(values.into_iter().map(resolve).collect()),
         JsValue::Object(object) => resolve_object(object),
         value => value,
-    }
+    })
 }
 
 fn unescape(key: String) -> String {

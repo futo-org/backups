@@ -238,7 +238,7 @@ fn run(command: &ResticCommand, chunks: &[JsValue]) -> JsObject {
         }
         outcome = outcome.map(|_| match format {
             OutputFormat::JsonLines => events.clone().into(),
-            _ => events.last().cloned().unwrap_or(JsValue::Array(Vec::new())),
+            _ => events.last().cloned().unwrap_or(JsValue::Array(vec![].into())),
         });
     } else {
         outcome = command.parse_output(&chunks.iter().map(text).collect::<String>());

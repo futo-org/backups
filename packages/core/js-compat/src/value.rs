@@ -1,6 +1,8 @@
+use std::fmt;
+
 use indexmap::IndexMap;
 
-use crate::{JsDate, Origin};
+use crate::{JsArray, JsDate, Origin, deeper};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum JsValue {
@@ -11,12 +13,40 @@ pub enum JsValue {
     Number(f64),
     String(String),
     Date(JsDate),
-    Array(Vec<JsValue>),
+    Array(JsArray),
     Object(JsObject),
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct JsObject(IndexMap<String, JsValue>, Origin);
+#[derive(Default)]
+pub struct JsObject {
+    entries: IndexMap<String, JsValue>,
+    origin: Origin,
+    is_bare: bool,
+}
+
+impl Clone for JsObject {
+    fn clone(&self) -> Self {
+        deeper(|| Self { entries: self.entries.clone(), origin: self.origin, is_bare: self.is_bare })
+    }
+}
+
+impl PartialEq for JsObject {
+    fn eq(&self, other: &Self) -> bool {
+        deeper(|| self.entries == other.entries)
+    }
+}
+
+impl fmt::Debug for JsObject {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        deeper(|| self.entries.fmt(formatter))
+    }
+}
+
+impl Drop for JsObject {
+    fn drop(&mut self) {
+        deeper(|| self.entries.clear());
+    }
+}
 
 pub(crate) fn array_index(key: &str) -> Option<u32> {
     let canonical = key == "0" || (!key.starts_with('0') && key.bytes().all(|byte| byte.is_ascii_digit()));
@@ -28,9 +58,20 @@ impl JsObject {
         Self::default()
     }
 
+    /// An object without a prototype, as `Object.create(null)` makes it.
+    pub fn bare() -> Self {
+        let mut object = Self::default();
+        object.is_bare = true;
+        object
+    }
+
+    pub fn is_bare(&self) -> bool {
+        self.is_bare
+    }
+
     pub fn insert(&mut self, key: impl Into<String>, value: impl Into<JsValue>) -> Option<JsValue> {
-        self.1 = Origin::default();
-        self.0.insert(key.into(), value.into())
+        self.origin = Origin::default();
+        self.entries.insert(key.into(), value.into())
     }
 
     pub fn with(mut self, key: impl Into<String>, value: impl Into<JsValue>) -> Self {
@@ -39,62 +80,64 @@ impl JsObject {
     }
 
     pub fn origin(&self) -> Origin {
-        self.1
+        self.origin
     }
 
     pub fn with_origin(mut self, origin: Origin) -> Self {
-        self.1 = origin;
+        self.origin = origin;
         self
     }
 
     pub fn get(&self, key: &str) -> Option<&JsValue> {
-        self.0.get(key)
+        self.entries.get(key)
     }
 
     pub fn get_mut(&mut self, key: &str) -> Option<&mut JsValue> {
-        self.1 = Origin::default();
-        self.0.get_mut(key)
+        self.origin = Origin::default();
+        self.entries.get_mut(key)
     }
 
     pub fn remove(&mut self, key: &str) -> Option<JsValue> {
-        self.1 = Origin::default();
-        self.0.shift_remove(key)
+        self.origin = Origin::default();
+        self.entries.shift_remove(key)
     }
 
     pub fn contains_key(&self, key: &str) -> bool {
-        self.0.contains_key(key)
+        self.entries.contains_key(key)
     }
 
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.entries.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.entries.is_empty()
     }
 
     pub fn extend(&mut self, other: JsObject) {
-        self.1 = Origin::default();
-        self.0.extend(other.0);
+        self.origin = Origin::default();
+        self.entries.extend(other.into_entries());
     }
 
-    pub fn into_entries(self) -> impl Iterator<Item = (String, JsValue)> {
-        self.0.into_iter()
+    pub fn into_entries(mut self) -> impl Iterator<Item = (String, JsValue)> {
+        std::mem::take(&mut self.entries).into_iter()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &JsValue)> {
         let mut indexed: Vec<_> =
-            self.0.iter().filter_map(|(key, value)| Some((array_index(key)?, key, value))).collect();
+            self.entries.iter().filter_map(|(key, value)| Some((array_index(key)?, key, value))).collect();
         indexed.sort_by_key(|(index, ..)| *index);
         indexed.into_iter().map(|(_, key, value)| (key.as_str(), value)).chain(
-            self.0.iter().filter(|(key, _)| array_index(key).is_none()).map(|(key, value)| (key.as_str(), value)),
+            self.entries.iter().filter(|(key, _)| array_index(key).is_none()).map(|(key, value)| (key.as_str(), value)),
         )
     }
 }
 
 impl<K: Into<String>, V: Into<JsValue>> FromIterator<(K, V)> for JsObject {
     fn from_iter<I: IntoIterator<Item = (K, V)>>(entries: I) -> Self {
-        Self(entries.into_iter().map(|(key, value)| (key.into(), value.into())).collect(), Origin::default())
+        let mut object = Self::default();
+        object.entries.extend(entries.into_iter().map(|(key, value)| (key.into(), value.into())));
+        object
     }
 }
 
@@ -192,6 +235,12 @@ impl From<JsDate> for JsValue {
 impl From<JsObject> for JsValue {
     fn from(value: JsObject) -> Self {
         Self::Object(value)
+    }
+}
+
+impl From<JsArray> for JsValue {
+    fn from(values: JsArray) -> Self {
+        Self::Array(values)
     }
 }
 

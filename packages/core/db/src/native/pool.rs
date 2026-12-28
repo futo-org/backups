@@ -1,23 +1,25 @@
 use std::hash::{BuildHasher, RandomState};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use component::{Error, Result};
 use js_compat::{JsObject, JsValue, stringify};
+use tokio::net::TcpStream;
 use tokio::sync::{Mutex as FairMutex, OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 use tokio_postgres::config::SslMode;
+use tokio_postgres::error::DbError;
+use tokio_postgres::tls::NoTlsStream;
 use tokio_postgres::{AsyncMessage, Config, NoTls};
 
-use super::error::{Address, from_connect, from_server};
+use super::error::{Address, from_connect, from_server, io_error};
 use super::session::{Occupancy, Session};
 use super::statements::Statements;
 use crate::{Connection, Database, Rows, SqlParam, Transaction};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
-const KEEP_ALIVE: Duration = Duration::from_secs(60);
 const MIN_LIFETIME_SECONDS: u64 = 30 * 60;
 
 #[derive(Clone)]
@@ -93,6 +95,7 @@ fn loggable(param: &SqlParam) -> JsValue {
     match param {
         SqlParam::Null => JsValue::Null,
         SqlParam::Text(text) | SqlParam::Json(text) => text.as_str().into(),
+        SqlParam::Number(value) => (*value).into(),
         SqlParam::Bool(value) => (*value).into(),
         SqlParam::Timestamp(date) => (*date).into(),
     }
@@ -115,15 +118,12 @@ impl Postgres {
     pub fn new(options: PostgresOptions) -> Self {
         let mut config = Config::new();
         config
-            .host(&options.host)
-            .port(options.port)
             .user(options.username)
             .password(options.password)
             .dbname(options.database)
             .application_name(options.application_name)
             .options("-c TimeZone=UTC -c plan_cache_mode=force_custom_plan")
-            .ssl_mode(SslMode::Disable)
-            .keepalives_idle(KEEP_ALIVE);
+            .ssl_mode(SslMode::Disable);
         Self(Arc::new(Pool {
             config,
             address: Arc::new(Address { host: options.host, port: options.port }),
@@ -179,34 +179,70 @@ impl Pool {
         std::iter::from_fn(|| idle.pop()).find(Session::reusable)
     }
 
+    /// postgres.js connects again, without a limit, when the server hangs up before it is ready.
     async fn connect(&self) -> Result<Session> {
-        let connecting = tokio::time::timeout(CONNECT_TIMEOUT, self.config.connect(NoTls)).await;
-        let (client, connection) = connecting
-            .map_err(|_| self.address.closed("CONNECT_TIMEOUT"))?
-            .map_err(|error| from_connect(&error, &self.address))?;
+        loop {
+            let opening = tokio::time::timeout(CONNECT_TIMEOUT, self.open()).await;
+            if let Some(session) = opening.unwrap_or_else(|_| Err(self.address.timed_out()))? {
+                return Ok(session);
+            }
+        }
+    }
+
+    async fn open(&self) -> Result<Option<Session>> {
+        let socket = host::net::connect(&self.address.host, self.address.port).await?;
+        let (client, connection) = match self.config.connect_raw(socket, NoTls).await {
+            Ok(connected) => connected,
+            Err(error) if error.is_closed() => return Ok(None),
+            Err(error) => return Err(from_connect(&error, &self.address)),
+        };
         let occupancy = Occupancy::default();
-        Ok(Session {
+        let lost = Arc::new(OnceLock::new());
+        let driver = Driver {
+            observer: self.observer.clone(),
+            address: self.address.clone(),
+            lost: lost.clone(),
+            _occupancy: occupancy.clone(),
+        };
+        Ok(Some(Session {
             client,
-            driver: tokio::spawn(drive(self.observer.clone(), occupancy.clone(), connection)),
+            driver: tokio::spawn(driver.run(connection)),
             occupancy,
             expires: Instant::now() + self.lifetime,
             address: self.address.clone(),
             broken: AtomicBool::new(false),
+            lost,
             statements: Statements::default(),
-        })
+        }))
     }
 }
 
-async fn drive(
+struct Driver {
     observer: Arc<dyn Observer>,
+    address: Arc<Address>,
+    lost: Arc<OnceLock<Error>>,
     _occupancy: Occupancy,
-    mut connection: tokio_postgres::Connection<tokio_postgres::Socket, tokio_postgres::tls::NoTlsStream>,
-) {
-    while let Some(Ok(message)) = std::future::poll_fn(|context| connection.poll_message(context)).await {
-        if let AsyncMessage::Notice(notice) = message {
-            let severity = notice.parsed_severity().map_or_else(|| notice.severity().to_owned(), |s| s.to_string());
-            observer.notice(&Notice { severity, content: from_server(&notice) });
+}
+
+impl Driver {
+    async fn run(self, mut connection: tokio_postgres::Connection<TcpStream, NoTlsStream>) {
+        while let Some(message) = std::future::poll_fn(|context| connection.poll_message(context)).await {
+            match message {
+                Ok(AsyncMessage::Notice(notice)) => self.report(&notice),
+                Ok(_) => {}
+                Err(error) => {
+                    if let Some(cause) = io_error(&error) {
+                        let _ = self.lost.set(self.address.interrupted(cause));
+                    }
+                    return;
+                }
+            }
         }
+    }
+
+    fn report(&self, notice: &DbError) {
+        let severity = notice.parsed_severity().map_or_else(|| notice.severity().to_owned(), |s| s.to_string());
+        self.observer.notice(&Notice { severity, content: from_server(notice) });
     }
 }
 

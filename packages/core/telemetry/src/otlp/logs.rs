@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use component::{EnvSource, Fields, Level};
-use js_compat::{JsValue, to_number};
+use js_compat::{JsValue, deeper, to_number};
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep_until, timeout};
@@ -116,7 +116,7 @@ fn coerce_time(time: &JsValue) -> f64 {
         JsValue::Array(values) => match &values[..] {
             [] => 0.0,
             [value] if value.is_nullish() => 0.0,
-            [value @ (JsValue::Number(_) | JsValue::String(_) | JsValue::Array(_))] => coerce_time(value),
+            [value @ (JsValue::Number(_) | JsValue::String(_) | JsValue::Array(_))] => deeper(|| coerce_time(value)),
             _ => f64::NAN,
         },
     }

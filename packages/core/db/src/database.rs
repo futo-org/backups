@@ -70,7 +70,7 @@ impl Db {
         let mut attempt = 1;
         loop {
             match self.transaction(&mut operation).await {
-                Err(error) if error.code() == Some(DEADLOCK_DETECTED) && attempt < MAX_TRANSACTION_ATTEMPTS => {
+                Err(error) if attempt < MAX_TRANSACTION_ATTEMPTS && is_deadlock(&error) => {
                     attempt += 1;
                 }
                 outcome => return outcome,
@@ -81,6 +81,10 @@ impl Db {
     pub async fn xact_lock(&self, key: &str) -> Result<()> {
         self.query("SELECT pg_advisory_xact_lock(hashtext($1))", &[key.into()]).await.map(|_| ())
     }
+}
+
+fn is_deadlock(error: &Error) -> bool {
+    error.is_error() && error.code() == Some(DEADLOCK_DETECTED)
 }
 
 pub struct OpenTransaction {

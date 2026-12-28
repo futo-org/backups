@@ -157,16 +157,73 @@ fn is_range_fresh(conditions: &Conditions, etag: &str, modified: Option<JsDate>)
     }
 }
 
-fn set(head: &mut Head, name: HeaderName, value: &str) -> Result<()> {
+pub(super) fn set(head: &mut Head, name: HeaderName, value: &str) -> Result<()> {
     let value = header_value(value)
         .ok_or_else(|| Error::type_error(format!("Invalid character in header content [\"{name}\"]")))?;
     head.headers.set(name, value);
     Ok(())
 }
 
-fn stream(file: File, length: f64) -> Body {
-    let chunks = ReaderStream::with_capacity(file.take(length as u64), CHUNK);
+fn stream(file: File, length: u64) -> Body {
+    let chunks = ReaderStream::with_capacity(file.take(length), CHUNK);
     StreamBody::new(chunks.map_ok(Frame::data)).boxed_unsync()
+}
+
+/// What the headers of a file and the conditions of a request depend on.
+pub(super) struct Entity {
+    pub size: u64,
+    pub modified_ms: f64,
+}
+
+impl Entity {
+    fn modified(&self) -> String {
+        JsDate::from_f64(self.modified_ms).unwrap_or_default().to_utc_string()
+    }
+
+    fn etag(&self) -> String {
+        format!("W/\"{:x}-{:x}\"", self.size, self.modified_ms as u64)
+    }
+
+    pub fn announce(&self, head: &mut Head) -> Result<()> {
+        head.headers.set_static(ACCEPT_RANGES, "bytes");
+        head.headers.set_static(CACHE_CONTROL, "public, max-age=0");
+        set(head, LAST_MODIFIED, &self.modified())?;
+        set(head, ETAG, &self.etag())
+    }
+
+    /// The first byte and the length of the part to send, or nothing when the client already has the file.
+    pub fn select(&self, conditions: &Conditions, head: &mut Head) -> Result<Option<(u64, u64)>> {
+        let (etag, modified, size) = (self.etag(), http_date(&self.modified()), self.size as f64);
+        if is_conditional(conditions) {
+            if fails_precondition(conditions, &etag, modified) {
+                return Err(http_error(412, "Precondition Failed"));
+            }
+            if head.status.is_success() && conditions.matches_cached(&head.headers) {
+                head.headers.remove(&[CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE]);
+                head.status = StatusCode::NOT_MODIFIED;
+                return Ok(None);
+            }
+        }
+        let selection = match conditions.header(&RANGE) {
+            Some(range) if is_range_fresh(conditions, &etag, modified) => select(&range, size),
+            _ => Selection::Everything,
+        };
+        let range = match selection {
+            Selection::Unsatisfiable => {
+                set(head, CONTENT_RANGE, &format!("bytes */{size}"))?;
+                return Err(http_error(416, "Range Not Satisfiable"));
+            }
+            Selection::Part(range) => {
+                head.status = StatusCode::PARTIAL_CONTENT;
+                set(head, CONTENT_RANGE, &format!("bytes {}-{}/{size}", range.start, range.end))?;
+                range
+            }
+            Selection::Everything => ByteRange { start: 0.0, end: size - 1.0 },
+        };
+        let length = (range.end - range.start + 1.0) as u64;
+        head.headers.set(CONTENT_LENGTH, HeaderValue::from(length));
+        Ok(Some((range.start as u64, length)))
+    }
 }
 
 pub(super) async fn send(conditions: &Conditions, head: &mut Head, download: FileDownload) -> Result<Body> {
@@ -179,52 +236,18 @@ pub(super) async fn send(conditions: &Conditions, head: &mut Head, download: Fil
     let since_epoch = metadata.modified().ok().and_then(|modified| modified.duration_since(UNIX_EPOCH).ok());
     let since_epoch = since_epoch.unwrap_or_default();
     let modified_ms = round(since_epoch.as_secs() as f64 * 1000.0 + f64::from(since_epoch.subsec_nanos()) / 1e6);
-    let modified = JsDate::from_f64(modified_ms).unwrap_or_default().to_utc_string();
-    let size = metadata.len() as f64;
-    let etag = format!("W/\"{:x}-{:x}\"", metadata.len(), modified_ms as u64);
+    let entity = Entity { size: metadata.len(), modified_ms };
 
     set(head, CONTENT_DISPOSITION, &content_disposition(&download.filename))?;
     set(head, CONTENT_TYPE, &download.content_type)?;
-    head.headers.set_static(ACCEPT_RANGES, "bytes");
-    head.headers.set_static(CACHE_CONTROL, "public, max-age=0");
-    set(head, LAST_MODIFIED, &modified)?;
-    set(head, ETAG, &etag)?;
-
-    if is_conditional(conditions) {
-        if fails_precondition(conditions, &etag, http_date(&modified)) {
-            return Err(http_error(412, "Precondition Failed"));
-        }
-        if head.status.is_success() && conditions.matches_cached(&head.headers) {
-            head.headers.remove(&[CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE]);
-            head.status = StatusCode::NOT_MODIFIED;
-            return Ok(empty());
-        }
-    }
-
-    let selection = match conditions.header(&RANGE) {
-        Some(range) if is_range_fresh(conditions, &etag, http_date(&modified)) => select(&range, size),
-        _ => Selection::Everything,
-    };
-    let range = match selection {
-        Selection::Unsatisfiable => {
-            set(head, CONTENT_RANGE, &format!("bytes */{size}"))?;
-            return Err(http_error(416, "Range Not Satisfiable"));
-        }
-        Selection::Part(range) => {
-            head.status = StatusCode::PARTIAL_CONTENT;
-            set(head, CONTENT_RANGE, &format!("bytes {}-{}/{size}", range.start, range.end))?;
-            range
-        }
-        Selection::Everything => ByteRange { start: 0.0, end: size - 1.0 },
-    };
-    let length = range.end - range.start + 1.0;
-    head.headers.set(CONTENT_LENGTH, HeaderValue::from(length as u64));
+    entity.announce(head)?;
+    let Some((start, length)) = entity.select(conditions, head)? else { return Ok(empty()) };
     if conditions.method == Method::HEAD {
         return Ok(empty());
     }
     let opened = File::open(path).await;
     let mut file = opened.map_err(|error| file_error(&error, "open", path))?;
-    let seeked = file.seek(SeekFrom::Start(range.start as u64)).await;
+    let seeked = file.seek(SeekFrom::Start(start)).await;
     seeked.map_err(|error| file_error(&error, "read", path))?;
     Ok(stream(file, length))
 }

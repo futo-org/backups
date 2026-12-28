@@ -2,7 +2,7 @@ use component::{Error, Fields};
 use js_compat::{JsDate, JsObject, JsValue, json_parse, to_number};
 use telemetry::{error_fields, error_value};
 
-use super::{flag, number, text};
+use super::{array, flag, number, text};
 
 const ZOD_MESSAGE: &str = r#"[
   {
@@ -86,6 +86,19 @@ fn decode_object(object: &JsObject) -> JsObject {
     decoded
 }
 
+fn refused_connection() -> Error {
+    let refused = |address: &str| {
+        Error::plain(format!("connect ECONNREFUSED {address}:2"))
+            .with_field("errno", -61)
+            .with_field("code", "ECONNREFUSED")
+            .with_field("syscall", "connect")
+            .with_field("address", address)
+            .with_field("port", 2)
+            .with_code("ECONNREFUSED")
+    };
+    Error::aggregate(vec![refused("::1"), refused("127.0.0.1")])
+}
+
 fn driver_error(value: &JsValue) -> Option<Error> {
     let message = text(value, "message").unwrap_or_default();
     let fields = value.get("fields").and_then(JsValue::as_object).map(decode_object);
@@ -100,6 +113,12 @@ fn driver_error(value: &JsValue) -> Option<Error> {
             Error::new("AbortError", "The operation was aborted").with_code("ABORT_ERR").with_cause(Error::aborted())
         }
         "TimeoutError" => Error::timed_out(),
+        "RefusedAddresses" => Error::type_error("fetch failed").with_cause(refused_connection()),
+        "RefusedConnection" => refused_connection(),
+        "AggregateError" => {
+            let errors = array(value, "errors").iter().map(|error| decode(error).into_error()).collect();
+            Error::new("AggregateError", message).with_errors(errors)
+        }
         "FailedFetch" => Error::type_error("fetch failed").with_cause(Error::plain("bad port")),
         "HttpException" => {
             let body = fields.map_or_else(|| message.into(), JsValue::Object);

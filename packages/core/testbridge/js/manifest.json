@@ -4,9 +4,10 @@
       "unit": "package.json",
       "integration": "test/jest-integration.json",
       "sql": { "config": "package.json", "specs": "tests/sql" },
-      "services": { "config": "package.json", "specs": "tests/services" }
+      "services": { "config": "package.json", "specs": "tests/services" },
+      "base": { "config": "package.json", "specs": "../yucca-api/tests/bridge" }
     },
-    "errors": ["src/utils/exceptions.ts", "src/repositories/billingProvider.repository.ts"],
+    "errors": ["src/utils/exceptions.ts", "src/repositories/billingProvider.repository.ts", "zod"],
     "environments": {
       "src/env.ts": "env",
       "src/env.api.ts": "apiEnv",
@@ -18,7 +19,28 @@
       "src/repositories/repository.repository.ts": "RepositoryRepository",
       "src/repositories/session.repository.ts": "SessionRepository",
       "src/services/api/connection.service.ts": "ConnectionService",
-      "src/services/api/session.service.ts": "SessionService"
+      "src/services/api/session.service.ts": "SessionService",
+      "src/utils/apiToken.ts": "apiToken",
+      "src/utils/backupSchedule.ts": "backupSchedule",
+      "src/utils/billing.ts": "billing",
+      "src/utils/chunked.ts": "chunked.generic",
+      "src/utils/clerkImport.ts": ["clerkImport", "clerkImport.generic"],
+      "src/utils/connectionsMath.ts": "connectionsMath",
+      "src/utils/country.ts": "country",
+      "src/utils/database.ts": "database",
+      "src/utils/email.ts": "email",
+      "src/utils/entitlement.ts": "entitlement",
+      "src/utils/exceptions.ts": "exceptions",
+      "src/utils/invite-code.ts": "invite-code",
+      "src/utils/invite-token.ts": "invite-token",
+      "src/utils/pagination.ts": ["pagination", "pagination.generic"],
+      "src/utils/redirect.ts": "redirect",
+      "src/utils/repository.ts": "repository.generic",
+      "src/utils/settings.ts": "settings",
+      "src/utils/stripe.ts": "stripe",
+      "src/utils/subRemap.ts": ["subRemap", "subRemap.generic"],
+      "src/utils/svix.ts": "svix",
+      "src/utils/usageMath.ts": ["usageMath", "usageMath.generic"]
     }
   },
   "packages/yucca-sdk/orchestration-api": {

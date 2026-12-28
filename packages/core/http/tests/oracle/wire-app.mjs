@@ -110,6 +110,7 @@ export const createApp = async (directory) => {
   wire('accepted', [Post('accepted'), HttpCode(202)], [], () => ({ ok: true }));
   wire('echo', [Get('echo')], [Req()], echo);
   wire('postEcho', [Post('echo'), HttpCode(200)], [Req()], echo);
+  wire('postBody', [Post('echo-body'), HttpCode(200)], [Req()], ({ body }) => body);
   wire('echoParameters', [Get('echo/:first/and/:second')], [Req()], echo);
   wire('putEcho', [Put('echo/:first')], [Req()], echo);
   wire('patchEcho', [Patch('echo/:other')], [Req()], echo);

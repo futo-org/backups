@@ -1,27 +1,33 @@
-use js_compat::{JsObject, JsValue};
+use js_compat::{JsObject, JsValue, deeper};
+
+/// The original loses a record nested about twice as deep, when its exporter runs out of stack.
+const MAX_DEPTH: usize = 1024;
 
 const VARINT: u32 = 0;
 const FIXED64: u32 = 1;
 const LENGTH_DELIMITED: u32 = 2;
 
 #[derive(Default)]
-pub(crate) struct Writer(Vec<u8>);
+pub(crate) struct Writer {
+    buffer: Vec<u8>,
+    depth: usize,
+}
 
 impl Writer {
     pub(crate) fn into_bytes(self) -> Vec<u8> {
-        self.0
+        self.buffer
     }
 
     pub(crate) fn len(&self) -> usize {
-        self.0.len()
+        self.buffer.len()
     }
 
     fn varint(&mut self, mut value: u64) {
         while value >= 0x80 {
-            self.0.push(value as u8 | 0x80);
+            self.buffer.push(value as u8 | 0x80);
             value >>= 7;
         }
-        self.0.push(value as u8);
+        self.buffer.push(value as u8);
     }
 
     fn tag(&mut self, field: u32, wire_type: u32) {
@@ -35,7 +41,7 @@ impl Writer {
 
     pub(crate) fn fixed64(&mut self, field: u32, value: u64) {
         self.tag(field, FIXED64);
-        self.0.extend_from_slice(&value.to_le_bytes());
+        self.buffer.extend_from_slice(&value.to_le_bytes());
     }
 
     pub(crate) fn double(&mut self, field: u32, value: f64) {
@@ -53,7 +59,7 @@ impl Writer {
     }
 
     pub(crate) fn raw(&mut self, value: &[u8]) {
-        self.0.extend_from_slice(value);
+        self.buffer.extend_from_slice(value);
     }
 
     pub(crate) fn packed_fixed64(&mut self, field: u32, values: impl Iterator<Item = u64>) {
@@ -66,17 +72,17 @@ impl Writer {
 
     pub(crate) fn message(&mut self, field: u32, write: impl FnOnce(&mut Self)) {
         self.tag(field, LENGTH_DELIMITED);
-        let start = self.0.len();
-        self.0.push(0);
+        let start = self.buffer.len();
+        self.buffer.push(0);
         write(self);
-        let length = self.0.len() - start - 1;
+        let length = self.buffer.len() - start - 1;
         if length < 0x80 {
-            self.0[start] = length as u8;
+            self.buffer[start] = length as u8;
             return;
         }
         let mut prefix = Self::default();
         prefix.varint(length as u64);
-        self.0.splice(start..=start, prefix.0);
+        self.buffer.splice(start..=start, prefix.buffer);
     }
 
     pub(crate) fn key_value(&mut self, field: u32, key: &str, value: &JsValue, limit: Option<usize>) {
@@ -95,13 +101,20 @@ impl Writer {
             JsValue::Number(value) if !value.is_finite() => {}
             JsValue::Number(value) if value.fract() == 0.0 => self.uint(3, int64_bits(*value)),
             JsValue::Number(value) => self.double(4, *value),
-            JsValue::Array(values) => self.message(5, |writer| {
+            JsValue::Array(_) | JsValue::Object(_) if self.depth == MAX_DEPTH => {}
+            JsValue::Array(values) => self.nested(5, |writer| {
                 for value in values {
                     writer.message(1, |writer| writer.any_value(value, limit));
                 }
             }),
-            JsValue::Object(object) => self.message(6, |writer| writer.entries(1, object, limit)),
+            JsValue::Object(object) => self.nested(6, |writer| writer.entries(1, object, limit)),
         }
+    }
+
+    fn nested(&mut self, field: u32, write: impl FnOnce(&mut Self)) {
+        self.depth += 1;
+        deeper(|| self.message(field, write));
+        self.depth -= 1;
     }
 
     fn entries(&mut self, field: u32, object: &JsObject, limit: Option<usize>) {

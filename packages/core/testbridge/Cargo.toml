@@ -29,3 +29,6 @@ yucca-api.workspace = true
 
 [build-dependencies]
 napi-build = "2"
+
+[lints.clippy]
+disallowed_methods = "allow"

@@ -1,7 +1,7 @@
 mod dot_net;
 
 use hmac::{Hmac, KeyInit, Mac};
-use js_compat::{JsObject, JsValue, stringify};
+use js_compat::{JsObject, JsValue, deeper, stringify};
 use sha2::Sha256;
 
 use crate::js;
@@ -144,7 +144,7 @@ impl PathRedactor {
             JsValue::String(text) => self.redact_string(&text, is_path).into(),
             JsValue::Array(mut items) => {
                 for item in &mut items {
-                    *item = self.redact_value(std::mem::take(item), is_path);
+                    *item = deeper(|| self.redact_value(std::mem::take(item), is_path));
                 }
                 items.into()
             }
@@ -152,7 +152,7 @@ impl PathRedactor {
                 let mut redacted = JsObject::new();
                 for (field, item) in fields.into_entries() {
                     let is_path = PATH_FIELDS.contains(&field.as_str());
-                    redacted.insert(field, self.redact_value(item, is_path));
+                    redacted.insert(field, deeper(|| self.redact_value(item, is_path)));
                 }
                 redacted.into()
             }

@@ -2,12 +2,12 @@ use std::borrow::Cow;
 use std::error::Error as StdError;
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use bytes::BytesMut;
 use component::{Error, Result};
 use futures::TryStreamExt;
-use js_compat::{JsValue, Zone, parse_date, stringify};
+use js_compat::{JsDate, JsValue, Zone, number_to_string, parse_date, stringify};
 use tokio::sync::OwnedSemaphorePermit;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -15,7 +15,7 @@ use tokio_postgres::types::{Format, IsNull, ToSql, Type, to_sql_checked};
 use tokio_postgres::{Client, Column, RowStream, Statement};
 
 use super::decode::{Codec, Raw};
-use super::error::{Address, CONNECTION_CLOSED, from_query};
+use super::error::{Address, ends_connection, from_query};
 use super::statements::Statements;
 use crate::{Row, Rows, SqlParam};
 
@@ -39,6 +39,7 @@ pub struct Session {
     pub expires: Instant,
     pub address: Arc<Address>,
     pub broken: AtomicBool,
+    pub lost: Arc<OnceLock<Error>>,
     pub statements: Statements,
 }
 
@@ -88,11 +89,11 @@ impl Session {
     }
 
     fn failure(&self, error: &tokio_postgres::Error) -> Error {
-        let error = from_query(error, &self.address);
-        if error.code() == Some(CONNECTION_CLOSED) {
+        if ends_connection(error) {
             self.broken.store(true, Ordering::Relaxed);
         }
-        error
+        let lost = self.lost.get().filter(|_| error.is_closed()).cloned();
+        lost.unwrap_or_else(|| from_query(error, &self.address))
     }
 
     async fn collect(&self, stream: RowStream) -> Result<Rows> {
@@ -156,7 +157,7 @@ impl Bound<'_> {
         match self.0 {
             SqlParam::Bool(_) => Type::BOOL,
             SqlParam::Timestamp(_) => Type::TIMESTAMPTZ,
-            SqlParam::Null | SqlParam::Text(_) | SqlParam::Json(_) => Type::UNKNOWN,
+            SqlParam::Null | SqlParam::Text(_) | SqlParam::Number(_) | SqlParam::Json(_) => Type::UNKNOWN,
         }
     }
 }
@@ -166,12 +167,26 @@ fn serialize<'a>(text: &'a str, target: &Type) -> Result<Cow<'a, str>> {
     Ok(match *target {
         Type::JSON | Type::JSONB => stringify(&text.into()).unwrap_or_default().into(),
         Type::BOOL => "f".into(),
-        Type::DATE | Type::TIMESTAMP | Type::TIMESTAMPTZ => parse_date(text, &Zone::utc())
-            .ok_or_else(|| Error::new("RangeError", "Invalid time value"))?
-            .to_iso_string()
-            .into(),
+        Type::DATE | Type::TIMESTAMP | Type::TIMESTAMPTZ => {
+            parse_date(text, &Zone::utc()).ok_or_else(invalid_time)?.to_iso_string().into()
+        }
         _ => text.into(),
     })
+}
+
+fn serialize_number(value: f64, target: &Type) -> Result<String> {
+    Ok(match *target {
+        Type::JSON | Type::JSONB => stringify(&value.into()).unwrap_or_default(),
+        Type::BOOL => "f".to_owned(),
+        Type::DATE | Type::TIMESTAMP | Type::TIMESTAMPTZ => {
+            JsDate::from_f64(value).ok_or_else(invalid_time)?.to_iso_string()
+        }
+        _ => number_to_string(value),
+    })
+}
+
+fn invalid_time() -> Error {
+    Error::new("RangeError", "Invalid time value")
 }
 
 impl ToSql for Bound<'_> {
@@ -179,6 +194,7 @@ impl ToSql for Bound<'_> {
         match self.0 {
             SqlParam::Null => return Ok(IsNull::Yes),
             SqlParam::Text(text) => out.extend_from_slice(serialize(text, target)?.as_bytes()),
+            SqlParam::Number(value) => out.extend_from_slice(serialize_number(*value, target)?.as_bytes()),
             SqlParam::Json(text) => out.extend_from_slice(text.as_bytes()),
             SqlParam::Bool(value) => out.extend_from_slice(if *value { b"t" } else { b"f" }),
             SqlParam::Timestamp(date) => out.extend_from_slice(date.to_iso_string().as_bytes()),

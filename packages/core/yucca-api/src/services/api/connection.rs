@@ -1,65 +1,26 @@
 use std::collections::HashSet;
 
 use backups_shared::connections::connection_type_flag;
-use component::{Error, Maybe, Model, Rest, Result, SyncCallback, ToJs, component};
+use component::{Error, Maybe, Model, Result, SyncCallback, ToJs, component};
 use js_compat::{JsDate, JsObject, JsValue, to_number};
 
-use crate::repositories::connection::{
-    Connection, ConnectionRepository, ConnectionUpdate, ConnectionWithCounts, NewAuditEntry, NewConnection,
+use crate::dto::api::auth::AuthDto;
+use crate::dto::api::connection::{
+    ConnectionAdoptRequest, ConnectionCreateRequest, ConnectionDto, ConnectionListResponse, ConnectionResponse,
+    ConnectionUpdateRequest,
 };
-use crate::repositories::repository::{Repository, RepositoryRepository};
-use crate::services::api::session::AuthDto;
+use crate::repositories::connection::{
+    ConnectionRepository, ConnectionUpdate, ConnectionWithCounts, NewAuditEntry, NewConnection,
+};
+use crate::repositories::repository::RepositoryRepository;
+use crate::schema::tables::connection::Connection;
+use crate::schema::tables::repository::Repository;
+use crate::utils::exceptions::{
+    connection_has_write_once_repositories, connection_owns_repositories, feature_not_enabled,
+};
 
 const FOREIGN_KEY_VIOLATION: &str = "23503";
 const DELETE_REPOSITORY: &str = "repository.delete";
-
-#[derive(Clone, Debug, Model)]
-pub struct ConnectionDto {
-    pub id: String,
-    #[model(optional)]
-    pub user_id: Option<String>,
-    #[model(rename = "type")]
-    pub kind: String,
-    pub name: String,
-    pub created_at: JsDate,
-    pub last_seen_at: Option<JsDate>,
-    #[model(optional)]
-    pub client_name: Option<String>,
-    pub repository_count: f64,
-    pub session_count: f64,
-    pub size_bytes: f64,
-    pub object_count: f64,
-    pub billable_bytes: f64,
-    #[model(rest)]
-    pub rest: Rest,
-}
-
-#[derive(Clone, Debug, Model)]
-pub struct ConnectionListResponse {
-    pub connections: Vec<ConnectionDto>,
-}
-
-#[derive(Clone, Debug, Model)]
-pub struct ConnectionResponse {
-    pub connection: ConnectionDto,
-}
-
-#[derive(Clone, Debug, Model)]
-pub struct ConnectionCreateRequest {
-    #[model(rename = "type")]
-    pub kind: String,
-    pub name: String,
-}
-
-#[derive(Clone, Debug, Model)]
-pub struct ConnectionUpdateRequest {
-    pub name: Maybe<String>,
-}
-
-#[derive(Clone, Debug, Model)]
-pub struct ConnectionAdoptRequest {
-    pub repository_ids: Vec<String>,
-}
 
 #[derive(Clone, Debug, Model)]
 pub struct ConnectionTicket {
@@ -117,28 +78,13 @@ impl From<Connection> for ConnectionDto {
     }
 }
 
-fn owns_repositories() -> Error {
-    Error::bad_request("Connection still owns repositories; adopt or delete them first")
-        .with_class("ConnectionOwnsRepositoriesException")
-}
-
-fn holds_write_once_repositories() -> Error {
-    Error::bad_request("Connection holds write-only repositories; disable write-only on them first")
-        .with_class("ConnectionHasWriteOnceRepositoriesException")
-}
-
-fn feature_not_enabled(feature: &str) -> Error {
-    Error::forbidden(format!("Feature '{feature}' is not enabled for this account"))
-        .with_class("FeatureNotEnabledException")
-}
-
 fn is_enabled(features: &JsObject, flag: &str) -> bool {
     features.get(flag).and_then(JsValue::as_bool).unwrap_or(false)
 }
 
 fn audit_deletion(ticket: &ConnectionTicket, repositories: Vec<Repository>) -> Result<Vec<NewAuditEntry>> {
     if repositories.iter().any(|repository| repository.worm) {
-        return Err(holds_write_once_repositories());
+        return Err(connection_has_write_once_repositories());
     }
     let entry = |repository: Repository| NewAuditEntry {
         action: DELETE_REPOSITORY.into(),
@@ -202,7 +148,7 @@ impl ConnectionService {
         let connection = self.list(auth).await?.connections.into_iter().find(|row| row.id == id);
         if let Some(connection) = connection {
             if connection.repository_count > 0.0 {
-                return Err(owns_repositories());
+                return Err(connection_owns_repositories());
             }
             if !force && connection.session_count > 0.0 && auth.connection_id.as_deref() != Some(id) {
                 return Err(Error::conflict("Connection is in use by a signed-in device; sign it out first"));
@@ -210,7 +156,7 @@ impl ConnectionService {
         }
 
         self.connections.delete(id).await.map_err(|error| match error.code() {
-            Some(FOREIGN_KEY_VIOLATION) => owns_repositories(),
+            Some(FOREIGN_KEY_VIOLATION) => connection_owns_repositories(),
             _ => error,
         })
     }

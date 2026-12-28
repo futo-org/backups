@@ -29,6 +29,7 @@ struct Inner {
     fields: JsObject,
     foreign: Option<ForeignRef>,
     cause: Option<Error>,
+    errors: Vec<Error>,
 }
 
 macro_rules! http_exceptions {
@@ -72,6 +73,7 @@ impl Error {
             fields: JsObject::new(),
             foreign: None,
             cause: None,
+            errors: Vec::new(),
         }))
     }
 
@@ -89,6 +91,16 @@ impl Error {
 
     pub fn timed_out() -> Self {
         Self::new("TimeoutError", "The operation was aborted due to timeout")
+    }
+
+    /// What Node rejects with when every address of a host refused the connection.
+    pub fn aggregate(errors: Vec<Error>) -> Self {
+        let code = errors.first().and_then(|first| first.code().map(str::to_owned));
+        let aggregate = Self::new("AggregateError", "").with_errors(errors);
+        match code {
+            Some(code) => aggregate.with_field("code", code.as_str()).with_code(code),
+            None => aggregate,
+        }
     }
 
     pub fn http(class: &'static str, status: u16, reason: &str, message: impl Into<String>) -> Self {
@@ -159,6 +171,10 @@ impl Error {
         })
     }
 
+    pub fn with_errors(self, errors: Vec<Error>) -> Self {
+        self.edit(|inner| inner.errors = errors)
+    }
+
     pub fn with_cause(self, cause: Error) -> Self {
         self.edit(|inner| inner.cause = Some(cause))
     }
@@ -205,6 +221,10 @@ impl Error {
 
     pub fn cause(&self) -> Option<&Error> {
         self.0.cause.as_ref()
+    }
+
+    pub fn errors(&self) -> &[Error] {
+        &self.0.errors
     }
 
     pub fn is_error(&self) -> bool {

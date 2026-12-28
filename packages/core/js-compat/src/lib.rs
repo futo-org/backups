@@ -1,9 +1,11 @@
+mod array;
 pub mod base64;
 pub mod collation;
 pub mod countries;
 pub mod cron;
 mod date;
 mod date_parse;
+mod deep;
 mod error;
 pub mod intl;
 mod json_parse;
@@ -19,16 +21,20 @@ mod url_parser;
 pub mod urls;
 pub mod utf16;
 mod value;
+#[cfg(feature = "zlib")]
+pub mod zlib;
 mod zone;
 
+pub use array::JsArray;
 pub use collation::locale_compare;
 pub use date::{Civil, JsDate, MS_PER_DAY};
 pub use date_parse::parse_date;
+pub use deep::deeper;
 pub use error::JsError;
-pub use json_parse::{MAX_DEPTH, json_parse, json_parse_body};
+pub use json_parse::{json_parse, json_parse_body};
 pub use numbers::{number_to_string, to_number};
 pub use origin::Origin;
-pub use stringify::{stringify, stringify_pretty};
+pub use stringify::{stringify, stringify_pretty, stringify_within};
 pub use utf16::trim;
 pub use value::{JsObject, JsValue};
-pub use zone::Zone;
+pub use zone::{Zone, local_zone_name};

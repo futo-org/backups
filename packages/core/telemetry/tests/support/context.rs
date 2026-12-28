@@ -18,6 +18,11 @@ impl EnvSource for MapEnv {
     }
 }
 
+pub fn environment(scenario: &JsValue, origin: &str) -> MapEnv {
+    let entries = scenario.get("env").and_then(JsValue::as_object).unwrap().iter();
+    MapEnv(entries.map(|(name, value)| (name, value.as_str().unwrap().replace("{origin}", origin))).collect())
+}
+
 #[derive(Default)]
 pub struct Recorder {
     stdout: Mutex<String>,

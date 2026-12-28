@@ -6,9 +6,6 @@ const WRITE_RESULTS = new Set(['DeleteResult', 'InsertResult', 'UpdateResult']);
 const withoutWriteResults = (value) =>
   Array.isArray(value) && value.some((item) => WRITE_RESULTS.has(item?.constructor?.name)) ? undefined : value;
 
-const asSentToPostgres = (parameter) =>
-  ['number', 'bigint'].includes(typeof parameter) ? String(parameter) : parameter;
-
 const observe = async (Repository, method, parameters, rows) => {
   const { db, log } = recordingDatabase(() => structuredClone(rows));
   const outcome = {};
@@ -17,13 +14,7 @@ const observe = async (Repository, method, parameters, rows) => {
   } catch (error) {
     outcome.error = [error.constructor.name, error.message];
   }
-  const statements = log.map((entry) => {
-    if (typeof entry === 'string') {
-      return entry;
-    }
-    const [sql, sent] = entry;
-    return [sql, sent.map((parameter) => asSentToPostgres(parameter))];
-  });
+  const statements = log.map((entry) => (typeof entry === 'string' ? entry : entry.slice(0, 2)));
   return { statements, ...outcome };
 };
 

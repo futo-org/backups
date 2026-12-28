@@ -162,7 +162,7 @@ pub fn next_item(world: u32, stream: f64, call: f64) {
             call,
             Box::pin(async move {
                 let Some(mut stream) = stream else {
-                    return Ok(JsValue::Array(Vec::new()));
+                    return Ok(JsValue::Array(vec![].into()));
                 };
                 let item = stream.next().await.transpose()?;
                 Ok(JsValue::Array(item.into_iter().collect()))

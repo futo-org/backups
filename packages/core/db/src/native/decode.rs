@@ -103,7 +103,7 @@ impl Codec {
             lengths.push(reader.int()?);
             reader.int()?;
         }
-        if lengths.is_empty() { Some(JsValue::Array(Vec::new())) } else { self.dimension(&mut reader, &lengths) }
+        if lengths.is_empty() { Some(JsValue::Array(vec![].into())) } else { self.dimension(&mut reader, &lengths) }
     }
 
     fn dimension(&self, reader: &mut Reader<'_>, lengths: &[i32]) -> Option<JsValue> {
@@ -113,7 +113,7 @@ impl Codec {
                 length => self.decode(reader.take(length.try_into().ok()?)?),
             };
         };
-        (0..*length).map(|_| self.dimension(reader, nested)).collect::<Option<Vec<_>>>().map(JsValue::Array)
+        (0..*length).map(|_| self.dimension(reader, nested)).collect::<Option<_>>().map(JsValue::Array)
     }
 
     /// postgres.js hands the bare word `NULL` to the element parser instead of recognising it.

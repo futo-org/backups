@@ -5,7 +5,9 @@ use component::{EnvSource, Error, Fields, Level, LogSink};
 use js_compat::{JsObject, JsValue};
 
 use crate::env::raw;
-use crate::errors::{assigned_properties, constructor_name, error_name, http_options, is_thrown_without_frames, stack};
+use crate::errors::{
+    assigned_properties, constructor_name, error_name, http_options, is_aggregate, is_thrown_without_frames, stack,
+};
 use crate::inspect::Inspect;
 use crate::local_time::LocalTime;
 use crate::now_millis;
@@ -90,6 +92,11 @@ impl NestLogger {
         entries.extend(inspect.properties(&assigned, 0, indent));
         if let Some(cause) = error.cause().filter(|_| error.http_body().is_none()) {
             entries.push(format!("[cause]: {}", self.inspect_error(cause, indent + 2)));
+        }
+        if is_aggregate(error) {
+            let errors: Vec<_> = error.errors().iter().map(|error| self.inspect_error(error, indent + 4)).collect();
+            let errors = if errors.is_empty() { "[]".to_owned() } else { inspect.block(errors, "[", "]", indent + 2) };
+            entries.push(format!("[errors]: {errors}"));
         }
         let heading = inspect_heading(error, &stack).replace('\n', &format!("\n{}", " ".repeat(indent)));
         if entries.is_empty() { heading } else { inspect.block(entries, &format!("{heading} {{"), "}", indent) }

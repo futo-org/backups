@@ -381,6 +381,21 @@ post('form too many parameters', 'a=1&'.repeat(1001), FORM_TYPE);
 post('form exactly 1000 parameters', 'a=1&'.repeat(999) + 'a=1', FORM_TYPE);
 post('form too deep', `a${'[b]'.repeat(40)}=1`, FORM_TYPE);
 
+for (const [name, open, close] of [
+  ['arrays', '[', ']'],
+  ['objects', '{"a":', '}'],
+  ['pairs', '[{"a":', '}]'],
+]) {
+  const nested = (levels) => `${open.repeat(levels)}1${close.repeat(levels)}`;
+  const containers = name === 'pairs' ? 2 : 1;
+  for (const levels of [1100, 4500 / containers, 5500 / containers, 12_000 / containers]) {
+    post(`${levels} nested ${name}`, nested(levels), JSON_TYPE);
+    post(`${levels} nested ${name}`, nested(levels), JSON_TYPE, [], { target: '/api/wire/echo-body' });
+  }
+}
+post('deepest arrays', '['.repeat(51_200) + ']'.repeat(51_200), JSON_TYPE, [], { target: '/api/wire/echo-body' });
+post('deepest unclosed', '['.repeat(102_400), JSON_TYPE);
+
 const sized = (size) => `{"a":"${'x'.repeat(size - 8)}"}`;
 for (const size of [102_399, 102_400, 102_401, 300_000]) {
   post(`size ${size}`, sized(size), JSON_TYPE);

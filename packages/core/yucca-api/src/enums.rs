@@ -1,0 +1,128 @@
+use component::Model;
+
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+pub enum CookieName {
+    #[model(rename = "yucca-access-token")]
+    AccessToken,
+    #[model(rename = "yucca-oidc-state")]
+    OidcState,
+    #[model(rename = "yucca-oidc-code-verifier")]
+    OidcCodeVerifier,
+    #[model(rename = "yucca-invite-code")]
+    InviteCode,
+    #[model(rename = "yucca-discord-invite")]
+    DiscordInvite,
+    #[model(rename = "yucca-family-invite")]
+    FamilyInvite,
+    #[model(rename = "yucca-redirect-path")]
+    RedirectPath,
+    #[model(rename = "yucca-ticket-id")]
+    TicketId,
+    #[model(rename = "yucca-ticket-token")]
+    TicketToken,
+}
+
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+pub enum AdminCookieName {
+    #[model(rename = "yucca-admin-sub")]
+    Sub,
+    #[model(rename = "yucca-admin-access-token")]
+    AccessToken,
+    #[model(rename = "yucca-admin-oidc-state")]
+    OidcState,
+    #[model(rename = "yucca-admin-oidc-code-verifier")]
+    OidcCodeVerifier,
+    #[model(rename = "yucca-admin-cli-login")]
+    CliLogin,
+}
+
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+pub enum JwtAudience {
+    #[model(rename = "yucca-admin-cli-code")]
+    CliCode,
+    #[model(rename = "yucca-admin-cli")]
+    Cli,
+    #[model(rename = "yucca-billing-ip-confirmation")]
+    BillingIpConfirmation,
+}
+
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[model(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum MetadataKey {
+    Auth,
+    Feature,
+    Scope,
+}
+
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+pub enum ApiTokenScope {
+    #[model(rename = "account:read")]
+    AccountRead,
+    #[model(rename = "repositories:read")]
+    RepositoriesRead,
+    #[model(rename = "repositories:write")]
+    RepositoriesWrite,
+    #[model(rename = "metrics:write")]
+    MetricsWrite,
+    #[model(rename = "connections:read")]
+    ConnectionsRead,
+    #[model(rename = "connections:write")]
+    ConnectionsWrite,
+    #[model(rename = "notifications:read")]
+    NotificationsRead,
+    #[model(rename = "notifications:write")]
+    NotificationsWrite,
+    #[model(rename = "billing:read")]
+    BillingRead,
+}
+
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[model(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum DeviceFlowEventType {
+    Start,
+    Success,
+    Failure,
+}
+
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[model(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum DeviceFlowFailureReason {
+    Unknown,
+    FeatureNotEnabled,
+    Expired,
+    AccessDenied,
+    UnsupportedConnectionType,
+}
+
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[model(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum DeviceFlowPollStatus {
+    Pending,
+    SlowDown,
+    Success,
+    Failure,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatabaseLock {
+    Migrations = 67,
+    BillingJobs = 621,
+    UserBilling = 926,
+    BillingSubscriptionSync = 1337,
+    BillingStatementSync = 150_526,
+    BackupOverdue = 4242,
+    BillingNotices = 1984,
+    StorageOfferEmails = 1985,
+    AccountDeletion = 2026,
+}
+
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[model(rename_all = "snake_case")]
+pub enum BillingStaffAction {
+    OpenProvider,
+    Resync,
+    CancelAtPeriodEnd,
+    CancelNow,
+    Reactivate,
+    ResendStatement,
+}

@@ -1,5 +1,5 @@
 use component::Error;
-use js_compat::{JsDate, JsObject, JsValue, Zone, number_to_string, parse_date, stringify, stringify_pretty};
+use js_compat::{JsDate, JsObject, JsValue, Zone, deeper, number_to_string, parse_date, stringify, stringify_pretty};
 
 use crate::js;
 
@@ -321,7 +321,7 @@ impl DefaultValue {
     fn value(self) -> JsValue {
         match self {
             Self::False => JsValue::Bool(false),
-            Self::EmptyArray => JsValue::Array(Vec::new()),
+            Self::EmptyArray => JsValue::Array(vec![].into()),
             Self::Text(text) => text.into(),
             Self::Number(number) => number.into(),
         }
@@ -460,7 +460,7 @@ fn date_text(date: JsDate) -> String {
 }
 
 fn joined_item(item: &JsValue) -> String {
-    if item.is_nullish() { String::new() } else { coerce_string(item) }
+    if item.is_nullish() { String::new() } else { deeper(|| coerce_string(item)) }
 }
 
 fn coerce_date(value: &JsValue) -> Option<JsDate> {

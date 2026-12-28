@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import querystring from 'node:querystring';
 import { Readable } from 'node:stream';
+import { localZone } from './zone-names.mjs';
 
 const repository = join(import.meta.dirname, '../../../../..');
 const fromApi = createRequire(join(repository, 'packages/yucca-api/package.json'));
@@ -132,8 +133,7 @@ export const oracle = {
   toUtcString: (millis) => date(millis).toUTCString(),
   formatLong: (millis) => long.format(date(millis)),
   formatLongWithTime: (millis) => longWithTime.format(date(millis)),
-  formatShortUtc: (millis) =>
-    luxon.DateTime.fromJSDate(date(millis)).toUTC().toFormat("d LLL yyyy, HH:mm 'UTC'"),
+  formatShortUtc: (millis) => luxon.DateTime.fromJSDate(date(millis)).toUTC().toFormat("d LLL yyyy, HH:mm 'UTC'"),
   isValidIana: (name) => String(luxon.IANAZone.isValidZone(name)),
   isValidZone: (name) => String(luxon.DateTime.fromObject({}, { zone: name }).isValid),
   zoneOffset: (name, millis) => String(at(millis, name).offset * 60_000),
@@ -149,8 +149,7 @@ export const oracle = {
   durationMillis: (...list) => String(luxon.Duration.fromObject(units(list)).toMillis()),
   durationToHuman: (millis) => luxon.Duration.fromMillis(Number(millis)).rescale().toHuman({ unitDisplay: 'short' }),
   length: (text) => String(text.length),
-  slice: (text, start, end) =>
-    text.slice(Number(start), end === '' ? undefined : Number(end)).toWellFormed(),
+  slice: (text, start, end) => text.slice(Number(start), end === '' ? undefined : Number(end)).toWellFormed(),
   substring: (text, start, end) => text.slice(Number(start), Math.max(Number(start), Number(end))).toWellFormed(),
   trim: (text) => text.trim(),
   toUpperCase: (text) => text.toUpperCase(),
@@ -176,6 +175,12 @@ export const oracle = {
     url.search = search;
     return url.href;
   },
+  urlSetHash: (text, hash) => {
+    const url = new URL(text);
+    url.hash = hash;
+    return url.href;
+  },
+  localZone: (name) => String(localZone(name)),
   searchParams: (text) => {
     const params = new URLSearchParams(text);
     return `${show([...params])}\n${params}`;

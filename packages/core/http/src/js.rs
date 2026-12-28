@@ -1,4 +1,4 @@
-use js_compat::{JsValue, number_to_string};
+use js_compat::{JsValue, deeper, number_to_string};
 
 pub(crate) fn to_text(value: &JsValue) -> String {
     match value {
@@ -9,7 +9,7 @@ pub(crate) fn to_text(value: &JsValue) -> String {
         JsValue::String(value) => value.clone(),
         JsValue::Date(value) => value.to_iso_string(),
         JsValue::Array(values) => {
-            let item = |value: &JsValue| if value.is_nullish() { String::new() } else { to_text(value) };
+            let item = |value: &JsValue| if value.is_nullish() { String::new() } else { deeper(|| to_text(value)) };
             values.iter().map(item).collect::<Vec<_>>().join(",")
         }
         JsValue::Object(_) => "[object Object]".to_owned(),

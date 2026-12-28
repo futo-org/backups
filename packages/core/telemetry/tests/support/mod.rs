@@ -4,7 +4,11 @@ pub mod decode;
 pub mod normalise;
 pub mod wire;
 
+use capture::CapturedRequest;
+use context::Recorder;
 use js_compat::{JsValue, json_parse};
+use normalise::normalise;
+use wire::{Style, render_requests};
 
 pub fn fixture(name: &str) -> JsValue {
     let path = format!("{}/tests/fixtures/{name}.jsonl", env!("CARGO_MANIFEST_DIR"));
@@ -37,4 +41,28 @@ pub fn assert_lines(label: &str, actual: &[String], expected: &[String]) {
         assert_eq!(actual, expected, "{label}: line {index}");
     }
     assert_eq!(actual.len(), expected.len(), "{label}: number of lines");
+}
+
+pub fn assert_telemetry(
+    name: &str,
+    recorder: &Recorder,
+    requests: &[CapturedRequest],
+    expected: &JsValue,
+    style: Style,
+) {
+    let (stdout, stderr) = recorder.texts();
+    let mut stdout = normalise(&stdout);
+    if style.summary {
+        stdout = stdout.split_off(stdout.len().saturating_sub(25));
+    }
+    assert_lines(&format!("{name} stdout"), &stdout, &strings(array(expected, "stdout")));
+    assert_lines(&format!("{name} stderr"), &normalise(&stderr), &strings(array(expected, "stderr")));
+    for signal in ["logs", "metrics"] {
+        let actual = render_requests(requests, signal, style);
+        let expected = array(expected, signal);
+        for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
+            assert_lines(&format!("{name} {signal} request {index}"), actual, &strings(expected.as_array().unwrap()));
+        }
+        assert_eq!(actual.len(), expected.len(), "{name}: number of {signal} requests");
+    }
 }

@@ -126,7 +126,7 @@ fn fetch_payload(request: &HttpRequest) -> JsValue {
 
 fn read_response(response: JsValue) -> Result<HttpResponse> {
     let text = |name: &str| response.get(name).and_then(JsValue::as_str).unwrap_or_default().to_owned();
-    let headers = response.get("headers").cloned().unwrap_or(JsValue::Array(Vec::new()));
+    let headers = response.get("headers").cloned().unwrap_or(JsValue::Array(vec![].into()));
     let status = response.get("status").and_then(JsValue::as_f64);
     Ok(HttpResponse {
         status: status.ok_or_else(|| Error::type_error("fetch resolved without a status"))? as u16,
@@ -151,7 +151,7 @@ impl LogSink for JsLog {
         };
         let context = context.map_or(JsValue::Undefined, JsValue::from);
         World::current()
-            .ask("log", &JsValue::Array(vec![level.into(), context, message.into(), JsValue::Object(fields)]));
+            .ask("log", &JsValue::Array(vec![level.into(), context, message.into(), JsValue::Object(fields)].into()));
     }
 }
 
@@ -166,8 +166,10 @@ impl Metrics for JsMetrics {
         };
         let description = description.map_or(JsValue::Undefined, JsValue::from);
         let attributes = JsValue::Object(attributes);
-        World::current()
-            .ask("metric", &JsValue::Array(vec![kind.into(), name.into(), description, value.into(), attributes]));
+        World::current().ask(
+            "metric",
+            &JsValue::Array(vec![kind.into(), name.into(), description, value.into(), attributes].into()),
+        );
     }
 }
 

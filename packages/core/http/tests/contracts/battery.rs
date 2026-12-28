@@ -159,7 +159,7 @@ fn json_schemas_equal_zod() {
     assert_eq!(expected.lines().count(), schemas.len());
     for ((name, schema), expected) in schemas.into_iter().zip(expected.lines()) {
         let convert = |io| schema.to_json_schema(io).map_or_else(|error| error.to_string().into(), JsValue::from);
-        let actual = JsValue::Array(vec![name.into(), convert(Io::Input), convert(Io::Output)]);
+        let actual = JsValue::Array(vec![name.into(), convert(Io::Input), convert(Io::Output)].into());
         assert_eq!(stringify(&actual).unwrap(), expected);
     }
 }

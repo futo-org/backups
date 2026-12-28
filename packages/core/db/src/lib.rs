@@ -3,6 +3,7 @@ mod executor;
 mod lock;
 pub mod migrations;
 mod migrator;
+#[allow(clippy::disallowed_methods, reason = "the driver owns its sockets and their timers, as postgres.js does")]
 mod native;
 mod param;
 mod sql;

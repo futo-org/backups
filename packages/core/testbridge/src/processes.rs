@@ -41,7 +41,7 @@ fn payload(command: &ProcessCommand) -> JsValue {
     if command.detached {
         options.insert("detached", true);
     }
-    JsValue::Array(vec![command.program.as_str().into(), command.arguments.to_js(), options.into()])
+    JsValue::Array(vec![command.program.as_str().into(), command.arguments.to_js(), options.into()].into())
 }
 
 struct Release(u64);
@@ -66,12 +66,12 @@ impl ChildProcess for JsProcess {
     }
 
     fn kill(&self, signal: &str) -> bool {
-        let payload = JsValue::Array(vec![(self.id as f64).into(), signal.into()]);
+        let payload = JsValue::Array(vec![(self.id as f64).into(), signal.into()].into());
         World::current().ask("process.kill", &payload).as_bool().unwrap_or_default()
     }
 
     async fn write(&self, chunk: Bytes) -> Result<()> {
-        let payload = JsValue::Array(vec![(self.release.0 as f64).into(), chunk.to_js()]);
+        let payload = JsValue::Array(vec![(self.release.0 as f64).into(), chunk.to_js()].into());
         let written = World::current().request("process.write", &payload);
         written.await.map(|_| ())
     }

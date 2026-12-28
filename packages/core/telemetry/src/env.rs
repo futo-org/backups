@@ -33,7 +33,7 @@ pub struct EnvError {
 
 impl fmt::Display for EnvError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&stringify_pretty(&JsValue::Array(self.issues.clone())).unwrap_or_default())
+        formatter.write_str(&stringify_pretty(&self.issues.clone().into()).unwrap_or_default())
     }
 }
 

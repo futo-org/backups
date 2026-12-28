@@ -6,6 +6,7 @@ mod js_text;
 mod markdown;
 mod plain_text;
 mod props;
+mod reader;
 mod serialize;
 mod templates;
 mod text;

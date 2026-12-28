@@ -1,8 +1,11 @@
 use std::cell::{Ref, RefCell};
 
+use html5ever::buffer_queue::BufferQueue;
 use html5ever::interface::{ElementFlags, NodeOrText, QuirksMode, TreeSink};
-use html5ever::tendril::{StrTendril, TendrilSink};
-use html5ever::{Attribute, LocalName, ParseOpts, QualName, local_name, ns, parse_document};
+use html5ever::tendril::StrTendril;
+use html5ever::tokenizer::{StartTag, Tag, TagToken, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts};
+use html5ever::tree_builder::{TreeBuilder, TreeBuilderOpts};
+use html5ever::{Attribute, LocalName, QualName, TokenizerResult, local_name, ns};
 
 type NodeId = usize;
 
@@ -15,6 +18,7 @@ enum Data {
     Text(StrTendril),
     Comment(StrTendril),
     Instruction { target: StrTendril, data: StrTendril },
+    Unwanted,
 }
 
 pub struct Element {
@@ -25,10 +29,6 @@ pub struct Element {
 impl Element {
     pub fn tag(&self) -> &str {
         &self.name.local
-    }
-
-    pub fn attribute(&self, name: &str) -> Option<&str> {
-        self.attributes.iter().find(|attribute| &*attribute.name.local == name).map(|attribute| &*attribute.value)
     }
 }
 
@@ -58,7 +58,13 @@ pub enum View<'d> {
 
 impl Dom {
     pub fn parse(html: &str) -> Self {
-        parse_document(Builder::default(), ParseOpts::default()).one(html)
+        let sink = ReconstructingSink(TreeBuilder::new(Builder::default(), TreeBuilderOpts::default()));
+        let tokenizer = Tokenizer::new(sink, TokenizerOpts::default());
+        let input = BufferQueue::default();
+        input.push_back(html.into());
+        while let TokenizerResult::Script(_) = tokenizer.feed(&input) {}
+        tokenizer.end();
+        tokenizer.sink.0.sink.finish()
     }
 
     pub fn roots(&self) -> &[NodeId] {
@@ -69,16 +75,9 @@ impl Dom {
         &self.nodes[id].children
     }
 
-    pub fn parent_tag(&self, id: NodeId) -> Option<&str> {
-        match &self.nodes[self.nodes[id].parent?].data {
-            Data::Element(element) => Some(element.tag()),
-            _ => None,
-        }
-    }
-
     pub fn view(&self, id: NodeId) -> View<'_> {
         match &self.nodes[id].data {
-            Data::Document | Data::Doctype => View::Doctype,
+            Data::Document | Data::Doctype | Data::Unwanted => View::Doctype,
             Data::Element(element) => View::Element(element),
             Data::Text(text) => View::Text(text),
             Data::Comment(comment) => View::Comment(comment),
@@ -98,13 +97,6 @@ impl Dom {
         }
     }
 
-    pub fn body(&self) -> Option<NodeId> {
-        self.nodes.iter().position(|node| {
-            matches!(&node.data, Data::Element(element) if element.name.local == local_name!("body"))
-                && node.parent.is_some()
-        })
-    }
-
     fn push(&mut self, data: Data) -> NodeId {
         self.nodes.push(Node::new(data));
         self.nodes.len() - 1
@@ -118,6 +110,7 @@ impl Dom {
 
     fn insert(&mut self, parent: NodeId, index: usize, child: NodeOrText<NodeId>) {
         let id = match child {
+            NodeOrText::AppendNode(id) if matches!(self.nodes[id].data, Data::Unwanted) => return,
             NodeOrText::AppendNode(id) => {
                 self.detach(id);
                 id
@@ -139,6 +132,32 @@ impl Dom {
 
     fn append(&mut self, parent: NodeId, child: NodeOrText<NodeId>) {
         self.insert(parent, self.nodes[parent].children.len(), child);
+    }
+}
+
+/// html5ever forgets to reopen the formatting elements before a `<math>` or `<svg>`. An element that closes itself
+/// reopens them; its nameless attribute, which no input can produce, tells the builder to leave it out.
+struct ReconstructingSink(TreeBuilder<NodeId, Builder>);
+
+impl TokenSink for ReconstructingSink {
+    type Handle = NodeId;
+
+    fn process_token(&self, token: Token, line: u64) -> TokenSinkResult<NodeId> {
+        if let TagToken(Tag { kind: StartTag, name: local_name!("math") | local_name!("svg"), .. }) = &token {
+            let marker = Attribute { name: QualName::new(None, ns!(), LocalName::from("")), value: StrTendril::new() };
+            let name = local_name!("wbr");
+            let tag = Tag { kind: StartTag, name, self_closing: true, attrs: vec![marker] };
+            let _ = self.0.process_token(TagToken(tag), line);
+        }
+        self.0.process_token(token, line)
+    }
+
+    fn end(&self) {
+        self.0.end();
+    }
+
+    fn adjusted_current_node_present_but_not_in_html_namespace(&self) -> bool {
+        self.0.adjusted_current_node_present_but_not_in_html_namespace()
     }
 }
 
@@ -173,7 +192,9 @@ impl TreeSink for Builder {
     }
 
     fn create_element(&self, name: QualName, attributes: Vec<Attribute>, _: ElementFlags) -> NodeId {
-        self.0.borrow_mut().push(Data::Element(Element { name, attributes }))
+        let is_unwanted = attributes.first().is_some_and(|attribute| attribute.name.local.is_empty());
+        let data = if is_unwanted { Data::Unwanted } else { Data::Element(Element { name, attributes }) };
+        self.0.borrow_mut().push(data)
     }
 
     fn create_comment(&self, text: StrTendril) -> NodeId {

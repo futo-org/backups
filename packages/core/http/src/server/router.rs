@@ -58,7 +58,7 @@ impl PathPattern {
     }
 
     fn parameters(&self, path: &str) -> Result<JsObject, UndecodableSegment> {
-        let mut parameters = JsObject::new();
+        let mut parameters = JsObject::bare();
         for (segment, text) in self.segments.iter().zip(segments(path)) {
             if let Segment::Parameter(name) = segment {
                 parameters.insert(&**name, decode(text)?);

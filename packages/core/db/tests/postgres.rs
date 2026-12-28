@@ -1,3 +1,5 @@
+#![allow(clippy::disallowed_methods)]
+
 mod support;
 
 use std::collections::HashMap;
@@ -10,9 +12,11 @@ use db::{
     Database, Db, Direction, Lock, MigrationStatus, Migrator, Notice, Observer, Postgres, PostgresOptions, QueryEvent,
     SqlParam, migrations, params,
 };
-use js_compat::{JsDate, JsValue};
+use js_compat::{JsDate, JsValue, number_to_string};
 use serde_json::{Value, json};
 use support::{FixedClock, digest, fixture, list, param, placement, tag, text};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
 type Log = Arc<Mutex<Vec<Value>>>;
@@ -45,6 +49,7 @@ fn written(param: &SqlParam) -> String {
     match param {
         SqlParam::Null => "null".to_owned(),
         SqlParam::Text(text) | SqlParam::Json(text) => text.clone(),
+        SqlParam::Number(value) => number_to_string(*value),
         SqlParam::Bool(value) => value.to_string(),
         SqlParam::Timestamp(date) => date.to_iso_string(),
     }
@@ -159,10 +164,14 @@ async fn queries_bind_and_fail_like_postgres_js() {
                 let fields: HashMap<_, _> = error
                     .fields()
                     .iter()
-                    .filter(|(name, _)| *name != "line")
+                    .filter(|(name, _)| !["code", "line"].contains(name))
                     .map(|(k, v)| (k, tag(v)[1].clone()))
                     .collect();
                 assert_eq!(json!(fields), expected["error"]["fields"], "{context}");
+                let order: Vec<_> = error.fields().iter().map(|(name, _)| name).collect();
+                let expected: Vec<_> =
+                    list(&expected["error"]["order"]).iter().filter(|name| *name != "name").collect();
+                assert_eq!(json!(order), json!(expected), "{context}");
             }
         }
     }
@@ -170,19 +179,73 @@ async fn queries_bind_and_fail_like_postgres_js() {
     scratch.remove().await;
 }
 
+fn described(error: &Error, port: u16) -> Value {
+    let native_errno = |value: &JsValue| {
+        let raw = value.as_f64().filter(|raw| *raw < 0.0 && *raw > -3000.0);
+        raw.map_or_else(|| tag(value), |_| json!(["string", "native"]))
+    };
+    let fields = error.fields().iter().map(|(name, value)| json!([name, native_errno(value)]));
+    let fields: Vec<_> = error
+        .is("PostgresError")
+        .then(|| json!(["name", tag(&"PostgresError".into())]))
+        .into_iter()
+        .chain(fields)
+        .collect();
+    let mut outcome =
+        json!({ "class": error.class(), "text": error.to_string(), "message": error.message(), "fields": fields });
+    if let Some(code) = error.code() {
+        outcome["code"] = json!(code);
+    }
+    if error.is("AggregateError") {
+        outcome["errors"] = error.errors().iter().map(|error| described(error, port)).collect();
+    }
+    let text = outcome.to_string();
+    serde_json::from_str(&if port > 1 { text.replace(&port.to_string(), "{port}") } else { text }).unwrap()
+}
+
+async fn unreliable_server(refusals: u32, is_ready: bool, resets: bool) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        for accepted in 1..=u32::MAX {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut chunk = [0; 4096];
+            let _ = socket.read(&mut chunk).await.unwrap();
+            if accepted <= refusals {
+                continue;
+            }
+            if is_ready {
+                socket.write_all(b"R\0\0\0\x08\0\0\0\0Z\0\0\0\x05I").await.unwrap();
+                let _ = socket.read(&mut chunk).await.unwrap();
+            }
+            if resets {
+                socket.set_zero_linger().unwrap();
+            }
+        }
+    });
+    port
+}
+
 #[tokio::test]
 async fn connection_failures_read_like_postgres_js() {
     let base = options("main", &Log::default());
     let expected: HashMap<String, Value> =
         fixture("connections").into_iter().map(|vector| (text(&vector[0]).to_owned(), vector[1].clone())).collect();
+    let served = |port| PostgresOptions { host: "127.0.0.1".to_owned(), port, ..base.clone() };
     for (label, options) in [
-        ("refused", PostgresOptions { host: "127.0.0.1".to_owned(), port: 1, ..base.clone() }),
-        ("unknown host", PostgresOptions { host: "nowhere.invalid".to_owned(), port: 1, ..base.clone() }),
+        ("refused", served(1)),
+        ("refused by name", PostgresOptions { host: "localhost".to_owned(), ..served(1) }),
+        ("unknown host", PostgresOptions { host: "nowhere.invalid".to_owned(), ..served(1) }),
         ("wrong password", PostgresOptions { password: "wrong".to_owned(), ..base.clone() }),
         ("missing database", PostgresOptions { database: "nowhere".to_owned(), ..base.clone() }),
+        ("reset at startup", served(unreliable_server(0, false, true).await)),
+        ("closed twice at startup, then reset", served(unreliable_server(2, false, true).await)),
+        ("closed by a query", served(unreliable_server(0, true, false).await)),
+        ("reset by a query", served(unreliable_server(0, true, true).await)),
     ] {
+        let port = options.port;
         let error = Db::new(Postgres::new(options)).query("select 1", &[]).await.unwrap_err();
-        support::assert_error(label, &expected[label], &error);
+        assert_eq!(described(&error, port), expected[label], "{label}");
     }
 }
 
@@ -219,7 +282,14 @@ async fn perform(db: Db, scenario: &Value, calls: &AtomicU32) -> Result<u32> {
         }
     }
     match scenario["throws"].as_str() {
-        Some(message) => Err(Error::plain(message)),
+        Some(message) => {
+            let class = if scenario["isPlainObject"] == true { Error::NON_ERROR } else { "Error" };
+            let error = Error::new(class, message);
+            Err(match scenario["code"].as_str() {
+                Some(code) => error.with_code(code),
+                None => error,
+            })
+        }
         None => Ok(call),
     }
 }
@@ -228,7 +298,10 @@ fn observed(calls: u32, result: Result<Option<u32>>, log: &Log) -> Value {
     let transcript = std::mem::take(&mut *log.lock().unwrap());
     match result {
         Ok(value) => json!({ "calls": calls, "value": value, "transcript": transcript }),
-        Err(error) => json!({ "calls": calls, "error": error.to_string(), "transcript": transcript }),
+        Err(error) => {
+            let text = if error.is_error() { error.to_string() } else { "[object Object]".to_owned() };
+            json!({ "calls": calls, "error": text, "transcript": transcript })
+        }
     }
 }
 

@@ -1,3 +1,5 @@
+mod adapters;
+
 use component::bridge::{ClassInfo, Member, Registered};
 
 macro_rules! components {
@@ -23,7 +25,61 @@ components! {
     yucca_api::services::api::session::SessionService,
 }
 
-modules! {}
+modules! {
+    "env" => yucca_api::env => [parse_env, parse_jwt_keys],
+    "env.api" => yucca_api::env::api => [parse_api_env],
+    "env.admin" => yucca_api::env::admin => [parse_admin_env],
+    "env.worker" => yucca_api::env::worker => [parse_worker_env],
+    "apiToken" => yucca_api::utils::api_token => [has_scope, normalize_scopes, require_session],
+    "backupSchedule" => yucca_api::utils::backup_schedule => [
+        is_valid_schedule, next_run_after, overdue_reference, overdue_since, overdue_cause, normalize_schedules,
+    ],
+    "billing" => yucca_api::utils::billing => [
+        route_for_country, is_open, is_ending_period, is_charge_due, is_payment_failed, is_billing_required,
+        estimate_monthly_cost, has_active_subscription, is_backup_allowed, due_billing_reminder,
+    ],
+    "clerkImport" => yucca_api::utils::clerk_import => [
+        parse_zitadel_export, get_password_hasher, to_clerk_user_input, get_password_hashes, plan_clerk_import,
+    ],
+    "connectionsMath" => yucca_api::utils::connections_math => [evaluate_connections_math, is_valid_connections_math],
+    "country" => yucca_api::utils::country => [current_region_code, is_checkout_country, country_name],
+    "database" => yucca_api::utils::database => [is_unique_violation],
+    "email" => yucca_api::utils::email => [
+        format_email_timestamp, format_email_bytes, format_email_money, format_email_card,
+    ],
+    "entitlement" => yucca_api::utils::entitlement => [
+        chargeable_bytes, waives_minimum, is_covered, entitlement_end, entitlement_during, entitlement_at,
+        allowances_at,
+    ],
+    "exceptions" => yucca_api::utils::exceptions => [to_http_error],
+    "exceptions.classes" => yucca_api::utils::exceptions => [
+        feature_not_enabled, unsupported_connection_type, connection_owns_repositories,
+        connection_has_write_once_repositories, ticket_required, repository_not_found,
+    ],
+    "invite-code" => yucca_api::utils::invite_code => [generate_invite_code],
+    "invite-token" => yucca_api::utils::invite_token => [generate_invite_token],
+    "pagination" => yucca_api::utils::pagination => [resolve_limit],
+    "redirect" => yucca_api::utils::redirect => [is_in_app_path],
+    "settings" => yucca_api::utils::settings => [parse_settings_scope],
+    "stripe" => yucca_api::utils::stripe => [
+        subscription_status, to_billing_status, from_unix, decline_reason, is_not_found, ensure_confirmation_token,
+        metadata_sub_of, create_idempotency_key, checkout_session_params, id_of, is_for_product, subject_of,
+    ],
+    "subRemap" => yucca_api::utils::sub_remap => [parse_sub_mappings, reverse_sub_mappings, plan_sub_remap],
+    "svix" => yucca_api::utils::svix => [verify_svix_signature],
+    "usageMath" => yucca_api::utils::usage_math => [
+        to_terabyte_months, price_per_megabyte_month, day_megabyte_months,
+        amount_for_megabyte_months, to_utc_day, to_usage_record, format_utc_day, start_of_utc_day, add_utc_days,
+        first_usage_day_from, utc_days_between, sum_megabyte_months, billed_megabyte_months, charged_megabyte_months,
+    ],
+    "chunked.generic" => adapters => [chunked],
+    "clerkImport.generic" => adapters => [run_clerk_import],
+    "pagination.generic" => adapters => [to_cursor_page],
+    "repository.generic" => adapters => [ensure_owned],
+    "subRemap.generic" => adapters => [remap_subs],
+    "usageMath.generic" => adapters => [to_megabyte_months],
+    "values" => adapters => [exported_values, exported_enums, parse_with, read_row],
+}
 
 #[cfg(feature = "probe")]
 use crate::probe::{CLASSES as PROBE_CLASSES, MODULES as PROBE_MODULES};

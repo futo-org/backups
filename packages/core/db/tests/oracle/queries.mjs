@@ -1,4 +1,6 @@
 import { writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import os from 'node:os';
 import { join } from 'node:path';
 import { describeError, fixtures, kysely, lines, materialize, openDatabase, tag } from './toolchain.mjs';
 
@@ -76,6 +78,18 @@ const queries = [
   insert('document', ['json', '5']),
   insert('document', ['json', 5]),
   insert('document', ['json', []]),
+  insert('document', ['number', '5']),
+  insert('document', ['number', '1.5']),
+  insert('document', ['number', '1e21']),
+  insert('document', ['number', '-0']),
+  insert('document', ['number', 'NaN']),
+  insert('raw', ['number', '7']),
+  insert('raw', ['number', 'Infinity']),
+  insert('at', ['number', '1767323045120']),
+  insert('at', ['number', '1.9']),
+  insert('at', ['number', 'NaN']),
+  insert('label', ['number', '12']),
+  insert('flag', ['number', '0']),
   insert('raw', ['json', { b: 1, a: 'é"\\\n\u0001' }]),
   insert('tags', ['array', []]),
   insert('tags', ['array', ['a', 'b c', 'd,e', '"', '\\', '', '{}', 'null', 'é']]),
@@ -189,8 +203,20 @@ await raw('drop schema oracle cascade');
 await db.destroy();
 
 const describeConnectionError = (error) => {
-  const { fields, ...rest } = describeError(error);
-  return rest;
+  const { class: name, text, message, code } = describeError(error);
+  const { query, parameters, args, types, ...fields } = error;
+  if (fields.errno === -os.constants.errno[code]) {
+    fields.errno = 'native';
+  }
+  const errors = error instanceof AggregateError ? error.errors.map(describeConnectionError) : undefined;
+  return {
+    class: name,
+    text,
+    message,
+    code,
+    fields: Object.entries(fields).map(([key, value]) => [key, tag(value)]),
+    errors,
+  };
 };
 
 const attempt = async (options) => {
@@ -205,11 +231,59 @@ const port = 1;
 const connections = [];
 for (const [label, options] of [
   ['refused', { host: '127.0.0.1', port }],
+  ['refused by name', { host: 'localhost', port }],
   ['unknown host', { host: 'nowhere.invalid', port }],
   ['wrong password', { password: 'wrong' }],
   ['missing database', { database: 'nowhere' }],
 ]) {
   connections.push([label, await attempt(options)]);
+}
+
+const reply = (type, body) => {
+  const head = Buffer.from([type.charCodeAt(0), 0, 0, 0, 0]);
+  head.writeInt32BE(body.length + 4, 1);
+  return Buffer.concat([head, Buffer.from(body, 'latin1')]);
+};
+const READY = Buffer.concat([reply('R', '\0\0\0\0'), reply('Z', 'I')]);
+const NO_ARRAY_TYPES = Buffer.concat(
+  [
+    ['1', ''],
+    ['t', '\0\0'],
+    ['n', ''],
+    ['2', ''],
+    ['C', 'SELECT 0\0'],
+    ['Z', 'I'],
+  ].map(([type, body]) => reply(type, body)),
+);
+for (const [label, refusals, greeting, ending] of [
+  ['reset at startup', 0, undefined, 'resetAndDestroy'],
+  ['closed twice at startup, then reset', 2, undefined, 'resetAndDestroy'],
+  ['closed by a query', 0, READY, 'end'],
+  ['reset by a query', 0, READY, 'resetAndDestroy'],
+]) {
+  let accepted = 0;
+  const server = createServer((socket) => {
+    accepted++;
+    socket.on('error', () => {});
+    socket.once('data', () => {
+      if (accepted <= refusals) {
+        return socket.end();
+      }
+      if (!greeting) {
+        return socket[ending]();
+      }
+      socket.write(greeting);
+      socket.once('data', () => {
+        socket.write(NO_ARRAY_TYPES);
+        socket.once('data', () => socket[ending]());
+      });
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const served = server.address().port;
+  const outcome = await attempt({ host: '127.0.0.1', port: served });
+  connections.push([label, JSON.parse(JSON.stringify(outcome).replaceAll(String(served), '{port}'))]);
+  server.close();
 }
 
 const victim = openDatabase(undefined, undefined, { max: 1 });

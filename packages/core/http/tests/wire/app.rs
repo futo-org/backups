@@ -23,10 +23,10 @@ fn ok() -> JsObject {
 }
 
 fn exceptions() -> Vec<(&'static str, Error)> {
-    let numbers = JsValue::Array(vec![1.into(), 2.into()]);
-    let list = JsValue::Array(vec!["a: b".into(), "c".into()]);
+    let numbers = JsValue::Array(vec![1.into(), 2.into()].into());
+    let list = JsValue::Array(vec!["a: b".into(), "c".into()].into());
     let list = JsObject::new().with("message", list).with("error", "Bad Request").with("statusCode", 400);
-    let details = JsValue::Array(vec![JsObject::new().with("é", 1).into()]);
+    let details = JsValue::Array(vec![JsObject::new().with("é", 1).into()].into());
     let details = JsObject::new().with("statusCode", 400).with("message", "Validation failed").with("errors", details);
     let bad_request = |body: JsObject| Error::http_with_body("BadRequestException", 400, "m", body);
     let visible = JsObject::new().with("statusCode", 409).with("message", "visible");
@@ -77,8 +77,8 @@ fn returns() -> Vec<(&'static str, JsValue)> {
         ("float", 1e21.into()),
         ("true", true.into()),
         ("false", false.into()),
-        ("list", JsValue::Array(vec![1.into(), "a".into(), JsValue::Null])),
-        ("empty-list", JsValue::Array(vec![])),
+        ("list", JsValue::Array(vec![1.into(), "a".into(), JsValue::Null].into())),
+        ("empty-list", JsValue::Array(vec![].into())),
         ("date", JsDate(0).into()),
         ("object", object.into()),
         ("empty-object", JsObject::new().into()),
@@ -192,6 +192,7 @@ fn add_echoes(routes: &mut Routes) {
     let reply = |request: Request| Ok(echo(&request).into());
     routes.get("echo", reply);
     routes.sync(Method::POST, "echo", reply).status = 200;
+    routes.sync(Method::POST, "echo-body", |request| Ok(request.body.into())).status = 200;
     routes.get("echo/:first/and/:second", reply);
     routes.sync(Method::PUT, "echo/:first", reply);
     routes.sync(Method::PATCH, "echo/:other", reply);
@@ -296,7 +297,7 @@ fn add_streams(routes: &mut Routes) {
         let full =
             ServerEvent { kind, id: Some("x\ry".into()), retry: Some(1500.0), ..ServerEvent::new("a\nb\r\nc\rd") };
         let nameless = ServerEvent { kind: Some(String::new()), ..ServerEvent::new("") };
-        let list = JsValue::Array(vec![1.into(), JsObject::new().with("a", "é").into()]);
+        let list = JsValue::Array(vec![1.into(), JsObject::new().with("a", "é").into()].into());
         let rest = [JsValue::Null, list].map(ServerEvent::new);
         Ok(events([full, nameless].into_iter().chain(rest).map(Ok).collect()))
     });

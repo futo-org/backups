@@ -13,7 +13,7 @@ use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Empty, Full, StreamBody};
 use hyper::body::Frame;
 use js_compat::uri::encode_url;
-use js_compat::{JsObject, JsValue, Zone, number_to_string, parse_date, stringify};
+use js_compat::{JsObject, JsValue, Zone, number_to_string, parse_date, stringify_within};
 use sha1::{Digest, Sha1};
 
 use super::accept::preferred;
@@ -23,7 +23,11 @@ use super::file::{self, FileDownload};
 use super::head::{Head, HeaderList, is_json};
 use super::text::{escape_html, header_value, joined};
 
+/// As deep as Node writes JSON recursively in a Nest handler before its stack overflows.
+const RECURSIVE_JSON_LEVELS: usize = 4932;
+
 pub(super) type Body = UnsyncBoxBody<Bytes, std::io::Error>;
+
 pub enum Reply {
     /// The return value of the handler: objects become JSON, other values text, and nothing an empty body.
     Value(JsValue),
@@ -134,18 +138,20 @@ fn send_text(conditions: &Conditions, head: &mut Head, text: String, default_typ
     send(conditions, head, Some(text.into()))
 }
 
-fn send_value(conditions: &Conditions, head: &mut Head, value: &JsValue) -> Body {
+fn send_value(conditions: &Conditions, head: &mut Head, value: &JsValue) -> Result<Body> {
     let text = match value {
-        JsValue::Undefined | JsValue::Null => return send(conditions, head, None),
+        JsValue::Undefined | JsValue::Null => return Ok(send(conditions, head, None)),
         JsValue::String(text) => text.clone(),
         JsValue::Bool(value) => value.to_string(),
         JsValue::Number(value) => number_to_string(*value),
         JsValue::Date(_) | JsValue::Array(_) | JsValue::Object(_) => {
-            let json = stringify(value).unwrap_or_default();
-            return send_text(conditions, head, json, "application/json");
+            let json = stringify_within(value, RECURSIVE_JSON_LEVELS)
+                .map_err(|error| Error::new(error.name, error.message))?
+                .unwrap_or_default();
+            return Ok(send_text(conditions, head, json, "application/json"));
         }
     };
-    send_text(conditions, head, text, "text/html")
+    Ok(send_text(conditions, head, text, "text/html"))
 }
 
 fn redirect(conditions: &Conditions, head: &mut Head, status: u16, url: &str) -> Body {
@@ -190,7 +196,7 @@ async fn stream_events(conditions: &Conditions, head: &mut Head, events: EventSt
 }
 pub(super) async fn send_reply(conditions: &Conditions, head: &mut Head, reply: Reply) -> Result<Body> {
     match reply {
-        Reply::Value(value) => Ok(send_value(conditions, head, &value)),
+        Reply::Value(value) => send_value(conditions, head, &value),
         Reply::Bytes(bytes) => {
             if !head.headers.contains(&CONTENT_TYPE) {
                 head.headers.set_static(CONTENT_TYPE, "application/octet-stream");
@@ -224,5 +230,5 @@ pub(super) fn send_error(conditions: &Conditions, head: &mut Head, error: &Error
     if is_marked && !is_json(&head.headers) {
         head.headers.set_static(CONTENT_TYPE, "application/json");
     }
-    send_value(conditions, head, &body)
+    send_value(conditions, head, &body).unwrap_or_else(|_| empty())
 }

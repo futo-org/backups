@@ -8,14 +8,14 @@ const MAX_PAIRS: usize = 1000;
 /// Node's `querystring.parse`, which is Express's "simple" query parser. In a request target every byte is
 /// one character, as `node:http` decodes it.
 pub fn parse_query(query: &str) -> JsObject {
-    let mut out = JsObject::new();
+    let mut out = JsObject::bare();
     for (key, value) in pairs(query, MAX_PAIRS) {
         match out.get_mut(&key) {
             None => {
                 out.insert(key, value);
             }
             Some(JsValue::Array(values)) => values.push(value.into_owned().into()),
-            Some(first) => *first = JsValue::Array(vec![std::mem::take(first), value.into_owned().into()]),
+            Some(first) => *first = vec![std::mem::take(first), value.into_owned().into()].into(),
         }
     }
     out

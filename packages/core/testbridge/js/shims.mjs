@@ -48,7 +48,7 @@ export const writeShims = ({ entry, packageRoot, shimRoot, glue, tables, only })
     redirects[path.join(packageRoot, source)] = shim;
   };
   for (const [source, redirect] of Object.entries(entry.redirects)) {
-    if (!only || namesOf(redirect).some((name) => only.includes(name))) {
+    if (namesOf(redirect).some((name) => only.includes(name))) {
       write(source, componentShim(path.join(packageRoot, source), redirect, tables, glue));
     }
   }

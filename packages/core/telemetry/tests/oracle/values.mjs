@@ -17,6 +17,7 @@ const { z } = await importCommon('zod/index.js');
 const thrownBy = (promise) => promise.catch((error) => error);
 const abortedSleep = await thrownBy(sleep(1, undefined, { signal: AbortSignal.abort() }));
 const failedFetch = await thrownBy(fetch('http://127.0.0.1:1'));
+const refusedAddresses = await thrownBy(fetch('http://localhost:2'));
 const silent = createServer(() => {});
 await new Promise((resolve) => silent.listen(0, '127.0.0.1', resolve));
 const timedOutFetch = await thrownBy(
@@ -28,6 +29,9 @@ silent.close();
 const DRIVER_ERRORS = {
   AbortedSleep: () => abortedSleep,
   FailedFetch: () => failedFetch,
+  RefusedAddresses: () => refusedAddresses,
+  RefusedConnection: () => refusedAddresses.cause,
+  AggregateError: ({ message, errors }) => new AggregateError(errors.map(decode), message),
   PostgresError: ({ message, fields }) => postgres.Errors.postgres({ ...decode(fields ?? {}), message }),
   ZodError: () => z.object({ size: z.number(), name: z.string() }).safeParse({ size: 'x' }).error,
   AbortError: () => AbortSignal.abort().reason,

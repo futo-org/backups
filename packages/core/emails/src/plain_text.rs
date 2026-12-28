@@ -1,19 +1,20 @@
-use crate::document::escape_text;
-use crate::dom::{Dom, Element, View};
-use crate::js_text::is_space;
+use component::{Error, Result};
+use js_compat::{number_to_string, to_number};
+
+use crate::js_text::{is_space, take_units};
 use crate::markdown::with_stack;
+use crate::reader::{Attribute, Kind, Tree};
 use crate::text::{Block, TextBuilder};
 
 const PREVIEW_ID: &str = "__better-svelte-email-preview";
 const BULLET: &str = " * ";
+const MAXIMUM_INPUT: usize = 1 << 24;
 
-pub fn to_plain_text(dom: &Dom) -> String {
-    let mut writer = Writer { dom, text: TextBuilder::new() };
-    match dom.body() {
-        Some(body) => writer.nodes(dom.children(body)),
-        None => writer.nodes(dom.roots()),
-    }
-    writer.text.finish()
+pub fn to_plain_text(html: &str) -> Result<String> {
+    let tree = Tree::read(if html.len() > MAXIMUM_INPUT { take_units(html, MAXIMUM_INPUT) } else { html });
+    let mut writer = Writer { tree: &tree, text: TextBuilder::new() };
+    writer.nodes(&tree.bases())?;
+    Ok(writer.text.finish())
 }
 
 fn block(tag: &str) -> Option<Block> {
@@ -30,77 +31,117 @@ fn block(tag: &str) -> Option<Block> {
     }
 }
 
-struct Writer<'d> {
-    dom: &'d Dom,
+fn letters(mut number: f64, first: u32) -> String {
+    let mut letters = Vec::new();
+    loop {
+        number -= 1.0;
+        let letter = f64::from(first) + number % 26.0;
+        letters.push(char::from_u32(letter as u32).unwrap_or_default());
+        number = f64::from((number / 26.0).trunc().rem_euclid(4_294_967_296.0) as u32 as i32);
+        if number <= 0.0 {
+            return letters.iter().rev().collect();
+        }
+    }
+}
+
+fn roman(number: f64) -> Result<String> {
+    const ONES: [&str; 4] = ["I", "X", "C", "M"];
+    const FIVES: [&str; 3] = ["V", "L", "D"];
+    let symbol = |symbols: &'static [&str], index: usize| *symbols.get(index).unwrap_or(&"undefined");
+    let mut digits = Vec::new();
+    for (index, character) in number_to_string(number).chars().rev().enumerate() {
+        let digit = character.to_digit(10);
+        digits.push(match digit {
+            Some(digit) if digit % 5 < 4 => {
+                let one = ONES
+                    .get(index)
+                    .ok_or_else(|| Error::type_error("Cannot read properties of undefined (reading 'repeat')"))?;
+                let five = if digit < 5 { "" } else { symbol(&FIVES, index) };
+                format!("{five}{}", one.repeat(digit as usize % 5))
+            }
+            Some(4) => [symbol(&ONES, index), symbol(&FIVES, index)].concat(),
+            _ => [symbol(&ONES, index), symbol(&ONES, index + 1)].concat(),
+        });
+    }
+    Ok(digits.into_iter().rev().collect())
+}
+
+struct Writer<'t> {
+    tree: &'t Tree,
     text: TextBuilder,
 }
 
 impl Writer<'_> {
-    fn nodes(&mut self, nodes: &[usize]) {
-        with_stack(|| nodes.iter().for_each(|node| self.node(*node)));
+    fn nodes(&mut self, nodes: &[usize]) -> Result<()> {
+        with_stack(|| nodes.iter().try_for_each(|node| self.node(*node)))
     }
 
-    fn node(&mut self, node: usize) {
-        match self.dom.view(node) {
-            View::Text(text) => self.text.inline(text),
-            View::Element(element) => self.element(node, element),
-            _ => {}
+    fn node(&mut self, node: usize) -> Result<()> {
+        match self.tree.kind(node) {
+            Kind::Text(text) => {
+                self.text.inline(text);
+                Ok(())
+            }
+            Kind::Element { name, attributes, children } => self.element(node, name, attributes, children),
+            Kind::Other => Ok(()),
         }
     }
 
-    fn element(&mut self, node: usize, element: &Element) {
-        let children = self.dom.children(node);
-        if element.attribute("id") == Some(PREVIEW_ID) {
-            return;
+    fn element(&mut self, node: usize, name: &str, attributes: &[Attribute], children: &[usize]) -> Result<()> {
+        let attribute = |name: &str| {
+            let found = attributes.iter().find(|attribute| attribute.name == name);
+            found.map_or("", |attribute| &*attribute.value)
+        };
+        if attribute("id") == PREVIEW_ID {
+            return Ok(());
         }
-        match element.tag() {
+        match name {
             "img" | "script" | "style" => {}
-            "textarea" => self.escaped_text(children),
             "br" => self.text.line_break(),
             "wbr" => self.text.allow_break(),
             "hr" => self.text.horizontal_line(),
             "a" => {
                 self.text.open_link();
-                self.nodes(children);
-                self.text.close_link(element.attribute("href").unwrap_or_default());
+                self.nodes(children)?;
+                self.text.close_link(attribute("href"));
             }
-            "ul" => self.list(node, |_| BULLET.to_owned()),
+            "ul" => self.list(node, children, || Ok(BULLET.to_owned()))?,
             "ol" => {
-                let first = element.attribute("start").and_then(|start| start.parse().ok()).unwrap_or(1);
-                self.list(node, |index| format!(" {}. ", first + index));
+                let start = attribute("start");
+                let mut next = if start.is_empty() { 1.0 } else { to_number(start) };
+                self.list(node, children, || {
+                    let number = next;
+                    next += 1.0;
+                    let marker = match attribute("type") {
+                        "a" => letters(number, 'a'.into()),
+                        "A" => letters(number, 'A'.into()),
+                        "i" => roman(number)?.to_lowercase(),
+                        "I" => roman(number)?,
+                        _ => number_to_string(number),
+                    };
+                    Ok(format!(" {marker}. "))
+                })?;
             }
             tag => match block(tag) {
                 Some(block) => {
                     self.text.open(block);
-                    self.nodes(children);
+                    self.nodes(children)?;
                     self.text.close();
                 }
-                None => self.nodes(children),
+                None => self.nodes(children)?,
             },
         }
+        Ok(())
     }
 
-    /// The original reads the text back from the HTML and does not decode entities in this element.
-    fn escaped_text(&mut self, children: &[usize]) {
-        for child in children {
-            if let View::Text(text) = self.dom.view(*child) {
-                let mut escaped = String::new();
-                escape_text(&mut escaped, text);
-                self.text.inline(&escaped);
-            }
-        }
-    }
-
-    fn list(&mut self, node: usize, marker: impl Fn(usize) -> String) {
-        let nested = self.dom.parent_tag(node) == Some("li");
-        let mut count = 0;
+    fn list(&mut self, node: usize, children: &[usize], mut marker: impl FnMut() -> Result<String>) -> Result<()> {
+        let nested = self.tree.parent_name(node) == Some("li");
         let mut items = Vec::new();
-        for child in self.dom.children(node) {
-            let marker = match self.dom.view(*child) {
-                View::Text(text) if text.chars().all(is_space) => continue,
-                View::Element(element) if element.tag() == "li" => {
-                    count += 1;
-                    let marker = marker(count - 1);
+        for child in children {
+            let marker = match self.tree.kind(*child) {
+                Kind::Text(text) if text.chars().all(is_space) => continue,
+                Kind::Element { name, .. } if name == "li" => {
+                    let marker = marker()?;
                     if nested { marker.trim_start().to_owned() } else { marker }
                 }
                 _ => String::new(),
@@ -111,9 +152,10 @@ impl Writer<'_> {
         self.text.open(Block::List { breaks: if nested { 1 } else { 2 } });
         for (child, marker) in items {
             self.text.open(Block::Item { marker, width });
-            self.nodes(&[child]);
+            self.nodes(&[child])?;
             self.text.close();
         }
         self.text.close();
+        Ok(())
     }
 }

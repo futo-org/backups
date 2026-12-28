@@ -9,11 +9,11 @@ mod cookie;
 mod events;
 mod file;
 mod head;
-mod inflate;
 mod reply;
 mod request;
 mod route;
 mod router;
+mod swagger;
 mod text;
 mod uuid;
 

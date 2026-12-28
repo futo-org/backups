@@ -200,13 +200,13 @@ pub static SHARED43: LazyLock<Schema> = LazyLock::new(|| SHARED44.default(JsValu
 
 pub static SHARED44: LazyLock<Schema> = LazyLock::new(|| http_url().max(2000.0).nullable());
 
-pub static SHARED45: LazyLock<Schema> = LazyLock::new(|| SHARED27.default(JsValue::Array(vec![])));
+pub static SHARED45: LazyLock<Schema> = LazyLock::new(|| SHARED27.default(JsValue::Array(vec![].into())));
 
-pub static SHARED46: LazyLock<Schema> = LazyLock::new(|| SHARED28.default(JsValue::Array(vec![])));
+pub static SHARED46: LazyLock<Schema> = LazyLock::new(|| SHARED28.default(JsValue::Array(vec![].into())));
 
-pub static SHARED47: LazyLock<Schema> = LazyLock::new(|| SHARED30.default(JsValue::Array(vec![])));
+pub static SHARED47: LazyLock<Schema> = LazyLock::new(|| SHARED30.default(JsValue::Array(vec![].into())));
 
-pub static SHARED48: LazyLock<Schema> = LazyLock::new(|| SHARED32.default(JsValue::Array(vec![])));
+pub static SHARED48: LazyLock<Schema> = LazyLock::new(|| SHARED32.default(JsValue::Array(vec![].into())));
 
 pub static ANNOUNCEMENT_LIST_RESPONSE_DTO: LazyLock<Schema> =
     LazyLock::new(|| object([("items", SHARED49.clone())]).id("AnnouncementListResponseDto"));
@@ -2359,17 +2359,22 @@ pub static SHARED462: LazyLock<Schema> = LazyLock::new(string);
 pub static SHARED463: LazyLock<Schema> = LazyLock::new(string);
 
 pub static SHARED464: LazyLock<Schema> = LazyLock::new(|| {
-    string().meta(JsObject::new().with(
-        "enum",
-        JsValue::Array(vec![
-            JsValue::from("immich"),
-            JsValue::from("standalone"),
-            JsValue::from("restic"),
-            JsValue::from("macos"),
-            JsValue::from("windows"),
-            JsValue::from("linux"),
-        ]),
-    ))
+    string().meta(
+        JsObject::new().with(
+            "enum",
+            JsValue::Array(
+                vec![
+                    JsValue::from("immich"),
+                    JsValue::from("standalone"),
+                    JsValue::from("restic"),
+                    JsValue::from("macos"),
+                    JsValue::from("windows"),
+                    JsValue::from("linux"),
+                ]
+                .into(),
+            ),
+        ),
+    )
 });
 
 pub static SHARED465: LazyLock<Schema> = LazyLock::new(|| {
@@ -2435,17 +2440,22 @@ pub static CONNECTION_DTO: LazyLock<Schema> = LazyLock::new(|| {
 pub static SHARED473: LazyLock<Schema> = LazyLock::new(string);
 
 pub static SHARED474: LazyLock<Schema> = LazyLock::new(|| {
-    string().meta(JsObject::new().with(
-        "enum",
-        JsValue::Array(vec![
-            JsValue::from("immich"),
-            JsValue::from("standalone"),
-            JsValue::from("restic"),
-            JsValue::from("macos"),
-            JsValue::from("windows"),
-            JsValue::from("linux"),
-        ]),
-    ))
+    string().meta(
+        JsObject::new().with(
+            "enum",
+            JsValue::Array(
+                vec![
+                    JsValue::from("immich"),
+                    JsValue::from("standalone"),
+                    JsValue::from("restic"),
+                    JsValue::from("macos"),
+                    JsValue::from("windows"),
+                    JsValue::from("linux"),
+                ]
+                .into(),
+            ),
+        ),
+    )
 });
 
 pub static SHARED475: LazyLock<Schema> = LazyLock::new(string);
@@ -3285,17 +3295,22 @@ pub static SHARED656: LazyLock<Schema> = LazyLock::new(|| {
         ("name", string()),
         (
             "type",
-            string().meta(JsObject::new().with(
-                "enum",
-                JsValue::Array(vec![
-                    JsValue::from("immich"),
-                    JsValue::from("standalone"),
-                    JsValue::from("restic"),
-                    JsValue::from("macos"),
-                    JsValue::from("windows"),
-                    JsValue::from("linux"),
-                ]),
-            )),
+            string().meta(
+                JsObject::new().with(
+                    "enum",
+                    JsValue::Array(
+                        vec![
+                            JsValue::from("immich"),
+                            JsValue::from("standalone"),
+                            JsValue::from("restic"),
+                            JsValue::from("macos"),
+                            JsValue::from("windows"),
+                            JsValue::from("linux"),
+                        ]
+                        .into(),
+                    ),
+                ),
+            ),
         ),
     ])
 });
@@ -3946,12 +3961,12 @@ are always included)",
 pub static SHARED778: LazyLock<Schema> = LazyLock::new(boolean);
 
 pub static SHARED779: LazyLock<Schema> =
-    LazyLock::new(|| array(SHARED780.clone()).max(10000.0).default(JsValue::Array(vec![])));
+    LazyLock::new(|| array(SHARED780.clone()).max(10000.0).default(JsValue::Array(vec![].into())));
 
 pub static SHARED780: LazyLock<Schema> = LazyLock::new(uuid);
 
 pub static SHARED781: LazyLock<Schema> = LazyLock::new(|| {
-    SHARED782.default(JsValue::Array(vec![])).describe("Arbitrary addresses, with or without an account")
+    SHARED782.default(JsValue::Array(vec![].into())).describe("Arbitrary addresses, with or without an account")
 });
 
 pub static SHARED782: LazyLock<Schema> = LazyLock::new(|| array(SHARED783.clone()).max(10000.0));
@@ -3959,14 +3974,14 @@ pub static SHARED782: LazyLock<Schema> = LazyLock::new(|| array(SHARED783.clone(
 pub static SHARED783: LazyLock<Schema> = LazyLock::new(email);
 
 pub static SHARED784: LazyLock<Schema> =
-    LazyLock::new(|| SHARED785.default(JsValue::Array(vec![])).describe("Users whose resolved flag is on"));
+    LazyLock::new(|| SHARED785.default(JsValue::Array(vec![].into())).describe("Users whose resolved flag is on"));
 
 pub static SHARED785: LazyLock<Schema> = LazyLock::new(|| array(SHARED786.clone()).max(50.0));
 
 pub static SHARED786: LazyLock<Schema> = LazyLock::new(string);
 
 pub static SHARED787: LazyLock<Schema> =
-    LazyLock::new(|| SHARED788.default(JsValue::Array(vec![])).describe("Users with a connection of type"));
+    LazyLock::new(|| SHARED788.default(JsValue::Array(vec![].into())).describe("Users with a connection of type"));
 
 pub static SHARED788: LazyLock<Schema> = LazyLock::new(|| array(SHARED789.clone()).max(10.0));
 

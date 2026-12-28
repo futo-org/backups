@@ -323,7 +323,7 @@ collection!(JsSet<T>, IndexSet<T>);
 
 impl<K: ToJs, V: ToJs> ToJs for JsMap<K, V> {
     fn to_js(&self) -> JsValue {
-        let entries = self.0.iter().map(|(key, value)| JsValue::Array(vec![key.to_js(), value.to_js()]));
+        let entries = self.0.iter().map(|(key, value)| JsValue::Array(vec![key.to_js(), value.to_js()].into()));
         tagged("$map", JsValue::Array(entries.collect()))
     }
 

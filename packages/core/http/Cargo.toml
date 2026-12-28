@@ -11,7 +11,6 @@ async-trait.workspace = true
 brotli-decompressor = "6"
 bytes.workspace = true
 component.workspace = true
-flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 futures.workspace = true
 http.workspace = true
 http-body = "1"
@@ -19,10 +18,13 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 indexmap.workspace = true
-js-compat.workspace = true
+js-compat = { workspace = true, features = ["zlib"] }
 fancy-regex = "0.22"
 sha1 = "0.11"
 socket2 = "0.6"
 tokio.workspace = true
 tokio-util = { workspace = true, features = ["io", "rt"] }
-url = "2"
+
+[dev-dependencies]
+flate2 = "1"
+sha2.workspace = true
