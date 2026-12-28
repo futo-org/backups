@@ -9,7 +9,7 @@ let package = Package(
     .library(name: "BackupsCore", targets: ["BackupsCore"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")
+    .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.1")
   ],
   targets: [
     .target(name: "BackupsCore"),
