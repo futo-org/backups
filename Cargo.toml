@@ -1,0 +1,58 @@
+[workspace]
+resolver = "3"
+members = [
+  "packages/core/component",
+  "packages/core/component-macros",
+  "packages/core/db",
+  "packages/core/desktop",
+  "packages/core/http",
+  "packages/core/js-compat",
+  "packages/core/orchestrator",
+  "packages/core/shared",
+  "packages/core/telemetry",
+  "packages/core/testbridge",
+  "packages/core/yucca-api",
+  "packages/yucca-sdk/orchestration-native",
+]
+exclude = ["packages/linux-helper"]
+
+[workspace.package]
+version = "1.47.0"
+edition = "2024"
+rust-version = "1.89"
+license-file = "LICENSE"
+publish = false
+
+[workspace.dependencies]
+component = { path = "packages/core/component" }
+component-macros = { path = "packages/core/component-macros" }
+db = { path = "packages/core/db" }
+http-server = { path = "packages/core/http" }
+js-compat = { path = "packages/core/js-compat" }
+orchestrator = { path = "packages/core/orchestrator" }
+backups-shared = { path = "packages/core/shared" }
+telemetry = { path = "packages/core/telemetry" }
+yucca-api = { path = "packages/core/yucca-api" }
+
+async-trait = "0.1"
+base64 = "0.22"
+bytes = "1"
+futures = "0.3"
+hex = "0.4"
+http = "1"
+indexmap = { version = "2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+uuid = { version = "1", features = ["v4", "v7"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
