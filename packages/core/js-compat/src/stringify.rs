@@ -1,6 +1,7 @@
 use std::fmt::Write;
 
-use crate::{JsObject, JsValue, number_to_string};
+use crate::numbers::write_number;
+use crate::{JsObject, JsValue};
 
 pub fn stringify(value: &JsValue) -> Option<String> {
     if value.is_undefined() {
@@ -11,11 +12,50 @@ pub fn stringify(value: &JsValue) -> Option<String> {
     Some(out)
 }
 
+pub fn stringify_pretty(value: &JsValue) -> Option<String> {
+    if value.is_undefined() {
+        return None;
+    }
+    let mut out = String::new();
+    write_pretty(&mut out, value, 1);
+    Some(out)
+}
+
+fn write_pretty(out: &mut String, value: &JsValue, depth: usize) {
+    fn break_line(out: &mut String, depth: usize) {
+        out.push('\n');
+        out.extend(std::iter::repeat_n("  ", depth));
+    }
+    match value {
+        JsValue::Array(values) if !values.is_empty() => {
+            for (index, value) in values.iter().enumerate() {
+                out.push(if index == 0 { '[' } else { ',' });
+                break_line(out, depth);
+                write_pretty(out, value, depth + 1);
+            }
+            break_line(out, depth - 1);
+            out.push(']');
+        }
+        JsValue::Object(object) if object.iter().any(|(_, value)| !value.is_undefined()) => {
+            for (index, (key, value)) in object.iter().filter(|(_, value)| !value.is_undefined()).enumerate() {
+                out.push(if index == 0 { '{' } else { ',' });
+                break_line(out, depth);
+                write_string(out, key);
+                out.push_str(": ");
+                write_pretty(out, value, depth + 1);
+            }
+            break_line(out, depth - 1);
+            out.push('}');
+        }
+        value => write_value(out, value),
+    }
+}
+
 fn write_value(out: &mut String, value: &JsValue) {
     match value {
         JsValue::Undefined | JsValue::Null => out.push_str("null"),
         JsValue::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
-        JsValue::Number(value) if value.is_finite() => out.push_str(&number_to_string(*value)),
+        JsValue::Number(value) if value.is_finite() => write_number(out, *value),
         JsValue::Number(_) => out.push_str("null"),
         JsValue::String(value) => write_string(out, value),
         JsValue::Date(value) => write_string(out, &value.to_iso_string()),
@@ -51,21 +91,27 @@ fn write_object(out: &mut String, object: &JsObject) {
 
 fn write_string(out: &mut String, value: &str) {
     out.push('"');
-    for character in value.chars() {
-        match character {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            control if control < ' ' => {
-                let _ = write!(out, "\\u{:04x}", u32::from(control));
+    let mut copied = 0;
+    for (index, byte) in value.bytes().enumerate() {
+        if byte >= b' ' && byte != b'"' && byte != b'\\' {
+            continue;
+        }
+        out.push_str(&value[copied..index]);
+        copied = index + 1;
+        match byte {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            8 => out.push_str("\\b"),
+            12 => out.push_str("\\f"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b'\t' => out.push_str("\\t"),
+            control => {
+                let _ = write!(out, "\\u{control:04x}");
             }
-            other => out.push(other),
         }
     }
+    out.push_str(&value[copied..]);
     out.push('"');
 }
 

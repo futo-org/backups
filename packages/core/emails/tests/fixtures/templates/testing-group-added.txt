@@ -1,0 +1,19 @@
+FUTO BACKUPS
+
+Hello,
+
+You've been added to Early birds, a FUTO Backups testing group. You now have
+early access to features we are still testing, so you may run into rough edges
+before everyone else does.
+
+The new features are already turned on for your account.
+
+Open FUTO Backups [https://backups.futo.cloud/dashboard]
+
+If the button doesn't work, open https://backups.futo.cloud/dashboard
+[https://backups.futo.cloud/dashboard].
+
+--------------------------------------------------------------------------------
+
+FUTO Backups · automated message, replies are not read. Get help
+[https://docs.futo.cloud/help/support]

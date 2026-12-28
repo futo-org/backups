@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use js_compat::{JsDate, JsObject, JsValue};
 
-use crate::{Error, Result};
+use crate::{AbortSignal, BoxFuture, Result};
 
 pub type Fields = JsObject;
 
@@ -17,13 +17,38 @@ pub struct Ctx {
     pub log: Arc<dyn LogSink>,
     pub metrics: Arc<dyn Metrics>,
     pub os: Arc<dyn Os>,
+    pub random: Arc<dyn Random>,
+    pub tasks: Arc<dyn Tasks>,
+    pub processes: Arc<dyn Processes>,
+}
+
+impl Ctx {
+    pub fn now(&self) -> JsDate {
+        self.clock.now()
+    }
+
+    pub fn random_uuid(&self) -> String {
+        let mut bytes = [0; 16];
+        self.random.fill(&mut bytes);
+        uuid::Builder::from_random_bytes(bytes).into_uuid().to_string()
+    }
+
+    pub fn spawn(&self, task: impl Future<Output = ()> + Send + 'static) {
+        self.tasks.spawn(Box::pin(task));
+    }
 }
 
 #[async_trait]
 pub trait Clock: Send + Sync {
     fn now(&self) -> JsDate;
     async fn sleep(&self, duration: Duration);
+    fn interval(&self, period: Duration) -> Box<dyn Interval>;
     fn timeout_signal(&self, duration: Duration) -> AbortSignal;
+}
+
+#[async_trait]
+pub trait Interval: Send {
+    async fn tick(&mut self);
 }
 
 pub trait EnvSource: Send + Sync {
@@ -85,45 +110,52 @@ pub trait Os: Send + Sync {
     fn hostname(&self) -> String;
 }
 
-#[derive(Clone, Default)]
-pub struct AbortSignal {
-    token: tokio_util::sync::CancellationToken,
-    reason: Arc<std::sync::OnceLock<Error>>,
+pub trait Random: Send + Sync {
+    fn fill(&self, buffer: &mut [u8]);
 }
 
-impl AbortSignal {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn abort(&self, reason: Error) {
-        let _ = self.reason.set(reason);
-        self.token.cancel();
-    }
-
-    pub fn aborted(&self) -> bool {
-        self.token.is_cancelled()
-    }
-
-    pub fn reason(&self) -> Option<Error> {
-        self.reason.get().cloned()
-    }
-
-    pub async fn cancelled(&self) {
-        self.token.cancelled().await;
-    }
-
-    pub async fn race<T>(&self, work: impl Future<Output = Result<T>>) -> Result<T> {
-        tokio::select! {
-            biased;
-            () = self.cancelled() => Err(self.reason().unwrap_or_else(|| Error::new("AbortError", "This operation was aborted"))),
-            outcome = work => outcome,
-        }
-    }
+pub trait Tasks: Send + Sync {
+    fn spawn(&self, task: BoxFuture<'static, ()>);
 }
 
-impl std::fmt::Debug for AbortSignal {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("AbortSignal").field("aborted", &self.aborted()).finish()
-    }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stdio {
+    #[default]
+    Pipe,
+    Ignore,
+    Inherit,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ProcessCommand {
+    pub program: String,
+    pub arguments: Vec<String>,
+    pub environment: Option<Vec<(String, String)>>,
+    pub directory: Option<String>,
+    pub detached: bool,
+    pub stdin: Stdio,
+    pub stdout: Stdio,
+    pub stderr: Stdio,
+}
+
+#[derive(Clone, Debug)]
+pub enum ProcessEvent {
+    Stdout(Bytes),
+    Stderr(Bytes),
+    Error(crate::Error),
+    Exit { code: Option<i32>, signal: Option<String> },
+    Close { code: Option<i32>, signal: Option<String> },
+}
+
+pub trait Processes: Send + Sync {
+    fn spawn(&self, command: ProcessCommand) -> Result<Box<dyn ChildProcess>>;
+}
+
+#[async_trait]
+pub trait ChildProcess: Send + Sync {
+    fn pid(&self) -> Option<u32>;
+    fn kill(&self, signal: &str) -> bool;
+    async fn write(&self, chunk: Bytes) -> Result<()>;
+    fn end(&self);
+    async fn next_event(&mut self) -> Option<ProcessEvent>;
 }

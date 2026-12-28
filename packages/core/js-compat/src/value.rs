@@ -1,6 +1,6 @@
 use indexmap::IndexMap;
 
-use crate::JsDate;
+use crate::{JsDate, Origin};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum JsValue {
@@ -16,9 +16,9 @@ pub enum JsValue {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct JsObject(IndexMap<String, JsValue>);
+pub struct JsObject(IndexMap<String, JsValue>, Origin);
 
-fn array_index(key: &str) -> Option<u32> {
+pub(crate) fn array_index(key: &str) -> Option<u32> {
     let canonical = key == "0" || (!key.starts_with('0') && key.bytes().all(|byte| byte.is_ascii_digit()));
     key.parse().ok().filter(|index| canonical && *index != u32::MAX)
 }
@@ -29,6 +29,7 @@ impl JsObject {
     }
 
     pub fn insert(&mut self, key: impl Into<String>, value: impl Into<JsValue>) -> Option<JsValue> {
+        self.1 = Origin::default();
         self.0.insert(key.into(), value.into())
     }
 
@@ -37,15 +38,26 @@ impl JsObject {
         self
     }
 
+    pub fn origin(&self) -> Origin {
+        self.1
+    }
+
+    pub fn with_origin(mut self, origin: Origin) -> Self {
+        self.1 = origin;
+        self
+    }
+
     pub fn get(&self, key: &str) -> Option<&JsValue> {
         self.0.get(key)
     }
 
     pub fn get_mut(&mut self, key: &str) -> Option<&mut JsValue> {
+        self.1 = Origin::default();
         self.0.get_mut(key)
     }
 
     pub fn remove(&mut self, key: &str) -> Option<JsValue> {
+        self.1 = Origin::default();
         self.0.shift_remove(key)
     }
 
@@ -62,7 +74,12 @@ impl JsObject {
     }
 
     pub fn extend(&mut self, other: JsObject) {
+        self.1 = Origin::default();
         self.0.extend(other.0);
+    }
+
+    pub fn into_entries(self) -> impl Iterator<Item = (String, JsValue)> {
+        self.0.into_iter()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &JsValue)> {
@@ -77,7 +94,7 @@ impl JsObject {
 
 impl<K: Into<String>, V: Into<JsValue>> FromIterator<(K, V)> for JsObject {
     fn from_iter<I: IntoIterator<Item = (K, V)>>(entries: I) -> Self {
-        Self(entries.into_iter().map(|(key, value)| (key.into(), value.into())).collect())
+        Self(entries.into_iter().map(|(key, value)| (key.into(), value.into())).collect(), Origin::default())
     }
 }
 
@@ -157,6 +174,12 @@ impl From<String> for JsValue {
 impl From<&str> for JsValue {
     fn from(value: &str) -> Self {
         Self::String(value.to_owned())
+    }
+}
+
+impl From<std::borrow::Cow<'_, str>> for JsValue {
+    fn from(value: std::borrow::Cow<'_, str>) -> Self {
+        Self::String(value.into_owned())
     }
 }
 

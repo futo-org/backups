@@ -1,0 +1,24 @@
+FUTO BACKUPS
+
+Your backup failed
+
+Repository: photos
+
+Connection: My Immich
+
+Finished: 3 Jan 2027, 04:05 UTC
+
+Duration: 1 hr, 2 min, 3 sec
+
+Nothing new was saved by this run. Your earlier backups are untouched. Check the
+logs of the app that runs your backups; the next scheduled run will try again.
+
+View your backups [https://backups.futo.cloud/dashboard/backups]
+
+You get this email because of your notification settings. Change which backup
+emails you receive [https://backups.futo.cloud/dashboard/notifications].
+
+--------------------------------------------------------------------------------
+
+FUTO Backups · automated message, replies are not read. Get help
+[https://docs.futo.cloud/help/support]

@@ -1,0 +1,1 @@
+[{"env":{"TZ":"UTC"},"minutes":0},{"env":{"TZ":""},"minutes":0},{"env":{"TZ":"Etc/GMT-6"},"minutes":360},{"env":{"TZ":"Etc/GMT+11"},"minutes":-660},{"env":{"TZ":"Asia/Kathmandu"},"minutes":345},{"env":{"TZ":"asia/kolkata"},"minutes":330},{"env":{"TZ":":America/Phoenix"},"minutes":-420},{"env":{"TZ":"Unknown/Zone"},"minutes":0}]

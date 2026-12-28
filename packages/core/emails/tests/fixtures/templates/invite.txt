@@ -1,0 +1,47 @@
+FUTO BACKUPS
+
+Hello,
+
+You previously consented to receive emails when we were ready to invite you to
+the FUTO Backups beta. Well, the time is now. The beta is open, and you're
+invited to come test out FUTO Backups with us. There is no storage cap.
+
+During the beta, all support requests must go to Immich's Discord
+https://discord.immich.app/ [https://discord.immich.app/] in the FUTO Backups
+#backups-general
+[https://discord.com/channels/979116623879368755/1544327852433088562],
+#backups-customer
+[https://discord.com/channels/979116623879368755/1544327851359084654] or
+#backups-support
+[https://discord.com/channels/979116623879368755/1544327850297921586] channels.
+For setup instructions and documentation, please see https://docs.futo.cloud/
+[https://docs.futo.cloud/]. It's important to note that the beta requires Immich
+v4 or later.
+
+To set up Immich, follow these instructions
+https://docs.futo.cloud/getting-started/immich
+[https://docs.futo.cloud/getting-started/immich].
+
+The data you back up is encrypted end-to-end with a key only you control, we can
+never access, see, or decrypt your data. We will never wipe your data, including
+when the beta ends.
+
+The source code for FUTO Backups is available at
+https://github.com/futo-org/backups [https://github.com/futo-org/backups].
+
+We're excited to have you join and test this out with us,
+- The FUTO Backups team
+
+Your invite code:
+
+ABCDE12345
+
+Join the beta [https://backups.futo.cloud/login/invite]
+
+If the button doesn't work, open https://backups.futo.cloud/login/invite
+[https://backups.futo.cloud/login/invite] and sign in.
+
+--------------------------------------------------------------------------------
+
+FUTO Backups · automated message, replies are not read. Get help
+[https://docs.futo.cloud/help/support]

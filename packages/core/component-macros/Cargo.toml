@@ -9,4 +9,10 @@ publish.workspace = true
 [lib]
 proc-macro = true
 
+[features]
+bridge = []
+
 [dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full", "visit-mut"] }

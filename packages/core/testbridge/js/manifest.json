@@ -1,0 +1,44 @@
+{
+  "packages/yucca-api": {
+    "suites": {
+      "unit": "package.json",
+      "integration": "test/jest-integration.json",
+      "sql": { "config": "package.json", "specs": "tests/sql" },
+      "services": { "config": "package.json", "specs": "tests/services" }
+    },
+    "errors": ["src/utils/exceptions.ts", "src/repositories/billingProvider.repository.ts"],
+    "environments": {
+      "src/env.ts": "env",
+      "src/env.api.ts": "apiEnv",
+      "src/env.admin.ts": "adminEnv",
+      "src/env.worker.ts": "workerEnv"
+    },
+    "redirects": {
+      "src/repositories/connection.repository.ts": "ConnectionRepository",
+      "src/repositories/repository.repository.ts": "RepositoryRepository",
+      "src/repositories/session.repository.ts": "SessionRepository",
+      "src/services/api/connection.service.ts": "ConnectionService",
+      "src/services/api/session.service.ts": "SessionService"
+    }
+  },
+  "packages/yucca-sdk/orchestration-api": {
+    "suites": {
+      "unit": "package.json",
+      "integration": "test/jest-integration.json"
+    },
+    "errors": ["src/utils/errors.ts", "@futo-org/restic-wrapper"],
+    "environments": {},
+    "redirects": {}
+  },
+  "packages/core/testbridge/tests/probe": {
+    "suites": {
+      "unit": "jest.json"
+    },
+    "modules": "packages/yucca-api",
+    "errors": [],
+    "environments": { "env.mjs": "env" },
+    "redirects": {
+      "probe.mjs": ["ProbeCollaborator", "ProbeRepository", "ProbeService", "probe"]
+    }
+  }
+}

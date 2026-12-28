@@ -1,0 +1,5 @@
+["refused",{"class":"Error","text":"Error: connect ECONNREFUSED 127.0.0.1:1","message":"connect ECONNREFUSED 127.0.0.1:1","code":"ECONNREFUSED"}]
+["unknown host",{"class":"Error","text":"Error: getaddrinfo ENOTFOUND nowhere.invalid","message":"getaddrinfo ENOTFOUND nowhere.invalid","code":"ENOTFOUND"}]
+["wrong password",{"class":"PostgresError","text":"PostgresError: password authentication failed for user \"postgres\"","message":"password authentication failed for user \"postgres\"","code":"28P01"}]
+["missing database",{"class":"PostgresError","text":"PostgresError: database \"nowhere\" does not exist","message":"database \"nowhere\" does not exist","code":"3D000"}]
+["terminated",{"class":"Error","text":"Error: write CONNECTION_CLOSED localhost:25461","message":"write CONNECTION_CLOSED localhost:25461","code":"CONNECTION_CLOSED"}]

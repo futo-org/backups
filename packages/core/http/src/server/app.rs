@@ -1,0 +1,221 @@
+use std::net::IpAddr;
+use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
+
+use bytes::Bytes;
+use component::Error;
+use futures::FutureExt;
+use http::header::{CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderName, X_CONTENT_TYPE_OPTIONS};
+use http::request::Parts;
+use http::{Extensions, HeaderValue, Method, StatusCode};
+use hyper::body::Incoming;
+use js_compat::JsObject;
+use js_compat::querystring::parse_query;
+use js_compat::uri::encode_url;
+use tokio::sync::oneshot;
+
+use super::body::{BodyError, ParsedBody, discard, parse_body};
+use super::head::{Head, HeaderList, ResponseHead};
+use super::reply::{Body, Conditions, empty, full, send, send_error, send_reply};
+use super::request::Request;
+use super::route::{Failure, Next, Pipeline, Route, Stage};
+use super::router::{PathPattern, UndecodableSegment, below, check_escapes, find};
+use super::text::{escape_html, latin1};
+
+struct Asset {
+    pattern: PathPattern,
+    content_type: &'static str,
+    body: Bytes,
+}
+
+pub struct App<T> {
+    routes: Vec<Route<T>>,
+    pipeline: Box<dyn Pipeline<T>>,
+    prefix: Option<&'static str>,
+    keeps_raw_body: bool,
+    assets: Vec<Asset>,
+}
+
+pub(super) type Answer = (Head, Body);
+
+pub(super) struct Call {
+    conditions: Conditions,
+    path: String,
+    query: String,
+    peer: IpAddr,
+    is_persistent: bool,
+}
+
+impl Call {
+    pub fn new(parts: Parts, peer: IpAddr, is_persistent: bool) -> Self {
+        let target = parts.uri.to_string();
+        Self {
+            path: parts.uri.path().to_owned(),
+            query: latin1(parts.uri.query().unwrap_or_default().as_bytes()).into_owned(),
+            conditions: Conditions { method: parts.method, target, headers: Arc::new(parts.headers) },
+            peer,
+            is_persistent,
+        }
+    }
+
+    fn request(&self, params: JsObject, body: ParsedBody, response: ResponseHead) -> Request {
+        Request {
+            method: self.conditions.method.clone(),
+            target: self.conditions.target.clone(),
+            path: self.path.clone(),
+            params,
+            query: parse_query(&self.query),
+            body: body.value,
+            raw_body: body.raw,
+            headers: self.conditions.headers.clone(),
+            remote_address: self.peer,
+            response,
+            extensions: Extensions::new(),
+        }
+    }
+
+    fn cannot(&self) -> String {
+        format!("Cannot {} {}", self.conditions.method, self.conditions.target)
+    }
+}
+
+fn new_head() -> Head {
+    let mut headers = HeaderList::default();
+    headers.set_static(HeaderName::from_static("x-powered-by"), "Express");
+    Head { status: StatusCode::OK, headers }
+}
+
+fn undecodable(segment: &UndecodableSegment) -> Error {
+    Error::bad_request(format!("Failed to decode param '{}'", segment.0))
+}
+
+/// What Express itself answers when no route matches.
+fn not_found_page(call: &Call) -> Answer {
+    let message = format!("Cannot {} {}", call.conditions.method, encode_url(&call.path));
+    let page = format!(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n\
+         <body>\n<pre>{}</pre>\n</body>\n</html>\n",
+        escape_html(&message)
+    );
+    let mut head = new_head();
+    head.status = StatusCode::NOT_FOUND;
+    head.headers.set_static(CONTENT_SECURITY_POLICY, "default-src 'none'");
+    head.headers.set_static(X_CONTENT_TYPE_OPTIONS, "nosniff");
+    head.headers.set_static(CONTENT_TYPE, "text/html; charset=utf-8");
+    head.headers.set(CONTENT_LENGTH, HeaderValue::from(page.len()));
+    let body = if call.conditions.method == Method::HEAD { empty() } else { full(page.into()) };
+    (head, body)
+}
+
+impl<T: Send + Sync + 'static> App<T> {
+    pub fn new(routes: Vec<Route<T>>, pipeline: impl Pipeline<T>) -> Self {
+        Self { routes, pipeline: Box::new(pipeline), prefix: None, keeps_raw_body: false, assets: Vec::new() }
+    }
+
+    /// The global prefix: unknown paths outside it are answered by Express, in HTML.
+    pub fn prefix(mut self, prefix: &'static str) -> Self {
+        self.prefix = Some(prefix);
+        self
+    }
+
+    pub fn keep_raw_body(mut self) -> Self {
+        self.keeps_raw_body = true;
+        self
+    }
+
+    /// Answers GET `path` with a fixed body, before the body parsers.
+    pub fn asset(mut self, path: &str, content_type: &'static str, body: impl Into<Bytes>) -> Self {
+        self.assets.push(Asset { pattern: PathPattern::new(path), content_type, body: body.into() });
+        self
+    }
+
+    pub fn routes(&self) -> &[Route<T>] {
+        &self.routes
+    }
+
+    fn send_asset(&self, call: &Call) -> Option<Answer> {
+        let found = find(&self.assets, |asset| (&Method::GET, &asset.pattern), &call.conditions.method, &call.path);
+        let (asset, _) = found.ok()??;
+        let mut head = new_head();
+        head.headers.set_static(CONTENT_TYPE, asset.content_type);
+        let body = send(&call.conditions, &mut head, Some(asset.body.clone()));
+        Some((head, body))
+    }
+
+    fn fail(&self, call: &Call, stage: Stage, route: Option<&Route<T>>, mut head: Head, error: &Error) -> Answer {
+        self.pipeline.failed(&Failure {
+            stage,
+            error,
+            method: &call.conditions.method,
+            target: &call.conditions.target,
+            path: &call.path,
+            headers: &call.conditions.headers,
+            route,
+        });
+        let body = send_error(&call.conditions, &mut head, error);
+        (head, body)
+    }
+
+    fn answer_unknown(&self, call: &Call) -> Answer {
+        let error = match self.prefix {
+            Some(prefix) if below(&call.path, prefix).is_none() => return not_found_page(call),
+            Some(_) => check_escapes(&call.path).err().map(|segment| undecodable(&segment)),
+            None => None,
+        };
+        let error = error.unwrap_or_else(|| Error::not_found(call.cannot()));
+        self.fail(call, Stage::Routing, None, new_head(), &error)
+    }
+
+    async fn dispatch(&self, call: &Call, body: ParsedBody) -> Answer {
+        let found = find(&self.routes, |route| (&route.method, &route.pattern), &call.conditions.method, &call.path);
+        let (route, params) = match found {
+            Ok(Some(found)) => found,
+            Ok(None) => return self.answer_unknown(call),
+            Err(segment) => return self.fail(call, Stage::Routing, None, new_head(), &undecodable(&segment)),
+        };
+        let response = ResponseHead::new(new_head());
+        let mut request = call.request(params, body, response.clone());
+        if let Err(error) = self.pipeline.guard(route, &mut request).await {
+            return self.fail(call, Stage::Guard, Some(route), response.snapshot(), &error);
+        }
+        response.prepare(route.status, &route.headers);
+        let outcome = self.pipeline.intercept(route, request, Next(route)).await;
+        let mut head = response.snapshot();
+        let outcome = match outcome {
+            Ok(reply) => send_reply(&call.conditions, &mut head, reply).await,
+            Err(error) => Err(error),
+        };
+        match outcome {
+            Ok(body) => (head, body),
+            Err(error) => self.fail(call, Stage::Handler, Some(route), head, &error),
+        }
+    }
+
+    /// Runs in a task of its own: a handler finishes even if the client goes away.
+    async fn run(self: Arc<Self>, call: Call, body: ParsedBody) -> Option<Answer> {
+        let (sender, receiver) = oneshot::channel();
+        let app = self.clone();
+        let request = Box::pin(async move {
+            let answer = AssertUnwindSafe(app.dispatch(&call, body)).catch_unwind().await;
+            let answer = answer.unwrap_or_else(|_| {
+                app.fail(&call, Stage::Handler, None, new_head(), &Error::plain("The handler panicked"))
+            });
+            drop(sender.send(answer));
+        });
+        tokio::spawn(self.pipeline.scope(request));
+        receiver.await.ok()
+    }
+
+    /// Fails when the body never arrives in full, and answers nothing once the runtime is shutting down.
+    pub(super) async fn answer(self: Arc<Self>, call: Call, body: Incoming) -> Result<Option<Answer>, BodyError> {
+        if let Some(answer) = self.send_asset(&call) {
+            tokio::spawn(discard(body, call.is_persistent));
+            return Ok(Some(answer));
+        }
+        match parse_body(body, &call.conditions.headers, self.keeps_raw_body, call.is_persistent).await {
+            Ok(body) => Ok(self.run(call, body).await),
+            Err(BodyError::Rejected(error)) => Ok(Some(self.fail(&call, Stage::Body, None, new_head(), &error))),
+            Err(error) => Err(error),
+        }
+    }
+}

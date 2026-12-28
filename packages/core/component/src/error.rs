@@ -20,6 +20,8 @@ pub struct Error(Arc<Inner>);
 #[derive(Clone, Debug)]
 struct Inner {
     class: &'static str,
+    parents: Vec<&'static str>,
+    name: &'static str,
     message: String,
     http: Option<HttpBody>,
     code: Option<String>,
@@ -56,9 +58,13 @@ http_exceptions! {
 }
 
 impl Error {
+    pub const NON_ERROR: &'static str = "NonError";
+
     pub fn new(class: &'static str, message: impl Into<String>) -> Self {
         Self(Arc::new(Inner {
             class,
+            parents: Vec::new(),
+            name: class,
             message: message.into(),
             http: None,
             code: None,
@@ -73,8 +79,23 @@ impl Error {
         Self::new("Error", message)
     }
 
+    pub fn type_error(message: impl Into<String>) -> Self {
+        Self::new("TypeError", message)
+    }
+
+    pub fn aborted() -> Self {
+        Self::new("AbortError", "This operation was aborted")
+    }
+
+    pub fn timed_out() -> Self {
+        Self::new("TimeoutError", "The operation was aborted due to timeout")
+    }
+
     pub fn http(class: &'static str, status: u16, reason: &str, message: impl Into<String>) -> Self {
         let message = message.into();
+        if message.is_empty() {
+            return Self::http_without_message(class, status, reason);
+        }
         let body = JsObject::new().with("message", message.as_str()).with("error", reason).with("statusCode", status);
         Self::http_with_body(class, status, message, body)
     }
@@ -97,13 +118,31 @@ impl Error {
         Self::new(class, message).edit(|inner| inner.http = Some(HttpBody { status, body: body.into() }))
     }
 
-    pub fn foreign(reference: ForeignRef, class: &'static str, message: impl Into<String>) -> Self {
-        Self::new(class, message).edit(|inner| inner.foreign = Some(reference))
+    fn edit(mut self, change: impl FnOnce(&mut Inner)) -> Self {
+        let inner = Arc::make_mut(&mut self.0);
+        inner.foreign = None;
+        change(inner);
+        self
     }
 
-    fn edit(mut self, change: impl FnOnce(&mut Inner)) -> Self {
-        change(Arc::make_mut(&mut self.0));
-        self
+    pub fn with_foreign_ref(self, reference: ForeignRef) -> Self {
+        self.edit(|inner| inner.foreign = Some(reference))
+    }
+
+    pub fn with_class(self, class: &'static str) -> Self {
+        self.edit(|inner| {
+            inner.parents.insert(0, inner.class);
+            inner.class = class;
+            inner.name = class;
+        })
+    }
+
+    pub fn with_parents(self, parents: impl IntoIterator<Item = &'static str>) -> Self {
+        self.edit(|inner| inner.parents.extend(parents))
+    }
+
+    pub fn with_name(self, name: &'static str) -> Self {
+        self.edit(|inner| inner.name = name)
     }
 
     pub fn with_code(self, code: impl Into<String>) -> Self {
@@ -130,6 +169,10 @@ impl Error {
 
     pub fn class(&self) -> &'static str {
         self.0.class
+    }
+
+    pub fn name(&self) -> &'static str {
+        self.0.name
     }
 
     pub fn message(&self) -> &str {
@@ -164,16 +207,25 @@ impl Error {
         self.0.cause.as_ref()
     }
 
+    pub fn is_error(&self) -> bool {
+        self.0.class != Self::NON_ERROR
+    }
+
     pub fn is(&self, class: &str) -> bool {
         self.0.class == class
+    }
+
+    pub fn is_instance_of(&self, class: &str) -> bool {
+        self.is(class) || self.0.parents.contains(&class)
     }
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match (self.class(), self.message()) {
-            (class, "") => formatter.write_str(class),
-            (class, message) => write!(formatter, "{class}: {message}"),
+        match (self.name(), self.message()) {
+            ("ZodError", message) => formatter.write_str(message),
+            (name, "") => formatter.write_str(name),
+            (name, message) => write!(formatter, "{name}: {message}"),
         }
     }
 }
@@ -185,3 +237,24 @@ impl fmt::Debug for Error {
 }
 
 impl std::error::Error for Error {}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, ForeignRef};
+
+    #[test]
+    fn an_edited_foreign_error_is_a_new_error() {
+        let thrown = Error::plain("boom").with_foreign_ref(ForeignRef(7));
+        assert_eq!(thrown.foreign_ref(), Some(ForeignRef(7)));
+        assert_eq!(thrown.clone().with_code("E").foreign_ref(), None);
+        assert_eq!(thrown.foreign_ref(), Some(ForeignRef(7)));
+    }
+
+    #[test]
+    fn a_renamed_class_still_extends_the_first_one() {
+        let error = Error::bad_request("no").with_class("QuotaException");
+        assert!(error.is("QuotaException") && !error.is("BadRequestException"));
+        assert!(error.is_instance_of("QuotaException") && error.is_instance_of("BadRequestException"));
+        assert!(!error.is_instance_of("NotFoundException"));
+    }
+}

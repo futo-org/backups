@@ -1,26 +1,78 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use component::Result;
-use js_compat::JsValue;
+use component::{Error, ForeignRef, Result};
+use js_compat::{JsObject, JsValue};
 
 use crate::SqlParam;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Row {
     pub columns: Arc<[String]>,
     pub values: Vec<JsValue>,
 }
 
-#[derive(Clone, Debug, Default)]
+impl Row {
+    pub fn get(&self, column: &str) -> Option<&JsValue> {
+        self.position(column).map(|index| &self.values[index])
+    }
+
+    pub fn take(&mut self, column: &str) -> Option<JsValue> {
+        self.position(column).map(|index| std::mem::take(&mut self.values[index]))
+    }
+
+    pub fn into_object(self) -> JsObject {
+        self.columns.iter().map(String::as_str).zip(self.values).collect()
+    }
+
+    fn position(&self, column: &str) -> Option<usize> {
+        self.columns.iter().rposition(|name| name == column)
+    }
+}
+
+pub trait FromRow: Sized {
+    fn from_row(row: Row) -> Result<Self>;
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rows {
     pub rows: Vec<Row>,
     pub affected: Option<u64>,
 }
 
+impl Rows {
+    pub fn first(self) -> Option<Row> {
+        self.rows.into_iter().next()
+    }
+
+    pub fn first_or_throw(self) -> Result<Row> {
+        self.first().ok_or_else(|| Error::new("NoResultError", "no result"))
+    }
+
+    pub fn collect<T: FromRow>(self) -> Result<Vec<T>> {
+        self.rows.into_iter().map(T::from_row).collect()
+    }
+
+    pub fn affected(&self) -> u64 {
+        self.affected.unwrap_or(0)
+    }
+
+    pub fn into_objects(self) -> impl Iterator<Item = JsObject> {
+        self.rows.into_iter().map(Row::into_object)
+    }
+}
+
 #[async_trait]
 pub trait Connection: Send + Sync {
     async fn query(&self, sql: &str, params: &[SqlParam]) -> Result<Rows>;
+
+    /// Returns a dedicated connection to its pool. A connection dropped without it may still hold session state, so
+    /// the executor must close it instead.
+    async fn release(self: Box<Self>) {}
+
+    fn origin(&self) -> Option<ForeignRef> {
+        None
+    }
 }
 
 #[async_trait]

@@ -1,0 +1,6 @@
+{
+  "testEnvironment": "node",
+  "testRegex": "\\.spec\\.mjs$",
+  "transform": {},
+  "moduleFileExtensions": ["js", "mjs", "json"]
+}

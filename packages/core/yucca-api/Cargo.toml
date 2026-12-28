@@ -7,3 +7,7 @@ license-file.workspace = true
 publish.workspace = true
 
 [dependencies]
+backups-shared.workspace = true
+component.workspace = true
+db.workspace = true
+js-compat.workspace = true
