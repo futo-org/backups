@@ -2,7 +2,7 @@
 clusterName: rook-ceph
 dataDirHostPath: /var/lib/rook
 # Pin to match the rook-ceph operator appVersion (Renovate keeps these in step).
-cephImage: quay.io/ceph/ceph:v19.2.2@sha256:8214ebff6133ac27d20659038df6962dbf9d77da21c9438a296b2e2059a56af6
+cephImage: quay.io/ceph/ceph:v19.2.9@sha256:6638fbf477869b1d4e84dc5ae3e777bd4d97d3104c9fc0f910fb3613cfccb013
 
 mon:
   count: 1
