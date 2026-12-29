@@ -48,6 +48,8 @@ pub struct CurrentPeriodUsage {
     pub megabyte_months: f64,
     pub days: f64,
     pub entitled_days: f64,
+    #[model(optional)]
+    pub funded: Option<f64>,
 }
 
 #[derive(Clone, Debug, Model, Row)]
@@ -260,6 +262,8 @@ impl BillingDashboardRepository {
     pub async fn get_current_period_usage(&self) -> Result<Vec<CurrentPeriodUsage>> {
         const USAGE: &str = "select \"billingSubscriptions\".\"id\" as \"subscriptionId\", \
              \"billingSubscriptions\".\"currency\", \
+             (array_agg(\"billingUsageRecords\".\"creditFunded\" \
+             ORDER BY \"billingUsageRecords\".day DESC))[1] as \"funded\", \
              sum(\"billingUsageRecords\".\"megabyteMonths\") as \"megabyteMonths\", count(*) as \"days\", \
              count(*) filter(where \"billingUsageRecords\".\"entitled\" = $1) as \"entitledDays\", \
              (array_agg(\"billingUsageRecords\".\"unitAmountDecimal\" \
@@ -272,7 +276,7 @@ impl BillingDashboardRepository {
              and \"billingUsageRecords\".\"day\" + interval '12 hours' < \"billingSubscriptions\".\"currentPeriodEnd\" \
              group by \"billingSubscriptions\".\"id\", \"billingSubscriptions\".\"currency\"";
         let rows = self.db.query(USAGE, &params![true, NEW]).await?;
-        rows.numbers(&["megabyteMonths", "days", "entitledDays"]).collect()
+        rows.numbers(&["megabyteMonths", "days", "entitledDays", "funded"]).collect()
     }
 
     pub async fn get_statement_totals(&self, since: JsDate) -> Result<Vec<StatementTotals>> {
@@ -421,6 +425,15 @@ impl BillingDashboardRepository {
         sql.filter().push("\"billingAccounts\".\"ownerId\" != \"billingAccountMembers\".\"userId\"");
         let payers: Vec<FamilyPayer> = self.db.run(&sql).await?.collect()?;
         Ok(JsMap(payers.into_iter().map(|payer| (payer.user_id, payer.owner_id)).collect()))
+    }
+
+    pub async fn get_credit_holder_ids(&self, user_ids: &[String]) -> Result<Vec<String>> {
+        if user_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut sql = Sql::new("select distinct \"userId\" from \"storageCredits\"");
+        sql.filter_in("userId", user_ids);
+        self.db.run(&sql).await?.values("userId")
     }
 
     pub async fn get_latest_subscriptions(&self, user_ids: &[String]) -> Result<JsMap<String, BillingSubscription>> {

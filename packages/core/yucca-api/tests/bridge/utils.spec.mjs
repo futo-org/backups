@@ -11,6 +11,7 @@ import * as schedules from '@oracle/utils/backupSchedule.ts';
 import * as country from '@oracle/utils/country.ts';
 import * as originalExceptions from '@oracle/utils/exceptions.ts';
 import * as settings from '@oracle/utils/settings.ts';
+import * as storageCredit from '@oracle/utils/storageCredit.ts';
 import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import { env } from 'src/env.js';
@@ -24,7 +25,7 @@ const NOW = Date.UTC(2026, 6, 15, 12, 30, 0, 250);
 const UTILS = [
   ...['apiToken', 'backupSchedule', 'billing', 'chunked', 'clerkImport', 'connectionsMath', 'country', 'database'],
   ...['email', 'entitlement', 'exceptions', 'invite-code', 'invite-token', 'pagination', 'redirect', 'repository'],
-  ...['settings', 'stripe', 'subRemap', 'svix', 'usageMath'],
+  ...['settings', 'storageCredit', 'stripe', 'subRemap', 'svix', 'usageMath'],
 ];
 const NOT_COMPARED = {
   database: ['getKyselyConfig', 'getKyselyConnectionParameters'],
@@ -177,8 +178,17 @@ const subStore = (subs, log) => ({
 const DAYS = ['2026-02-27', '2026-12-31', '2028-02-28', '2026-07-15', '1969-12-30', 'nonsense', '2026-02-30', ''];
 const usageDay = () => ({
   megabyteMonths: pick([0, 1, 2.4, 1000, 41_984]),
-  ...partial({ entitled: chance(0.8) }, 0.2),
+  ...partial({ entitled: chance(0.8), funded: pick([null, 0, 1000, 41_984, 125_952, 200_000]) }, 0.2),
 });
+
+const creditPeriod = () => ({
+  periodStart: near(),
+  periodEnd: pick([near(), dayFrom(next() * 40)]),
+  anchorDay: pick([1, 28, 31]),
+});
+const byteDays = () => pick(['0', '1', '9007199254740993', `${Math.floor(next() * 1e9)}000000`, '-5000000', '1.5']);
+const creditState = () => ({ byteDays: byteDays(), required: pick([0, 5e5, 7e5]), funded: pick([0, 1, 5e5, 7e5]) });
+const creditAmount = () => pick([0, 1, 499_999, 500_000, 3_000_000, 0.5, Number.NaN]);
 
 const stripeSubscription = () => ({
   id: 'sub_1',
@@ -438,6 +448,20 @@ const cases = {
         '',
       ]).concat([64, 65].map((length) => [`site:${'a'.repeat(length)}`])),
   },
+  storageCredit: {
+    fundSubscription: () => times(ROUNDS, () => [creditAmount(), creditAmount(), creditAmount()]),
+    measureCreditUsage: () =>
+      times(ROUNDS * 4, () => [
+        creditPeriod(),
+        pick([undefined, creditState()]),
+        pick([0, 1, 5e11, 1e12, Math.floor(next() * 1e14), -1e12, 0.5, Number.NaN, Infinity, 1e21]),
+        creditAmount(),
+      ]),
+    newCreditPeriod: () =>
+      times(ROUNDS, () => [new Date(Date.UTC(2026, 0, 1 + Math.floor(next() * 1500))), ...pick([[], [1], [30], [31]])]),
+    periodDays: () => times(ROUNDS, creditPeriod),
+    remainingCoverage: () => times(ROUNDS * 2, () => ({ ...creditPeriod(), ...creditState() })),
+  },
   stripe: {
     checkoutSessionParams: () => [
       [{ providerCustomerId: 'cus_1', sub: 'user', country: 'FR', returnUrl: 'https://a.b/c' }, 'price_1'],
@@ -511,6 +535,7 @@ const cases = {
         megabyteMonths: pick([0, 5, '5', '9007199254740993', null]),
         reportedAt: nullable(near),
         entitled: chance(0.5),
+        ...partial({ creditFunded: pick([null, '0', '500000', 5]) }, 0.3),
         extra: 'kept',
       })),
     toUtcDay: () => each([new Date(NOW), new Date(0), new Date(-1)]),
@@ -650,6 +675,7 @@ describe('values', () => {
   const expected = {
     ...exported,
     CHECKOUT_COUNTRIES: country.CHECKOUT_COUNTRIES,
+    CREDIT_MINIMUM: storageCredit.CREDIT_MINIMUM,
     DEFAULT_CONFIG: settings.DEFAULT_CONFIG,
     RUNNING_BACKUP_PATIENCE_MS: schedules.RUNNING_BACKUP_PATIENCE_MS,
     SUCCESSFUL_BACKUP_STATUSES: schedules.SUCCESSFUL_BACKUP_STATUSES,
@@ -697,6 +723,7 @@ describe('table rows', () => {
     'emailCampaigns.stage': 'draft',
     'emailCampaignRecipients.status': 'pending',
     'emailSuppressions.reason': 'bounced',
+    'storageCredits.source': 'offer',
     frequency: BackupNotificationFrequency.StatusChange,
     provider: BillingProviderName.Stripe,
     route: BillingRoute.SelfManaged,
@@ -719,7 +746,7 @@ describe('table rows', () => {
     return column.isArray ? [value, value] : value;
   };
 
-  it('exist for every table', () => expect(tables).toHaveLength(51));
+  it('exist for every table', () => expect(tables).toHaveLength(54));
 
   it.each(tables.map((table) => [table.name, table]))('%s keep every column', (name, table) => {
     const full = Object.fromEntries(table.columns.map((column) => [column.name, sample(table, column)]));

@@ -4,7 +4,7 @@ use js_compat::{JsDate, JsValue, Zone, number_to_string, numbers, parse_date, to
 
 use crate::constants::{MB, MB_PER_TB, SECONDS_PER_MONTH, STRIPE_DECIMAL_PLACES};
 use crate::schema::tables::billing_usage_record::BillingUsageRecord;
-use crate::types::billing::{UnreportedUsage, UsageRecord};
+use crate::types::billing::UsageRecord;
 use crate::utils::js;
 
 #[derive(Clone, Copy, Debug, Model, PartialEq)]
@@ -12,17 +12,13 @@ pub struct DayUsage {
     pub megabyte_months: f64,
     #[model(optional)]
     pub entitled: Option<bool>,
+    #[model(optional)]
+    pub funded: Option<f64>,
 }
 
 impl From<&UsageRecord> for DayUsage {
     fn from(record: &UsageRecord) -> Self {
-        Self { megabyte_months: record.megabyte_months, entitled: Some(record.entitled) }
-    }
-}
-
-impl From<&UnreportedUsage> for DayUsage {
-    fn from(record: &UnreportedUsage) -> Self {
-        Self { megabyte_months: record.megabyte_months, entitled: Some(record.entitled) }
+        Self { megabyte_months: record.megabyte_months, entitled: Some(record.entitled), funded: record.funded }
     }
 }
 
@@ -78,6 +74,8 @@ pub fn to_usage_record(record: BillingUsageRecord) -> UsageRecord {
         last_report_error: record.last_report_error,
         created_at: record.created_at,
         entitled: record.entitled,
+        credit_funded: record.credit_funded,
+        funded: None,
         rest: record.rest,
     }
 }
@@ -125,15 +123,18 @@ fn is_minimum_waived(records: &[DayUsage]) -> bool {
     records.iter().all(|record| record.entitled == Some(true))
 }
 
+fn funded_megabyte_months(records: &[DayUsage]) -> f64 {
+    records.last().and_then(|record| record.funded).unwrap_or(0.0)
+}
+
 #[js_function]
 pub fn billed_megabyte_months(records: &[DayUsage], minimum: f64) -> f64 {
     if records.is_empty() {
-        0.0
-    } else if is_minimum_waived(records) {
-        sum_megabyte_months(records)
-    } else {
-        js::max(sum_megabyte_months(records), minimum)
+        return 0.0;
     }
+    let usage = sum_megabyte_months(records);
+    let gross = if is_minimum_waived(records) { usage } else { js::max(usage, minimum) };
+    js::max(0.0, gross - funded_megabyte_months(records))
 }
 
 /// Stripe's per-unit price bills a quantity, so a fixed charge for the minimum usage becomes the usage that costs it
@@ -147,10 +148,12 @@ pub fn charged_megabyte_months(
 ) -> f64 {
     let billed = billed_megabyte_months(records, minimum);
     let unit_amount = unit_amount_decimal.map_or(f64::NAN, to_number);
-    match minimum_charge {
-        Some(charge) if billed != 0.0 && unit_amount > 0.0 && !is_minimum_waived(records) => {
-            billed - minimum + numbers::round(charge / unit_amount)
-        }
-        _ => billed,
+    let Some(charge) = minimum_charge.filter(|_| unit_amount > 0.0) else {
+        return billed;
+    };
+    let unpaid_base = js::max(0.0, minimum - funded_megabyte_months(records));
+    if billed == 0.0 || is_minimum_waived(records) || unpaid_base == 0.0 || unpaid_base.is_nan() {
+        return billed;
     }
+    billed - unpaid_base + numbers::round((charge * unpaid_base) / (minimum * unit_amount))
 }

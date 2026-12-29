@@ -92,12 +92,14 @@ fn date(value: &JsValue, key: &str) -> Option<JsDate> {
 #[test]
 fn storage_grants() {
     let vectors = fixture("storage-grant.json");
-    for [template, grant, family_member, expected] in rows(vectors.get("messages").unwrap()) {
+    let messages = ["messages", "credits"].into_iter().flat_map(|name| rows(vectors.get(name).unwrap()));
+    for [template, grant, family_member, expected] in messages {
         let template = match text(template) {
             "generic" => StorageGrantTemplate::Generic,
             _ => StorageGrantTemplate::ThankYou,
         };
         let given = StorageGrant {
+            is_credit: grant.get("isCredit").is_some_and(flag),
             free_gigabytes: optional_number(grant.get("freeGigabytes").unwrap()),
             requires_subscription: flag(grant.get("requiresSubscription").unwrap()),
             keep_minimum: flag(grant.get("keepMinimum").unwrap()),

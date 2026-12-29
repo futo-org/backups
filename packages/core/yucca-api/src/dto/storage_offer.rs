@@ -10,6 +10,8 @@ use crate::utils::js;
 
 const TARGET_MESSAGE: &str = "Choose at least one Discord role or user";
 const MINIMUM_MESSAGE: &str = "Keeping the base price requires a subscription";
+const REWARD_MESSAGE: &str = "Choose credit terms or a recurring allowance";
+const LASTING_MESSAGE: &str = "Credits must last until the offer closes";
 
 fn discord_id() -> Schema {
     string().regex(r"^[1-9]\d{16,19}$", "")
@@ -20,9 +22,34 @@ fn has_target(offer: &JsValue) -> bool {
     is_filled("roleIds") || is_filled("discordUserIds")
 }
 
+fn has_one_reward(offer: &JsValue) -> bool {
+    let is_set = |key| js::is_truthy(offer.get(key));
+    if is_set("isCredit") {
+        !is_set("requiresSubscription") && !is_set("keepMinimum")
+    } else {
+        !is_set("creditExpiresAt")
+    }
+}
+
+fn outlasts_offer(offer: &JsValue) -> bool {
+    let given = |key| offer.get(key).filter(|value| js::is_truthy(Some(value)));
+    match (given("isCredit"), given("endsAt"), given("creditExpiresAt")) {
+        (Some(_), Some(ends_at), Some(expires_at)) => js::is_at_most(ends_at, expires_at),
+        _ => true,
+    }
+}
+
 #[derive(Clone, Debug, Model, PartialEq, Zod)]
-#[zod(strict, .refine(has_target).error(TARGET_MESSAGE).refine(keeps_valid_minimum).error(MINIMUM_MESSAGE))]
+#[zod(strict,
+    .refine(has_target).error(TARGET_MESSAGE)
+    .refine(keeps_valid_minimum).error(MINIMUM_MESSAGE)
+    .refine(has_one_reward).error(REWARD_MESSAGE)
+    .refine(outlasts_offer).error(LASTING_MESSAGE)
+)]
 pub struct StorageOfferCreateDto {
+    #[zod(boolean().optional())]
+    pub is_credit: Maybe<bool>,
+    pub credit_expires_at: Maybe<JsDate>,
     #[zod(.trim().min(1).max(100))]
     pub name: String,
     #[zod(free_gigabytes())]
@@ -39,8 +66,16 @@ pub struct StorageOfferCreateDto {
 }
 
 #[derive(Clone, Debug, Model, PartialEq, Zod)]
-#[zod(strict, .refine(has_target).error(TARGET_MESSAGE).refine(keeps_valid_minimum).error(MINIMUM_MESSAGE))]
+#[zod(strict,
+    .refine(has_target).error(TARGET_MESSAGE)
+    .refine(keeps_valid_minimum).error(MINIMUM_MESSAGE)
+    .refine(has_one_reward).error(REWARD_MESSAGE)
+    .refine(outlasts_offer).error(LASTING_MESSAGE)
+)]
 pub struct StorageOfferUpdateDto {
+    #[zod(boolean().optional())]
+    pub is_credit: Maybe<bool>,
+    pub credit_expires_at: Maybe<JsDate>,
     #[zod(.trim().min(1).max(100))]
     pub name: String,
     #[zod(free_gigabytes())]
@@ -64,6 +99,8 @@ pub struct StorageOfferUpdateDto {
 
 fn offer_schema() -> Schema {
     object([
+        ("isCredit", boolean().optional()),
+        ("creditExpiresAt", JsDate::schema().nullable().optional()),
         ("name", string().trim().min(1).max(100)),
         ("freeGigabytes", free_gigabytes()),
         ("requiresSubscription", boolean()),
@@ -100,6 +137,8 @@ pub struct StorageOfferDto {
     pub created_at: JsDate,
     pub closed_at: Option<JsDate>,
     pub closed_by: Option<String>,
+    pub is_credit: Maybe<bool>,
+    pub credit_expires_at: Maybe<JsDate>,
     #[model(rest)]
     pub rest: Rest,
     pub claim_count: f64,
@@ -128,6 +167,8 @@ macro_rules! from_offer {
                     created_at: $offer.created_at,
                     closed_at: $offer.closed_at,
                     closed_by: $offer.closed_by,
+                    is_credit: Maybe::Value($offer.is_credit),
+                    credit_expires_at: Maybe::or_null($offer.credit_expires_at),
                     rest: $offer.rest.without(&["editHistory", "claimCount"]),
                 })
             }
@@ -148,6 +189,8 @@ pub struct StorageOfferListDto {
 
 fn change_schema() -> Schema {
     object([
+        ("isCredit", boolean().optional()),
+        ("creditExpiresAt", string().nullable().optional()),
         ("changedBy", string()),
         ("changedAt", string()),
         ("upgraded", number()),
@@ -162,6 +205,7 @@ fn change_schema() -> Schema {
 
 fn claimed_schema() -> Schema {
     object([
+        ("creditId", uuid().nullable()),
         ("entitlementId", uuid().nullable()),
         ("userId", uuid().nullable()),
         ("email", string().nullable()),
@@ -181,6 +225,7 @@ fn claimed_schema() -> Schema {
 #[zod(unnamed, schema = claimed_schema())]
 pub struct StorageOfferClaimed {
     pub entitlement_id: Option<String>,
+    pub credit_id: Option<String>,
     pub user_id: Option<String>,
     pub email: Option<String>,
     pub discord_user_id: String,
@@ -197,6 +242,7 @@ impl From<StorageOfferClaimDetail> for StorageOfferClaimed {
     fn from(claim: StorageOfferClaimDetail) -> Self {
         Self {
             entitlement_id: claim.entitlement_id,
+            credit_id: claim.credit_id,
             user_id: claim.user_id,
             email: claim.email,
             discord_user_id: claim.discord_user_id,

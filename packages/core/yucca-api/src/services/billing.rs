@@ -4,7 +4,7 @@ use std::sync::{Mutex, PoisonError};
 use backups_shared::constants::FAMILY_REJOIN_WAIT_DAYS;
 use backups_shared::features;
 use backups_shared::logger::LoggerRepository;
-use component::{Ctx, Error, JsMap, Maybe, Model, Promise, Result, component};
+use component::{Callback, Ctx, Error, JsMap, Maybe, Model, Promise, Result, component};
 use futures::FutureExt;
 use futures::future::try_join_all;
 use indexmap::IndexMap;
@@ -14,7 +14,7 @@ use crate::constants::{BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAYS, MB};
 use crate::dto::api::auth::AuthDto;
 use crate::dto::billing::{
     BillingDto, BillingEstimate, BillingPayer, BillingPricingDto, BillingStatement, BillingUsageDay, BillingUsageDto,
-    BillingUsagePeriod, SubscriptionStorageAllowance,
+    BillingUsagePeriod, StorageBalance, SubscriptionStorageAllowance,
 };
 use crate::env::Env;
 use crate::repositories::billing_account::BillingAccountRepository;
@@ -23,6 +23,7 @@ use crate::repositories::billing_entitlement::BillingEntitlementRepository;
 use crate::repositories::billing_provider::{BillingProviderRepository, ProviderCurrentPrice, ProviderUsageReport};
 use crate::repositories::billing_subscription::{BillingSubscriptionRepository, CustomerStatement};
 use crate::repositories::billing_usage::BillingUsageRepository;
+use crate::repositories::storage_credit::StorageCreditRepository;
 use crate::repositories::user::UserRepository;
 use crate::types::billing::{BillingSubscription, CarriedOver, StatementPeriod, UsageEstimate, UsageRecord};
 use crate::utils::billing::{
@@ -98,6 +99,7 @@ pub struct BillingService {
     provider: BillingProviderRepository,
     users: UserRepository,
     entitlements: BillingEntitlementRepository,
+    credits: StorageCreditRepository,
     logger: LoggerRepository,
     pricing: Mutex<Option<CachedPricing>>,
 }
@@ -114,6 +116,7 @@ impl BillingService {
         provider: BillingProviderRepository,
         users: UserRepository,
         entitlements: BillingEntitlementRepository,
+        credits: StorageCreditRepository,
         logger: LoggerRepository,
     ) -> Self {
         Self {
@@ -125,6 +128,7 @@ impl BillingService {
             provider,
             users,
             entitlements,
+            credits,
             logger,
             pricing: Mutex::default(),
         }
@@ -208,6 +212,17 @@ impl BillingService {
         let payer_subscription = if payer.is_some() { family_subscription.as_ref() } else { subscription };
         let StorageAllowances { without_subscription: entitlement, subscriber_only } =
             self.get_user_allowances(&payer_id, pays.then_some(billable_bytes)).await?;
+        let storage_credits = match &payer {
+            Some(_) => self.credits.balances(user_id, self.ctx.now(), None).await?,
+            None => self.get_credit_balance(user_id, self.ctx.now(), Some(billable_bytes)).await?,
+        };
+        let credit_access = if is_payment_failed(payer_subscription) {
+            false
+        } else if payer.is_some() {
+            self.has_credit_access(&payer_id, None).await?
+        } else {
+            storage_credits.as_ref().is_some_and(|credits| credits.access)
+        };
         let price = self.read_price(subscription).await;
 
         let env = Env::new(&self.ctx);
@@ -220,9 +235,9 @@ impl BillingService {
         let covered = is_covered(entitlement.as_ref());
         let payer = payer.map(|payer| BillingPayer {
             name: payer.name,
-            backups_allowed: covered || is_backup_allowed(&self.ctx, payer_subscription),
+            backups_allowed: credit_access || covered || is_backup_allowed(&self.ctx, payer_subscription),
         });
-        let covered_until = if pays && !covered && !is_backup_allowed(&self.ctx, subscription) {
+        let covered_until = if pays && !credit_access && !covered && !is_backup_allowed(&self.ctx, subscription) {
             self.get_family_cover_end(user_id).await?
         } else {
             None
@@ -255,6 +270,7 @@ impl BillingService {
             billable_bytes,
             payer,
             covered_until,
+            storage_credits,
             storage_allowance: entitlement.clone().filter(|entitlement| entitlement.free_gigabytes.is_some()),
             entitlement: entitlement.filter(|_| covered),
             subscription_entitlement: subscriber_only.map(|grant| SubscriptionStorageAllowance::new(grant, active)),
@@ -541,6 +557,40 @@ impl BillingService {
         chargeable_bytes(bytes, Some(grant)) > included_bytes
     }
 
+    pub async fn get_credit_balance(
+        &self,
+        user_id: &str,
+        now: JsDate,
+        #[js(optional)] known_bytes: Option<f64>,
+    ) -> Result<Option<StorageBalance>> {
+        let owner_id = user_id.to_owned();
+        let current_bytes = Callback::on(self, move |service| {
+            let owner_id = owner_id.clone();
+            async move { service.get_chargeable_bytes(&owner_id, now, known_bytes).await }
+        });
+        self.credits.balances(user_id, now, Some(current_bytes)).await
+    }
+
+    /// The meter includes everyone who shared the account at any point today, including departures.
+    async fn get_chargeable_bytes(&self, owner_id: &str, now: JsDate, known_bytes: Option<f64>) -> Result<f64> {
+        let today = to_utc_day(now);
+        let (from, until) = (start_of_utc_day(&today)?, start_of_utc_day(&add_utc_days(&today, 1.0)?)?);
+        let family = self.usage.get_family_user_ids_during(owner_id, from, until).await?;
+        let bytes = match known_bytes.filter(|_| family.len() == 1) {
+            Some(bytes) => bytes,
+            None => self.billing_accounts.sum_billable_bytes_for_users(&family).await?,
+        };
+        let known_usage = JsMap(IndexMap::from([(owner_id.to_owned(), bytes)]));
+        let grants = self.get_current_entitlements(&[owner_id.to_owned()], now, Some(&known_usage)).await?;
+        Ok(chargeable_bytes(bytes, grants.get(owner_id).and_then(|grants| grants.without_subscription.as_ref())))
+    }
+
+    pub async fn has_credit_access(&self, user_id: &str, #[js(optional)] now: Option<JsDate>) -> Result<bool> {
+        let now = now.unwrap_or_else(|| self.ctx.now());
+        let balance = self.get_credit_balance(user_id, now, None).await?;
+        Ok(balance.is_some_and(|balance| balance.access))
+    }
+
     pub async fn get_payer_id(&self, user_id: &str) -> Result<String> {
         let membership = self.billing_accounts.get_membership(user_id, None).await?;
         Ok(membership.map_or_else(|| user_id.to_owned(), |membership| membership.owner_id))
@@ -555,13 +605,26 @@ impl BillingService {
         if is_backup_allowed(&self.ctx, subscription.as_ref()) {
             return Ok(());
         }
+        let payment_failed = is_payment_failed(subscription.as_ref());
+        let credits = self.get_credit_balance(&payer_id, self.ctx.now(), None).await?;
+        if !payment_failed && credits.as_ref().is_some_and(|credits| credits.access) {
+            return Ok(());
+        }
         let entitlement = self.get_user_allowances(&payer_id, None).await?.without_subscription;
         if is_covered(entitlement.as_ref()) || self.get_family_cover_end(&auth.id).await?.is_some() {
             return Ok(());
         }
 
         let pays = payer_id == auth.id;
-        let payment_failed = is_payment_failed(subscription.as_ref());
+        if credits.is_some() && !payment_failed {
+            return Err(Error::forbidden(match pays {
+                true => {
+                    "Your storage credits cannot cover this period. Add credits or subscribe to resume backups and \
+                     restores."
+                }
+                false => "Your family needs more credits or a subscription. Ask the family owner to review billing.",
+            }));
+        }
         let over_quota = entitlement.is_some_and(|entitlement| entitlement.over_quota == Some(true));
         Err(Error::forbidden(self.refusal(pays, payment_failed, over_quota)))
     }
@@ -609,7 +672,9 @@ impl BillingService {
 
     async fn covered_family_during(&self, owner_id: &str, from: JsDate, until: JsDate) -> Result<bool> {
         let subscription = self.subscriptions.get_latest_subscription_by_user(owner_id).await?;
-        if is_backup_allowed(&self.ctx, subscription.as_ref()) {
+        if is_backup_allowed(&self.ctx, subscription.as_ref())
+            || (!is_payment_failed(subscription.as_ref()) && self.has_credit_access(owner_id, None).await?)
+        {
             return Ok(true);
         }
         let entitlement = self.get_user_allowances(owner_id, None).await?.without_subscription;

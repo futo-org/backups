@@ -126,6 +126,14 @@ pub fn operations() -> Vec<Operation> {
         .argument(Argument::Path("id", ArgumentType::String))
         .argument(Argument::Path("invoiceId", ArgumentType::String))
         .argument(Argument::Body(dto("admin/billing/UserBillingReasonDto"))),
+        Operation::new(Method::POST, "/api/user/:id/billing/credits", "issueStorageCredits", "User")
+            .argument(Argument::Path("id", ArgumentType::String))
+            .argument(Argument::Body(dto("admin/billing/StorageCreditIssueDto")))
+            .respond(201, dto("admin/billing/StorageCreditResultDto")),
+        Operation::new(Method::POST, "/api/user/:id/billing/credits/:creditId/revoke", "revokeStorageCredits", "User")
+            .status(204)
+            .argument(Argument::Path("id", ArgumentType::String))
+            .argument(Argument::Path("creditId", ArgumentType::String)),
         Operation::new(Method::GET, "/api/user/:id/billing/entitlements", "getUserBillingEntitlements", "User")
             .argument(Argument::Path("id", ArgumentType::String))
             .respond(200, dto("admin/billing/UserBillingEntitlementsDto")),

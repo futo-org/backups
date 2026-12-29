@@ -13,10 +13,10 @@ use crate::utils::rows::RowsExt;
 use crate::utils::usage_math::{start_of_utc_day, to_usage_record, to_utc_day};
 
 #[derive(Clone, Debug, Default, Model)]
-pub struct NewUsageRecord {
+pub struct NewUsageRecord<Day = String> {
     pub id: Maybe<String>,
     pub billing_subscription_id: String,
-    pub day: String,
+    pub day: Day,
     pub user_ids: Vec<String>,
     pub billable_bytes: f64,
     pub entitled: Maybe<bool>,
@@ -27,6 +27,28 @@ pub struct NewUsageRecord {
     pub report_attempts: Maybe<f64>,
     pub last_report_error: Maybe<String>,
     pub created_at: Maybe<JsDate>,
+}
+
+impl<Day> NewUsageRecord<Day> {
+    pub fn insert_on(self, day: JsDate) -> Sql {
+        let mut sql = Sql::insert_into("billingUsageRecords", |columns| {
+            columns.set_defined("id", self.id.defined());
+            columns.set("billingSubscriptionId", self.billing_subscription_id);
+            columns.set("userIds", SqlParam::array(self.user_ids));
+            columns.set("billableBytes", self.billable_bytes);
+            columns.set_defined("entitled", self.entitled.defined());
+            columns.set("megabyteMonths", self.megabyte_months);
+            columns.set("unitAmountDecimal", self.unit_amount_decimal);
+            columns.set("currency", self.currency);
+            columns.set_defined("reportedAt", self.reported_at.defined());
+            columns.set_defined("reportAttempts", self.report_attempts.defined());
+            columns.set_defined("lastReportError", self.last_report_error.defined());
+            columns.set_defined("createdAt", self.created_at.defined());
+            columns.set("day", day);
+        });
+        sql.push(" on conflict (\"billingSubscriptionId\", \"day\") do nothing");
+        sql
+    }
 }
 
 #[derive(Clone, Debug, Model, Row)]
@@ -74,6 +96,11 @@ fn parse_day(day: &JsValue) -> Result<JsValue> {
     Ok(Option::<JsDate>::from_js(day.clone())?.map(to_utc_day).into_js())
 }
 
+fn with_funding(mut record: BillingUsageRecord) -> UsageRecord {
+    let funded = std::mem::take(&mut record.credit_funded).value().map(|funded| js::to_number(&funded));
+    UsageRecord { funded: funded.filter(|funded| *funded > 0.0), ..to_usage_record(record) }
+}
+
 fn select_readings(distinct: &str, user_ids: &[String]) -> Sql {
     let mut sql = Sql::new("select ");
     sql.push(distinct).push(
@@ -108,22 +135,7 @@ impl BillingUsageRepository {
 
     pub async fn create_usage_record(&self, record: NewUsageRecord) -> Result<()> {
         let day = start_of_utc_day(&record.day)?;
-        let mut sql = Sql::insert_into("billingUsageRecords", |columns| {
-            columns.set_defined("id", record.id.defined());
-            columns.set("billingSubscriptionId", record.billing_subscription_id);
-            columns.set("userIds", SqlParam::array(record.user_ids));
-            columns.set("billableBytes", record.billable_bytes);
-            columns.set_defined("entitled", record.entitled.defined());
-            columns.set("megabyteMonths", record.megabyte_months);
-            columns.set("unitAmountDecimal", record.unit_amount_decimal);
-            columns.set("currency", record.currency);
-            columns.set_defined("reportedAt", record.reported_at.defined());
-            columns.set_defined("reportAttempts", record.report_attempts.defined());
-            columns.set_defined("lastReportError", record.last_report_error.defined());
-            columns.set_defined("createdAt", record.created_at.defined());
-            columns.set("day", day);
-        });
-        sql.push(" on conflict (\"billingSubscriptionId\", \"day\") do nothing");
+        let sql = record.insert_on(day);
         self.db.run(&sql).await.map(|_| ())
     }
 
@@ -161,8 +173,11 @@ impl BillingUsageRepository {
     }
 
     pub async fn get_billed_user_ids(&self, day: &str) -> Result<JsSet<String>> {
-        let sql = "select \"userIds\" from \"billingUsageRecords\" where \"day\" = $1";
-        let records = self.db.query(sql, &[start_of_utc_day(day)?.into()]).await?;
+        let sql = "select \"userIds\" from \"billingUsageRecords\" where \"day\" = $1 \
+             union all select \"userIds\" from \"storageCreditDays\" \
+             where \"day\" = $2 and \"usageRecordId\" is null and \"funded\" > $3";
+        let day = start_of_utc_day(day)?;
+        let records = self.db.query(sql, &params![day, day, 0]).await?;
         Ok(JsSet(records.values::<Vec<String>>("userIds")?.into_iter().flatten().collect()))
     }
 
@@ -209,11 +224,12 @@ impl BillingUsageRepository {
         from_day: &str,
         until_day: &str,
     ) -> Result<Vec<UsageRecord>> {
-        let sql = "select * from \"billingUsageRecords\" where \"billingSubscriptionId\" = $1 \
-             and \"day\" >= $2 and \"day\" < $3 order by \"day\"";
+        let sql = "select \"billingUsageRecords\".* from \"billingUsageRecords\" \
+             where \"billingSubscriptionId\" = $1 and \"billingUsageRecords\".\"day\" >= $2 \
+             and \"billingUsageRecords\".\"day\" < $3 order by \"billingUsageRecords\".\"day\"";
         let params = params![billing_subscription_id, start_of_utc_day(from_day)?, start_of_utc_day(until_day)?];
         let records = self.db.query(sql, &params).await?.rows.into_iter();
-        records.map(|row| BillingUsageRecord::from_row(row).map(to_usage_record)).collect()
+        records.map(|row| BillingUsageRecord::from_row(row).map(with_funding)).collect()
     }
 
     pub async fn get_unreported_usage(&self) -> Result<Vec<UnreportedUsage>> {

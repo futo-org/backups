@@ -42,6 +42,7 @@ pub mod rgw_fleet;
 pub mod session;
 pub mod settings;
 pub mod storage;
+pub mod storage_credit;
 pub mod storage_offer;
 pub mod support_log_session;
 pub mod testing_group;

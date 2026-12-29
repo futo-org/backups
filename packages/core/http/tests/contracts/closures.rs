@@ -1,5 +1,5 @@
 use js_compat::cron::CronTime;
-use js_compat::{JsDate, JsObject, JsValue, Zone, countries};
+use js_compat::{JsDate, JsObject, JsValue, Zone, countries, utf16};
 
 const NOW: JsDate = JsDate(1_767_225_600_000);
 const REGION_GROUPINGS: [&str; 7] = ["EU", "EZ", "QO", "UN", "XA", "XB", "ZZ"];
@@ -14,6 +14,18 @@ fn is_defined(value: &JsValue, key: &str) -> bool {
 
 fn is_true(value: &JsValue, key: &str) -> bool {
     value.get(key).and_then(JsValue::as_bool) == Some(true)
+}
+
+/// A date, or a text that is not one: the checks of an object also see the values that zod refused.
+fn date_given<'a>(value: &'a JsValue, key: &str) -> Option<&'a JsValue> {
+    value.get(key).filter(|date| !date.is_nullish() && date.as_str() != Some(""))
+}
+
+fn to_number(date: &JsValue) -> f64 {
+    match date {
+        JsValue::Date(date) => date.millis() as f64,
+        text_of_date => js_compat::to_number(text(text_of_date)),
+    }
 }
 
 fn runs_next(cron: &str, zone: &Zone) -> bool {
@@ -46,6 +58,24 @@ pub fn has_offer_target(offer: &JsValue) -> bool {
 
 pub fn keeps_minimum_with_subscription(grant: &JsValue) -> bool {
     !is_true(grant, "keepMinimum") || is_true(grant, "requiresSubscription")
+}
+
+pub fn has_one_reward(offer: &JsValue) -> bool {
+    if is_true(offer, "isCredit") {
+        !is_true(offer, "requiresSubscription") && !is_true(offer, "keepMinimum")
+    } else {
+        date_given(offer, "creditExpiresAt").is_none()
+    }
+}
+
+pub fn outlasts_offer(offer: &JsValue) -> bool {
+    match (date_given(offer, "endsAt"), date_given(offer, "creditExpiresAt")) {
+        (Some(ends_at), Some(expires_at)) if is_true(offer, "isCredit") => match (ends_at, expires_at) {
+            (JsValue::String(ends_at), JsValue::String(expires_at)) => utf16::compare(ends_at, expires_at).is_le(),
+            _ => to_number(ends_at) <= to_number(expires_at),
+        },
+        _ => true,
+    }
 }
 
 pub fn strip_at(value: JsValue) -> JsValue {

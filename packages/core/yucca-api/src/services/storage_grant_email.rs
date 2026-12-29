@@ -33,6 +33,8 @@ pub struct GrantedEntitlement {
     pub requires_subscription: bool,
     pub keep_minimum: bool,
     pub ends_at: Option<JsDate>,
+    #[model(optional)]
+    pub is_credit: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, Model, PartialEq, Eq)]
@@ -146,8 +148,10 @@ impl StorageGrantEmailService {
             self.users.get_feature_overrides(&user.id),
             self.groups.list_for_user(&user.id),
         )?;
-        let GrantedEntitlement { id, free_gigabytes, requires_subscription, keep_minimum, ends_at } = entitlement;
-        let grant = StorageGrant { free_gigabytes, requires_subscription, keep_minimum, ends_at };
+        let GrantedEntitlement { id, free_gigabytes, requires_subscription, keep_minimum, ends_at, is_credit } =
+            entitlement;
+        let is_credit = is_credit == Some(true);
+        let grant = StorageGrant { is_credit, free_gigabytes, requires_subscription, keep_minimum, ends_at };
         let message = storage_grant_message(template, &grant, payer_id != user.id);
         let action = self.action(has_billing(&overrides, groups))?;
         let rendered = render_storage_grant_email(&to_props(message, action));

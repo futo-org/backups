@@ -1,4 +1,4 @@
-use component::{Model, Rest, Row};
+use component::{Maybe, Model, Rest, Row};
 use js_compat::{JsDate, JsValue};
 
 #[derive(Clone, Debug, Model, Row)]
@@ -16,6 +16,7 @@ pub struct BillingUsageRecord {
     pub last_report_error: Option<String>,
     pub created_at: JsDate,
     pub entitled: bool,
+    pub credit_funded: Maybe<JsValue>,
     #[model(rest)]
     pub rest: Rest,
 }

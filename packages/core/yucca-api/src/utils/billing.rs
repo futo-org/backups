@@ -87,7 +87,7 @@ pub fn is_billing_required(ctx: &Ctx, now: Option<JsDate>) -> bool {
 pub fn estimate_monthly_cost(ctx: &Ctx, billable_bytes: f64, per_terabyte_month: &str) -> f64 {
     let env = Env::new(ctx);
     let unit_amount_decimal = price_per_megabyte_month(to_number(per_terabyte_month));
-    let usage = DayUsage { megabyte_months: numbers::round(billable_bytes / MB), entitled: None };
+    let usage = DayUsage { megabyte_months: numbers::round(billable_bytes / MB), entitled: None, funded: None };
     let megabyte_months = charged_megabyte_months(
         &[usage],
         env.billing_minimum_megabyte_months(),

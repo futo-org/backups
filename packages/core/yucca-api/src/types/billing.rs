@@ -34,7 +34,7 @@ macro_rules! subscription_and {
 }
 
 macro_rules! usage_record_and {
-    ($(#[$attribute:meta])* $name:ident { $($field:ident: $kind:ty,)* }) => {
+    ($(#[$attribute:meta])* $name:ident { $($(#[$option:meta])* $field:ident: $kind:ty,)* }) => {
         $(#[$attribute])*
         pub struct $name {
             pub id: String,
@@ -50,7 +50,8 @@ macro_rules! usage_record_and {
             pub last_report_error: Option<String>,
             pub created_at: JsDate,
             pub entitled: bool,
-            $(pub $field: $kind,)*
+            pub credit_funded: Maybe<JsValue>,
+            $($(#[$option])* pub $field: $kind,)*
             #[model(rest)]
             pub rest: Rest,
         }
@@ -114,7 +115,10 @@ pub struct RepositoryReading {
 
 usage_record_and! {
     #[derive(Clone, Debug, Model)]
-    UsageRecord {}
+    UsageRecord {
+        #[model(optional)]
+        funded: Option<f64>,
+    }
 }
 
 usage_record_and! {

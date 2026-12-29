@@ -17,7 +17,7 @@ use crate::repositories::billing_provider::{BillingProviderRepository, ProviderP
 use crate::schema::enums::{BillingInactiveReason, BillingStatus};
 use crate::services::billing::BillingService;
 use crate::types::billing::CarriedOver;
-use crate::utils::billing::is_backup_allowed;
+use crate::utils::billing::{is_backup_allowed, is_payment_failed};
 use crate::utils::entitlement::is_covered;
 use crate::utils::js::{non_empty, unique};
 use crate::utils::usage_math::{DayUsage, amount_for_megabyte_months, charged_megabyte_months};
@@ -329,7 +329,7 @@ impl BillingDashboardService {
         for row in usage {
             let entitled = Some(row.days > 0.0 && row.days == row.entitled_days);
             let charged = charged_megabyte_months(
-                &[DayUsage { megabyte_months: row.megabyte_months, entitled }],
+                &[DayUsage { megabyte_months: row.megabyte_months, entitled, funded: row.funded }],
                 env.billing_minimum_megabyte_months(),
                 env.billing_minimum_megabyte_months_charge(),
                 Some(&row.unit_amount_decimal),
@@ -432,14 +432,22 @@ impl BillingDashboardService {
 
     async fn get_covered_user_ids(&self, user_ids: Vec<String>, now: JsDate) -> Result<IndexSet<String>> {
         let family_payers = self.dashboard.get_family_payers(&user_ids).await?;
-        let payer_ids = unique(family_payers.values().cloned());
-        let entitled_ids = unique(user_ids.iter().chain(&payer_ids).cloned());
-        let (grants, payer_subscriptions) = try_join!(
-            self.billing.get_current_entitlements(&entitled_ids, now, None),
+        let payer_ids = unique(user_ids.iter().chain(family_payers.values()).cloned());
+        let (grants, payer_subscriptions, holders) = try_join!(
+            self.billing.get_current_entitlements(&payer_ids, now, None),
             self.dashboard.get_latest_subscriptions(&payer_ids),
+            self.dashboard.get_credit_holder_ids(&payer_ids),
         )?;
-        let is_entitled =
-            |id: &String| is_covered(grants.get(id).and_then(|grants| grants.without_subscription.as_ref()));
+        let mut prepaid = IndexSet::new();
+        for id in holders {
+            let payment_failed = is_payment_failed(payer_subscriptions.get(&id));
+            if !payment_failed && self.billing.has_credit_access(&id, Some(now)).await? {
+                prepaid.insert(id);
+            }
+        }
+        let is_entitled = |id: &String| {
+            prepaid.contains(id) || is_covered(grants.get(id).and_then(|grants| grants.without_subscription.as_ref()))
+        };
 
         let is_user_covered = |user_id: &String| match non_empty(family_payers.get(user_id)) {
             Some(payer_id) => is_backup_allowed(&self.ctx, payer_subscriptions.get(payer_id)) || is_entitled(payer_id),

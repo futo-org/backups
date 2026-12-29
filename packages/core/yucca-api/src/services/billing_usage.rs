@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use backups_shared::connections::billable_bytes;
 use backups_shared::constants::MS_PER_DAY;
+use backups_shared::features::{self, stages_granting};
 use backups_shared::logger::LoggerRepository;
 use component::{Ctx, JsMap, Maybe, Result, component};
 use indexmap::{IndexMap, IndexSet};
@@ -13,6 +14,8 @@ use crate::repositories::billing_entitlement::BillingEntitlementRepository;
 use crate::repositories::billing_provider::{BillingProviderRepository, ProviderPrice, ProviderUsageReport};
 use crate::repositories::billing_subscription::BillingSubscriptionRepository;
 use crate::repositories::billing_usage::{BillingUsageRepository, FamilyStay, NewUsageRecord, RepositoryReadings};
+use crate::repositories::email_audience::EmailAudienceRepository;
+use crate::repositories::storage_credit::{CreditMeter, CreditPayer, StorageCreditRepository, SubscriptionMeter};
 use crate::schema::enums::{BillingInactiveReason, BillingStatus};
 use crate::services::billing::BillingService;
 use crate::services::billing_subscription::BillingSubscriptionService;
@@ -23,6 +26,7 @@ use crate::types::billing::{
 use crate::utils::billing::{SubscriptionPeriod, is_charge_due, is_ending_period};
 use crate::utils::entitlement::{Entitlement, EntitlementGrant, chargeable_bytes, entitlement_during, waives_minimum};
 use crate::utils::js;
+use crate::utils::storage_credit::CreditPeriod;
 use crate::utils::usage_math::{
     DayUsage, add_utc_days, amount_for_megabyte_months, charged_megabyte_months, day_megabyte_months,
     first_usage_day_from, start_of_utc_day, to_utc_day, utc_days_between,
@@ -52,6 +56,7 @@ struct SubscribedDays<'a> {
     status: BillingStatus,
     first: String,
     end: Option<String>,
+    last_recorded_day: Option<&'a str>,
     changes: Vec<(String, &'a SubscriptionStatusChange)>,
 }
 
@@ -62,6 +67,7 @@ impl<'a> SubscribedDays<'a> {
             status: subscription.status,
             first: first_usage_day_from(subscription.started_at)?,
             end: subscription.ended_at.map(first_usage_day_from).transpose()?,
+            last_recorded_day: subscription.last_recorded_day.as_deref().filter(|day| !day.is_empty()),
             changes: changes
                 .map(|change| Ok((first_usage_day_from(change.changed_at)?, change)))
                 .collect::<Result<_>>()?,
@@ -187,6 +193,43 @@ fn peak_billable_bytes(readings: &[RepositoryReading]) -> f64 {
     peak
 }
 
+struct Wallets {
+    payers: JsMap<String, CreditPayer>,
+    enabled: IndexSet<String>,
+}
+
+struct Measured {
+    user_ids: Vec<String>,
+    bytes: f64,
+    excess: f64,
+    entitled: bool,
+}
+
+impl Measured {
+    fn into_record<Day>(
+        self,
+        subscription: &BillingSubscriptionToRecord,
+        price: &ProviderPrice,
+        day: Day,
+    ) -> NewUsageRecord<Day> {
+        NewUsageRecord {
+            id: Maybe::Absent,
+            billing_subscription_id: subscription.id.clone(),
+            day,
+            user_ids: self.user_ids,
+            billable_bytes: self.bytes,
+            entitled: Maybe::Value(self.entitled),
+            megabyte_months: day_megabyte_months(self.excess),
+            unit_amount_decimal: price.unit_amount_decimal.clone(),
+            currency: price.currency.clone(),
+            reported_at: Maybe::Absent,
+            report_attempts: Maybe::Absent,
+            last_report_error: Maybe::Absent,
+            created_at: Maybe::Absent,
+        }
+    }
+}
+
 struct UnreportedPeriod {
     start: JsDate,
     records: Vec<UnreportedUsage>,
@@ -201,6 +244,8 @@ pub struct BillingUsageService {
     usage: BillingUsageRepository,
     provider: BillingProviderRepository,
     entitlements: BillingEntitlementRepository,
+    credits: StorageCreditRepository,
+    audience: EmailAudienceRepository,
     logger: LoggerRepository,
 }
 
@@ -215,9 +260,22 @@ impl BillingUsageService {
         usage: BillingUsageRepository,
         provider: BillingProviderRepository,
         entitlements: BillingEntitlementRepository,
+        credits: StorageCreditRepository,
+        audience: EmailAudienceRepository,
         logger: LoggerRepository,
     ) -> Self {
-        Self { ctx, billing, billing_subscriptions, subscriptions, usage, provider, entitlements, logger }
+        Self {
+            ctx,
+            billing,
+            billing_subscriptions,
+            subscriptions,
+            usage,
+            provider,
+            entitlements,
+            credits,
+            audience,
+            logger,
+        }
     }
 
     pub async fn run_jobs(&self, now: JsDate) -> Result<()> {
@@ -252,8 +310,11 @@ impl BillingUsageService {
         let subscriptions = self.usage.get_subscriptions_to_record(ended_since).await?;
         let subscribers = Subscribers::new(&subscriptions)?;
         let recording = Recording { metered_until: &metered_until, subscribers: &subscribers };
+        let mut wallets = self.get_wallets(now).await?;
         let mut prices = HashMap::new();
-        for subscription in &subscriptions {
+        let mut ordered: Vec<&BillingSubscriptionToRecord> = subscriptions.iter().collect();
+        ordered.sort_by_key(|subscription| subscription.started_at);
+        for subscription in ordered {
             let Some(owner_id) = subscription.user_id.as_deref().filter(|owner_id| !owner_id.is_empty()) else {
                 continue;
             };
@@ -261,10 +322,101 @@ impl BillingUsageService {
                 continue;
             }
             if let Some(price) = self.price_of(subscription, &mut prices).await {
-                self.record_subscription(&recording, subscription, owner_id, &price, &today).await?;
+                self.record_subscription(&recording, &mut wallets, subscription, owner_id, &price, &today).await?;
             }
         }
+        for user_id in wallets.enabled.clone() {
+            self.record_credit_gap(&recording, &mut wallets, &user_id, &today).await?;
+        }
         Ok(())
+    }
+
+    async fn get_wallets(&self, now: JsDate) -> Result<Wallets> {
+        let payers = self.credits.payers().await?;
+        let mut enabled = IndexSet::new();
+        let has_started = Env::new(&self.ctx).billing_starts_at().is_some_and(|starts_at| starts_at < now);
+        if !payers.is_empty() && has_started {
+            let flag = features::BILLING;
+            let stages: Vec<String> = stages_granting(flag.stage.as_str()).iter().copied().map(String::from).collect();
+            let audience = self.audience.users_with_flag(flag.key, flag.default, &stages, false).await?;
+            enabled = audience.into_iter().filter_map(|member| member.user_id).collect();
+            enabled.retain(|user_id| payers.contains_key(user_id));
+        }
+        Ok(Wallets { payers, enabled })
+    }
+
+    /// A payer may start or end a subscription while readings are delayed. This walks the gap before the next
+    /// subscription, and answers whether it reached the end without an unrecorded paid day.
+    async fn record_credit_gap(
+        &self,
+        recording: &Recording<'_>,
+        wallets: &mut Wallets,
+        user_id: &str,
+        until: &str,
+    ) -> Result<bool> {
+        let starts_at = Env::new(&self.ctx).billing_starts_at();
+        let wallet = wallets.payers.get_mut(user_id).filter(|_| wallets.enabled.contains(user_id));
+        let (Some(wallet), Some(starts_at)) = (wallet, starts_at) else {
+            return Ok(true);
+        };
+        let first_unrecorded = match wallet.latest {
+            Some(latest) => add_utc_days(&to_utc_day(latest), 1.0)?,
+            None => to_utc_day(wallet.first),
+        };
+        let from = first_unrecorded.max(to_utc_day(starts_at));
+        if from.as_str() >= until {
+            return Ok(true);
+        }
+        let stays = self.usage.get_family_stays(user_id, start_of_utc_day(&from)?).await?;
+        let mut grants = self.entitlements.get_grants(&[user_id.to_owned()]).await?;
+        let mut rules = grants.swap_remove(user_id).unwrap_or_default();
+        rules.retain(|grant| !grant.requires_subscription);
+        for name in utc_days_between(&from, until)? {
+            if let Some(paid) = recording.subscribers.on(user_id, &name) {
+                if paid.last_recorded_day.is_none_or(|last_recorded_day| last_recorded_day < name.as_str()) {
+                    return Ok(false);
+                }
+                continue;
+            }
+            let day = Day::new(&name)?;
+            let Some((user_ids, bytes)) = self.measure_payer(recording, &stays, user_id, &day).await? else {
+                return Ok(false);
+            };
+            let allowance = entitlement_during(&rules, day.start, day.end);
+            let excess_bytes = chargeable_bytes(bytes, allowance.as_ref());
+            let meter = CreditMeter { user_id: user_id.to_owned(), day: day.start, user_ids, excess_bytes };
+            self.credits.record(meter, None).await?;
+            wallet.latest = Some(day.start);
+        }
+        Ok(true)
+    }
+
+    async fn measure_payer(
+        &self,
+        recording: &Recording<'_>,
+        stays: &[FamilyStay],
+        payer_id: &str,
+        day: &Day<'_>,
+    ) -> Result<Option<(Vec<String>, f64)>> {
+        let family = self.usage.get_family_user_ids_during(payer_id, day.start, day.end).await?;
+        let billed = self.usage.get_billed_user_ids(day.name).await?;
+        let owner_of = |id: &str| {
+            let stay = stays.iter().find(|stay| stay.user_id == id && day.overlaps(stay));
+            stay.map_or(payer_id, |stay| &stay.owner_id)
+        };
+        let is_covered_by_payer = |id: &String| {
+            !billed.contains(id) && owner_of(id) == payer_id && recording.subscribers.on(id, day.name).is_none()
+        };
+        let user_ids: Vec<String> = family.into_iter().filter(is_covered_by_payer).collect();
+        if user_ids.is_empty() {
+            return Ok(Some((user_ids, 0.0)));
+        }
+        let clusters = self.usage.get_storage_cluster_codes(&user_ids).await?;
+        if clusters.iter().any(|cluster| recording.metered_until(cluster) < day.end) {
+            return Ok(None);
+        }
+        let bytes = self.billable_bytes_during(&user_ids, day).await?;
+        Ok(Some((user_ids, bytes)))
     }
 
     async fn price_of<'a>(
@@ -293,6 +445,7 @@ impl BillingUsageService {
     async fn record_subscription(
         &self,
         recording: &Recording<'_>,
+        wallets: &mut Wallets,
         subscription: &BillingSubscriptionToRecord,
         owner_id: &str,
         price: &ProviderPrice,
@@ -307,6 +460,9 @@ impl BillingUsageService {
             Some(starts_at) => first_day.max(to_utc_day(starts_at)),
             None => first_day,
         };
+        if !self.record_credit_gap(recording, wallets, owner_id, from.as_str().min(today)).await? {
+            return Ok(());
+        }
         let stays = self.usage.get_family_stays(owner_id, start_of_utc_day(&from)?).await?;
         let members = stays.iter().map(|stay| stay.user_id.clone());
         let ids: IndexSet<String> = [owner_id.to_owned()].into_iter().chain(members).collect();
@@ -338,20 +494,48 @@ impl BillingUsageService {
             let family_grant = owner_payer.and_then(|payer| grants.get(payer));
             let entitlement = grants.get(owner_id).or(family_grant);
             let entitled = (family_grant.is_some() && user_ids.is_empty()) || waives_minimum(bytes, entitlement);
-            let record = NewUsageRecord {
-                billing_subscription_id: subscription.id.clone(),
-                day: day.name.to_owned(),
-                user_ids,
-                billable_bytes: bytes,
-                entitled: Maybe::Value(entitled),
-                megabyte_months: day_megabyte_months(chargeable_bytes(bytes, entitlement)),
-                unit_amount_decimal: price.unit_amount_decimal.clone(),
-                currency: price.currency.clone(),
-                ..NewUsageRecord::default()
+            let measured = Measured { user_ids, bytes, excess: chargeable_bytes(bytes, entitlement), entitled };
+            let has_started = Env::new(&self.ctx).billing_starts_at().is_some();
+            let wallet = wallets.payers.get_mut(owner_id).filter(|wallet| has_started && wallet.first < day.end);
+            let Some(wallet) = wallet else {
+                let record = measured.into_record(subscription, price, day.name.to_owned());
+                self.usage.create_usage_record(record).await?;
+                continue;
             };
-            self.usage.create_usage_record(record).await?;
+            let Some(period) = self.credit_period_on(subscription, &day).await? else {
+                break;
+            };
+            let meter = CreditMeter {
+                user_id: owner_id.to_owned(),
+                day: day.start,
+                user_ids: measured.user_ids.clone(),
+                excess_bytes: measured.excess,
+            };
+            let record = measured.into_record(subscription, price, day.start);
+            self.credits.record(meter, Some(SubscriptionMeter { period, record })).await?;
+            wallet.latest = Some(day.start);
         }
         Ok(())
+    }
+
+    async fn credit_period_on(
+        &self,
+        subscription: &BillingSubscriptionToRecord,
+        day: &Day<'_>,
+    ) -> Result<Option<CreditPeriod>> {
+        let noon = noon_of(day.name)?;
+        let current = (subscription.current_period_start, subscription.current_period_end);
+        let (start, end) = if noon >= current.0 && noon < current.1 {
+            current
+        } else {
+            let Some(period) = self.subscriptions.get_statement_period(&subscription.id, noon).await? else {
+                return Ok(None);
+            };
+            (period.period_start, period.period_end)
+        };
+        let period_start = start_of_utc_day(&first_usage_day_from(start)?)?;
+        let period_end = start_of_utc_day(&first_usage_day_from(end)?)?;
+        Ok(Some(CreditPeriod { period_start, period_end, anchor_day: period_start.utc_fields().day as f64 }))
     }
 
     /// None while a family still waits for readings: recording any later day would advance the last recorded day past

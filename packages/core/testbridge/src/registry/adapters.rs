@@ -156,6 +156,7 @@ pub fn exported_values() -> JsObject {
         .with("API_OPENAPI", openapi(API_OPENAPI))
         .with("ADMIN_OPENAPI", openapi(ADMIN_OPENAPI))
         .with("CHECKOUT_COUNTRIES", utils::country::CHECKOUT_COUNTRIES.to_js())
+        .with("CREDIT_MINIMUM", utils::storage_credit::CREDIT_MINIMUM)
         .with("DEFAULT_CONFIG", settings::default_config().to_js())
         .with("RUNNING_BACKUP_PATIENCE_MS", utils::backup_schedule::RUNNING_BACKUP_PATIENCE_MS as f64)
         .with("SUCCESSFUL_BACKUP_STATUSES", utils::backup_schedule::SUCCESSFUL_BACKUP_STATUSES.to_vec().to_js())
@@ -246,6 +247,9 @@ pub fn read_row(table: &str, columns: JsObject) -> Result<JsValue> {
         "repositorySchedules" => repository_schedule::RepositorySchedule,
         "sessions" => session::Session,
         "settings" => schema::tables::settings::Settings,
+        "storageCredits" => storage_credit::StorageCredit,
+        "storageCreditDays" => storage_credit::StorageCreditDay,
+        "storageCreditDebits" => storage_credit::StorageCreditDebit,
         "storageOffers" => storage_offer::StorageOffer,
         "storageOfferClaims" => storage_offer_claim::StorageOfferClaim,
         "storageOfferGrantHistory" => storage_offer_grant_history::StorageOfferGrantHistory,

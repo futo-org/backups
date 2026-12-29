@@ -1,15 +1,20 @@
 use component::{Ctx, Error, Maybe, Model, Result, component};
 use futures::try_join;
-use js_compat::JsDate;
+use js_compat::{JsDate, JsObject};
 use telemetry::LoggerRepository;
 
-use crate::dto::admin::billing::{BillingDomainEntitlementCreateDto, UserBillingEntitlementCreateDto};
+use crate::dto::admin::billing::{
+    BillingDomainEntitlementCreateDto, StorageCreditIssueDto, UserBillingEntitlementCreateDto,
+};
 use crate::dto::auth::AuthDto;
+use crate::dto::billing::StorageBalance;
 use crate::repositories::billing_entitlement::{
     BillingEntitlementRepository, BillingEntitlementWithEmail, NewBillingEntitlement,
 };
+use crate::repositories::storage_credit::{IssuedCredit, NewStorageCredit, StorageCreditRepository};
 use crate::repositories::user::{UserIdentity, UserRepository};
 use crate::schema::tables::billing_entitlement::BillingEntitlement;
+use crate::schema::tables::storage_credit::StorageCreditSource;
 use crate::services::billing::{BillingService, UserEntitlement};
 use crate::services::storage_grant_email::{
     GrantedEntitlement, StorageGrantEmailService, StorageGrantEmailStatus, StorageGrantRecipient,
@@ -17,6 +22,8 @@ use crate::services::storage_grant_email::{
 
 #[derive(Clone, Debug, Model)]
 pub struct UserEntitlements {
+    #[model(undefined)]
+    pub storage_credits: Option<StorageBalance>,
     #[model(undefined)]
     pub family_owner_id: Option<String>,
     pub current: Option<UserEntitlement>,
@@ -44,12 +51,21 @@ pub struct CreatedEntitlement {
     pub email_status: Option<StorageGrantEmailStatus>,
 }
 
+#[derive(Clone, Debug, Model)]
+pub struct StorageCreditResult {
+    pub id: String,
+    pub created: bool,
+    #[model(undefined)]
+    pub email_status: Option<StorageGrantEmailStatus>,
+}
+
 #[component]
 pub struct BillingEntitlementService {
     ctx: Ctx,
     billing: BillingService,
     notifications: StorageGrantEmailService,
     entitlements: BillingEntitlementRepository,
+    credits: StorageCreditRepository,
     users: UserRepository,
     logger: LoggerRepository,
 }
@@ -61,23 +77,75 @@ impl BillingEntitlementService {
         billing: BillingService,
         notifications: StorageGrantEmailService,
         entitlements: BillingEntitlementRepository,
+        credits: StorageCreditRepository,
         users: UserRepository,
         logger: LoggerRepository,
     ) -> Self {
-        Self { ctx, billing, notifications, entitlements, users, logger }
+        Self { ctx, billing, notifications, entitlements, credits, users, logger }
     }
 
     pub async fn get_user_entitlements(&self, user_id: &str) -> Result<UserEntitlements> {
         self.get_user(user_id).await?;
         let payer_id = self.billing.get_payer_id(user_id).await?;
-        let (current, entitlements) =
-            try_join!(self.billing.get_entitlement(&payer_id), self.entitlements.get_for_user(user_id))?;
+        let (current, entitlements, storage_credits) =
+            try_join!(self.billing.get_entitlement(&payer_id), self.entitlements.get_for_user(user_id), async {
+                self.credits.balances(user_id, self.ctx.now(), None).await
+            },)?;
         let family_owner_id = Some(payer_id).filter(|payer_id| payer_id != user_id);
-        Ok(UserEntitlements { family_owner_id, current, entitlements })
+        Ok(UserEntitlements { storage_credits, family_owner_id, current, entitlements })
     }
 
     pub async fn list_entitlements(&self) -> Result<EntitlementList> {
         Ok(EntitlementList { entitlements: self.entitlements.list().await? })
+    }
+
+    pub async fn issue_storage_credits(
+        &self,
+        auth: &AuthDto,
+        user_id: &str,
+        dto: StorageCreditIssueDto,
+    ) -> Result<StorageCreditResult> {
+        let UserIdentity { id, email, disabled, .. } = self.get_user(user_id).await?;
+        let credit = NewStorageCredit {
+            user_id: user_id.to_owned(),
+            source: StorageCreditSource::Staff,
+            reference: dto.request_id,
+            megabyte_months: dto.gigabyte_months * 1000.0,
+            reason: dto.reason,
+            created_by: auth.sub.clone(),
+            created_at: self.ctx.now(),
+            ends_at: self.to_ends_at(dto.ends_at)?,
+        };
+        let IssuedCredit { credit, created } = self.credits.issue(credit).await?;
+        let email_status = if created {
+            let user = StorageGrantRecipient { id, email, disabled };
+            let granted = GrantedEntitlement {
+                id: credit.id.clone(),
+                free_gigabytes: Some(dto.gigabyte_months),
+                requires_subscription: false,
+                keep_minimum: false,
+                ends_at: credit.ends_at,
+                is_credit: Some(true),
+            };
+            self.notifications.send(user, granted, dto.email_template.as_deref()).await?
+        } else {
+            None
+        };
+        let fields = JsObject::new()
+            .with("creditId", credit.id.as_str())
+            .with("created", created)
+            .with("staff", auth.sub.as_str());
+        self.logger.info(fields.into(), Some("Storage credit request".into()));
+        Ok(StorageCreditResult { id: credit.id, created, email_status })
+    }
+
+    pub async fn revoke_storage_credits(&self, auth: &AuthDto, user_id: &str, id: &str) -> Result<()> {
+        if self.credits.revoke(user_id, id, &auth.sub).await?.is_none() {
+            return Err(Error::conflict("These credits cannot be withdrawn. Refresh the balance."));
+        }
+        let fields = JsObject::new().with("creditId", id).with("staff", auth.sub.as_str());
+        self.logger.info(fields.into(), Some("Unused storage credits withdrawn".into()));
+        Ok(())
     }
 
     pub async fn add_user_entitlement(
@@ -108,6 +176,7 @@ impl BillingEntitlementService {
             requires_subscription: entitlement.requires_subscription,
             keep_minimum: entitlement.keep_minimum,
             ends_at: entitlement.ends_at,
+            is_credit: None,
         };
         let email_status = self.notifications.send(user, granted, dto.email_template.as_deref()).await?;
         Ok(CreatedEntitlement { entitlement, email, email_status })

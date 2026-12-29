@@ -52,6 +52,7 @@ export const billingRows = (random) => {
     lastReportError: null,
     createdAt: recent(20),
     entitled: next() < 0.4,
+    ...pick([{}, {}, { funded: pick([125_952, 500_000, integer(2_000_000)]) }]),
   });
 
   const statement = (index = 0) => {
@@ -89,6 +90,28 @@ export const billingRows = (random) => {
     keepMinimum: next() < 0.4,
   });
 
+  const lot = (index) => ({
+    id: `k${index}`,
+    source: pick(['staff', 'offer', 'purchase']),
+    createdAt: recent(60),
+    endsAt: pick([null, null, at(3), at(7), at(20), recent(5)]),
+    revokedAt: pick([null, null, null, recent(5)]),
+    amount: pick([500_000, 1_234_567]),
+    spent: integer(500_000),
+    available: pick([0, 1, 499_999, 500_000, 1_234_567]),
+  });
+
+  const creditBalance = () => ({
+    available: pick([0, 0, 1500, 499_999, 500_000, 1_234_567]),
+    covered: pick([0, 0, integer(500_000)]),
+    periodEnd: pick([null, at(3), at(7), at(20)]),
+    minimum: 500_000,
+    access: next() < 0.6,
+    history: [lot(0), ...list(3, (index) => lot(index + 1))],
+  });
+
+  const wallet = () => ({ first: recent(9), latest: pick([null, null, recent(1), recent(6)]) });
+
   const settings = {
     BILLING_STARTS_AT: pick([null, new Date(0), new Date(NOW), new Date(NOW + integer(15) * 1000), recent(40), at(5)]),
     BILLING_MINIMUM_MEGABYTE_MONTHS: pick([0, 125_952, 500_000]),
@@ -100,7 +123,8 @@ export const billingRows = (random) => {
   };
 
   return {
-    ...{ at, bytes, day, grant, integer, list, megabyteMonths, recent, settings, statement, subscription, usageRecord },
+    ...{ at, bytes, creditBalance, day, grant, integer, list, megabyteMonths, recent, settings, statement },
+    ...{ subscription, usageRecord, wallet },
     maybe: (chance, make) => (next() < chance ? make() : undefined),
   };
 };

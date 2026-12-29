@@ -21,6 +21,7 @@ impl StorageGrantTemplate {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StorageGrant {
+    pub is_credit: bool,
     pub free_gigabytes: Option<f64>,
     pub requires_subscription: bool,
     pub keep_minimum: bool,
@@ -69,11 +70,50 @@ fn describe_free_storage(amount: Option<&str>, requires_subscription: bool) -> (
     }
 }
 
+fn storage_credit_message(
+    template: StorageGrantTemplate,
+    grant: &StorageGrant,
+    family_member: bool,
+) -> StorageGrantMessage {
+    let amount = grant.free_gigabytes.unwrap_or(0.0);
+    let (subject, intro) = match template {
+        StorageGrantTemplate::ThankYou => (
+            "Thank you for supporting FUTO Backups",
+            "Thank you for helping make FUTO Backups better. We’ve added storage credits to your account.",
+        ),
+        StorageGrantTemplate::Generic => {
+            ("Your FUTO Backups storage credits", "We’ve added storage credits to your FUTO Backups account.")
+        }
+    };
+    let (display, unit) = if amount % 1000.0 == 0.0 { (amount / 1000.0, "TB") } else { (amount, "GB") };
+    StorageGrantMessage {
+        subject,
+        intro,
+        allowance: format!("{} {unit}-months of one-time storage credits", js::to_locale_string(display)),
+        terms: "Every month with billable storage uses at least 500 GB-months. Storing more uses credits faster. Credits cover the base price first. Your subscription pays any remainder. Without one, backups and restores pause when coverage runs out.".into(),
+        expires: match grant.ends_at {
+            Some(ends_at) => format!("Unused credits expire on {} UTC.", ends_at.format_long_with_time()),
+            None => "These credits never expire.".into(),
+        },
+        family_notice: family_member.then_some(
+            "Your family owner manages storage. You can use these credits when you manage your own billing.",
+        ),
+        note: if amount < 500.0 {
+            "Combine these credits with another top-up or a subscription to cover the monthly minimum."
+        } else {
+            "An account with enough credits can back up without a subscription or payment card. A family shares its owner’s credits."
+        },
+    }
+}
+
 pub fn storage_grant_message(
     template: StorageGrantTemplate,
     grant: &StorageGrant,
     family_member: bool,
 ) -> StorageGrantMessage {
+    if grant.is_credit {
+        return storage_credit_message(template, grant, family_member);
+    }
     let amount = grant.free_gigabytes.map(|gigabytes| format!("{} GB", js::to_locale_string(gigabytes)));
     let (allowance, terms) = if grant.keep_minimum {
         describe_extra_storage(amount.as_deref())

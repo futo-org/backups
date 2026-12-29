@@ -40,7 +40,7 @@ macro_rules! dtos {
 dtos! {
     "admin/allowlist" => dto::admin::allowlist => [AllowlistEntryDto, AllowlistListQueryDto, AllowlistListResponseDto, AllowlistAddRequestDto, AllowlistInviteRequestDto, AllowlistInviteBatchRequestDto, AllowlistEntryResponseDto, AllowlistEntriesResponseDto],
     "admin/announcement" => dto::admin::announcement => [AdminAnnouncementDto, AnnouncementListResponseDto, AnnouncementResponseDto, AnnouncementCreateRequestDto, AnnouncementUpdateRequestDto],
-    "admin/billing" => dto::admin::billing => [UserBillingResponseDto, UserBillingReasonDto, UserBillingCancelDto, UserBillingProviderUrlDto, BillingEntitlementDto, UserBillingEntitlementCreatedDto, UserBillingEntitlementCreateDto, BillingDomainEntitlementCreateDto, BillingEntitlementListDto, UserBillingEntitlementsDto, BillingOverviewDto, BillingPaymentFailureDetailsDto],
+    "admin/billing" => dto::admin::billing => [UserBillingResponseDto, UserBillingReasonDto, UserBillingCancelDto, UserBillingProviderUrlDto, BillingEntitlementDto, UserBillingEntitlementCreatedDto, UserBillingEntitlementCreateDto, BillingDomainEntitlementCreateDto, BillingEntitlementListDto, UserBillingEntitlementsDto, BillingOverviewDto, BillingPaymentFailureDetailsDto, StorageCreditIssueDto, StorageCreditResultDto],
     "admin/columbo" => dto::admin::columbo => [ColumboInvestigateRequestDto, ColumboInvestigationDto],
     "admin/connection" => dto::admin::connection => [ConnectionAdminDto, ConnectionListResponseDto],
     "admin/discordInvite" => dto::admin::discord_invite => [DiscordInviteClaimDto, DiscordInviteClaimListResponseDto, DiscordInviteBatchDto, DiscordInviteBatchListResponseDto, DiscordInviteBatchCancelQueryDto, DiscordInviteBatchCancelResponseDto],

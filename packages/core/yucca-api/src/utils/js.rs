@@ -4,7 +4,9 @@ use bytes::Bytes;
 use component::{BoxFuture, Ctx, Error, FromJs, HttpRequest, HttpResponse, OpenResponse, Result};
 use indexmap::IndexSet;
 use js_compat::urls::JsUrl;
-use js_compat::{JsDate, JsError, JsObject, JsValue, json_parse, numbers, stringify_pretty, to_number as parse_number};
+use js_compat::{
+    JsDate, JsError, JsObject, JsValue, json_parse, numbers, stringify_pretty, to_number as parse_number, utf16,
+};
 
 use http_server::schema::{Schema, ZodError};
 
@@ -76,9 +78,22 @@ pub fn is_truthy(value: Option<&JsValue>) -> bool {
     }
 }
 
+/// `left <= right`, which compares two texts by their code units and all other values as numbers.
+pub fn is_at_most(left: &JsValue, right: &JsValue) -> bool {
+    match (left, right) {
+        (JsValue::String(left), JsValue::String(right)) => utf16::compare(left, right).is_le(),
+        _ => to_number(left) <= to_number(right),
+    }
+}
+
 /// `Math.max`, which `f64::max` differs from on NaN.
 pub fn max(left: f64, right: f64) -> f64 {
     if left.is_nan() || right.is_nan() { f64::NAN } else { left.max(right) }
+}
+
+/// `Math.min`, which `f64::min` differs from on NaN.
+pub fn min(left: f64, right: f64) -> f64 {
+    if left.is_nan() || right.is_nan() { f64::NAN } else { left.min(right) }
 }
 
 pub fn text_at<'a>(value: &'a JsValue, path: &[&str]) -> Option<&'a str> {

@@ -12,6 +12,7 @@ pub struct StorageOfferClaim {
     pub email_due_at: Option<JsDate>,
     pub email_attempts: f64,
     pub email_template: Option<String>,
+    pub credit_id: Option<String>,
     #[model(rest)]
     pub rest: Rest,
 }

@@ -52,6 +52,8 @@ const CLOSURES = [
   ['isCheckoutCountry', '.refine(closures::is_checkout_country)'],
   ['roleIds.length', '.refine(closures::has_offer_target)'],
   ['!o.keepMinimum || o.requiresSubscription', '.refine(closures::keeps_minimum_with_subscription)'],
+  ['!o.requiresSubscription && !o.keepMinimum', '.refine(closures::has_one_reward)'],
+  ['o.endsAt <= o.creditExpiresAt', '.refine(closures::outlasts_offer)'],
   ['!grant.keepMinimum', '.refine(closures::keeps_minimum_with_subscription)'],
   ["domain.replace(/^@/, '')", '.transform(closures::strip_at)'],
   ['status !== undefined || success !== undefined', '.refine(closures::has_outcome)'],
@@ -164,7 +166,7 @@ class Emitter {
         return closure(def.tx);
       }
       case 'custom': {
-        const path = def.path ? `.error_path([${def.path.map((part) => text(part)).join(', ')}].into())` : '';
+        const path = def.path ? `.error_path([${def.path.map((part) => text(part)).join(', ')}])` : '';
         return `${closure(def.fn)}${error}${path}`;
       }
       case 'string_format': {
@@ -196,7 +198,7 @@ class Emitter {
     if (!kind) {
       throw new Error(`Unknown catchall ${def.catchall._zod.def.type}`);
     }
-    return entries.length === 0 ? `${kind}::<&str>([])` : `${kind}([${entries.join(', ')}].into())`;
+    return entries.length === 0 ? `${kind}::<&str>([])` : `${kind}([${entries.join(', ')}])`;
   }
 
   base(schema) {
@@ -223,7 +225,7 @@ class Emitter {
         return `${def.type}()`;
       }
       case 'enum': {
-        return `enumeration([${schema.options.map((option) => text(option)).join(', ')}].into())`;
+        return `enumeration([${schema.options.map((option) => text(option)).join(', ')}])`;
       }
       case 'literal': {
         return `literal(${value(def.values[0])})`;

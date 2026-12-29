@@ -3,6 +3,7 @@ use component::{Model, Row};
 use http_server::schema::{Schema, Zod, boolean, enumeration, int, string, url, uuid};
 use js_compat::{JsDate, JsValue};
 
+use crate::dto::billing::StorageBalance;
 use crate::schema::enums::{
     BillingInactiveReason, BillingNoticeKind, BillingProviderName, BillingRoute, BillingStatus,
 };
@@ -256,6 +257,9 @@ pub struct CurrentStorageAllowance {
 #[derive(Clone, Debug, Model, PartialEq, Zod)]
 pub struct UserBillingEntitlementsDto {
     #[model(optional)]
+    #[zod(StorageBalance::schema().optional())]
+    pub storage_credits: Option<StorageBalance>,
+    #[model(optional)]
     #[zod(uuid()
         .optional()
         .describe("When present, the family owner's grants determine current storage."))]
@@ -264,6 +268,31 @@ pub struct UserBillingEntitlementsDto {
     pub current: Option<CurrentStorageAllowance>,
     #[zod(.describe("This user's own entitlements and their domain's"))]
     pub entitlements: Vec<BillingEntitlementDto>,
+}
+
+#[derive(Clone, Debug, Model, PartialEq, Zod)]
+#[zod(strict)]
+pub struct StorageCreditIssueDto {
+    #[zod(uuid())]
+    pub request_id: String,
+    #[zod(free_gigabytes())]
+    pub gigabyte_months: f64,
+    pub ends_at: Option<JsDate>,
+    #[zod(staff_reason())]
+    pub reason: String,
+    #[model(optional)]
+    #[zod(enumeration(StorageGrantTemplate::ALL).optional())]
+    pub email_template: Option<String>,
+}
+
+#[derive(Clone, Debug, Model, PartialEq, Zod)]
+pub struct StorageCreditResultDto {
+    #[zod(uuid())]
+    pub id: String,
+    pub created: bool,
+    #[model(optional)]
+    #[zod(enumeration(["queued", "failed", "skipped"]).optional())]
+    pub email_status: Option<GrantEmailStatus>,
 }
 
 fn customer_id() -> Schema {

@@ -1,7 +1,7 @@
 use backups_shared::logger::LoggerRepository;
 use backups_shared::storage_grant::{StorageGrant, StorageGrantTemplate, storage_grant_message};
 use component::{Ctx, Error, Result, ToJs, component};
-use js_compat::{JsObject, JsValue, number_to_string, utf16};
+use js_compat::{JsDate, JsObject, JsValue, number_to_string, utf16};
 
 use crate::dto::storage_offer::{
     StorageOfferClaimDto, StorageOfferClaimed, StorageOfferClaimsDto, StorageOfferCreateDto, StorageOfferDto,
@@ -22,10 +22,11 @@ fn describe(answer: JsObject, offer: &StorageOffer, family_member: bool) -> JsVa
     let thank_you = offer.email_template.as_deref() == Some(StorageGrantTemplate::ThankYou.as_str());
     let template = if thank_you { StorageGrantTemplate::ThankYou } else { StorageGrantTemplate::Generic };
     let grant = StorageGrant {
+        is_credit: offer.is_credit,
         free_gigabytes: Some(offer.free_gigabytes),
         requires_subscription: offer.requires_subscription,
         keep_minimum: offer.keep_minimum,
-        ends_at: offer.ends_at,
+        ends_at: if offer.is_credit { offer.credit_expires_at } else { offer.ends_at },
     };
     let message = storage_grant_message(template, &grant, family_member);
     answer
@@ -67,7 +68,8 @@ impl StorageOfferService {
     }
 
     pub async fn create(&self, created_by: &str, dto: StorageOfferCreateDto) -> Result<StorageOfferDto> {
-        if dto.ends_at.is_some_and(|ends_at| ends_at <= self.ctx.now()) {
+        let is_past = |date: Option<JsDate>| date.is_some_and(|date| date <= self.ctx.now());
+        if is_past(dto.ends_at) || is_past(dto.credit_expires_at.value()) {
             return Err(Error::bad_request("Choose an end date in the future"));
         }
         let offer = self.offers.create(created_by, dto).await?;
@@ -142,10 +144,11 @@ impl StorageOfferService {
     pub async fn claim(&self, id: &str, member: &StorageOfferClaimDto) -> Result<JsValue> {
         let expected_revision = member.expected_revision.value();
         let result = self.offers.claim(id, &member.member()?, &member.expected_user_id, expected_revision).await?;
-        let StorageOfferClaimResult::Claimed { entitlement_id } = result else {
+        let StorageOfferClaimResult::Claimed { entitlement_id, credit_id } = result else {
             return Ok(result.into_js());
         };
-        self.logger.info(&format!("Storage offer {id} claimed as entitlement {entitlement_id}"));
+        let reward = entitlement_id.or(credit_id).unwrap_or_else(|| "undefined".to_owned());
+        self.logger.info(&format!("Storage offer {id} claimed as reward {reward}"));
         Ok(status("claimed").into())
     }
 }

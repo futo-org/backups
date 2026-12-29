@@ -37,6 +37,7 @@ pub mod repository_metrics_history;
 pub mod repository_schedule;
 pub mod session;
 pub mod settings;
+pub mod storage_credit;
 pub mod storage_offer;
 pub mod storage_offer_claim;
 pub mod storage_offer_grant_history;

@@ -3,6 +3,7 @@ use http_server::schema::{Schema, Zod, int, iso_date, string, url, uuid};
 use js_compat::{JsDate, JsValue};
 
 use crate::schema::enums::{BillingInactiveReason, BillingRoute, BillingStatus};
+use crate::schema::tables::storage_credit::StorageCreditSource;
 use crate::utils::country::{current_region_code, is_checkout_country};
 use crate::utils::entitlement::CurrentEntitlement;
 
@@ -263,6 +264,37 @@ impl SubscriptionStorageAllowance {
 
 #[derive(Clone, Debug, Model, PartialEq, Zod)]
 #[zod(unnamed)]
+pub struct StorageBalance {
+    #[zod(int())]
+    pub available: f64,
+    #[zod(int())]
+    pub covered: f64,
+    pub period_end: Option<JsDate>,
+    #[zod(int())]
+    pub minimum: f64,
+    pub access: bool,
+    pub history: Vec<StorageBalanceLot>,
+}
+
+#[derive(Clone, Debug, Model, PartialEq, Zod)]
+#[zod(unnamed)]
+pub struct StorageBalanceLot {
+    #[zod(uuid())]
+    pub id: String,
+    pub source: StorageCreditSource,
+    pub created_at: JsDate,
+    pub ends_at: Option<JsDate>,
+    pub revoked_at: Option<JsDate>,
+    #[zod(int())]
+    pub amount: f64,
+    #[zod(int())]
+    pub spent: f64,
+    #[zod(int())]
+    pub available: f64,
+}
+
+#[derive(Clone, Debug, Model, PartialEq, Zod)]
+#[zod(unnamed)]
 pub struct BillingEstimate {
     #[zod(int())]
     pub megabyte_months: f64,
@@ -343,6 +375,9 @@ pub struct BillingDto {
         .nullable()
         .describe("Free storage covering all current usage without a subscription."))]
     pub entitlement: Option<CurrentEntitlement>,
+    #[model(undefined)]
+    #[zod(StorageBalance::schema().optional())]
+    pub storage_credits: Option<StorageBalance>,
     #[model(undefined)]
     #[zod(StorageAllowance::schema()
         .optional()

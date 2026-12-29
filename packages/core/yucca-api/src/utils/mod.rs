@@ -19,6 +19,7 @@ pub mod repository;
 pub mod request;
 pub mod rows;
 pub mod settings;
+pub mod storage_credit;
 pub mod stripe;
 pub mod sub_remap;
 pub mod svix;

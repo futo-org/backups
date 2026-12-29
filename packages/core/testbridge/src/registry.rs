@@ -69,6 +69,7 @@ components! {
     yucca_api::repositories::session::SessionRepository,
     yucca_api::repositories::settings::SettingsRepository,
     yucca_api::repositories::storage::StorageRepository,
+    yucca_api::repositories::storage_credit::StorageCreditRepository,
     yucca_api::repositories::storage_offer::StorageOfferRepository,
     yucca_api::repositories::support_log_session::SupportLogSessionRepository,
     yucca_api::repositories::testing_group::TestingGroupRepository,
@@ -167,6 +168,10 @@ modules! {
     "pagination" => yucca_api::utils::pagination => [resolve_limit],
     "redirect" => yucca_api::utils::redirect => [is_in_app_path],
     "settings" => yucca_api::utils::settings => [parse_settings_scope],
+    "storageCredit" => yucca_api::utils::storage_credit => [
+        new_credit_period, period_days, measure_credit_usage, fund_subscription, remaining_coverage,
+    ],
+    "storageCredit.repository" => yucca_api::repositories::storage_credit => [issue_credit],
     "storageOffer" => yucca_api::repositories::storage_offer => [revision, is_open],
     "stripe" => yucca_api::utils::stripe => [
         subscription_status, to_billing_status, from_unix, decline_reason, is_not_found, ensure_confirmation_token,

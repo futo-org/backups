@@ -4,20 +4,23 @@ use backups_shared::constants::MS_PER_DAY;
 use backups_shared::email::{EmailMessage, EmailRepository, EmailSendOptions};
 use backups_shared::features::{self, stages_granting};
 use backups_shared::logger::LoggerRepository;
-use component::{Callback, CronJob, Ctx, Promise, Result, component};
+use component::{Callback, CronJob, Ctx, JsMap, Promise, Result, component};
 use emails::{
     BillingCancellationStage, BillingCancelledEmailProps, BillingEnabledEmailProps, BillingPaymentDetails,
     BillingPaymentEmailProps, BillingPaymentStage, BillingReminderEmailProps, BillingRetention, BillingUsage,
-    RenderedEmail, render_billing_cancelled_email, render_billing_enabled_email, render_billing_payment_email,
-    render_billing_reminder_email,
+    RenderedEmail, StorageGrantAction, StorageGrantEmailProps, render_billing_cancelled_email,
+    render_billing_enabled_email, render_billing_payment_email, render_billing_reminder_email,
+    render_storage_grant_email,
 };
 use futures::try_join;
 use indexmap::IndexSet;
+use js_compat::intl::to_locale_string;
 use js_compat::{JsDate, number_to_string};
 
 use crate::constants::{
     BILLING_DELETION_DAYS, BILLING_GRACE_PERIOD_DAYS, BILLING_NOTICE_LOOKBACK_DAYS, BILLING_RETENTION_DAYS,
 };
+use crate::dto::billing::StorageBalance;
 use crate::enums::DatabaseLock;
 use crate::env::Env;
 use crate::repositories::billing_account::BillingAccountRepository;
@@ -29,6 +32,7 @@ use crate::repositories::billing_subscription::BillingSubscriptionRepository;
 use crate::repositories::database::DatabaseRepository;
 use crate::repositories::email_audience::EmailAudienceRepository;
 use crate::repositories::email_suppression::EmailSuppressionRepository;
+use crate::repositories::storage_credit::{CreditPayer, StorageCreditRepository};
 use crate::schema::enums::{BillingInactiveReason, BillingNoticeKind, BillingStatus};
 use crate::services::billing::BillingService;
 use crate::utils::billing::{due_billing_reminder, estimate_monthly_cost, has_active_subscription};
@@ -37,8 +41,15 @@ use crate::utils::entitlement::{Entitlement, StorageAllowances, chargeable_bytes
 use crate::utils::js::link_to;
 use crate::utils::usage_math::{format_utc_day, to_utc_day};
 
-const PAYER_NOTICES: [BillingNoticeKind; 3] =
-    [BillingNoticeKind::Enabled, BillingNoticeKind::Reminder, BillingNoticeKind::AllowanceExceeded];
+const PAYER_NOTICES: [BillingNoticeKind; 5] = [
+    BillingNoticeKind::CreditsLow,
+    BillingNoticeKind::CreditsExhausted,
+    BillingNoticeKind::Enabled,
+    BillingNoticeKind::Reminder,
+    BillingNoticeKind::AllowanceExceeded,
+];
+
+const CREDIT_NOTICE_DAYS: i64 = 7;
 
 const SUBSCRIPTION_NOTICES: [BillingNoticeKind; 4] = [
     BillingNoticeKind::PaymentFailed,
@@ -63,6 +74,13 @@ enum Content {
     Reminder(BillingReminderEmailProps),
     Payment { stage: BillingPaymentStage, pauses_on: JsDate, provider_subscription_id: String },
     Cancellation { stage: BillingCancellationStage, ends_at: JsDate },
+    Credits { available: f64, state: CreditsState, subscribed: bool },
+}
+
+enum CreditsState {
+    Paused,
+    Expiring { available: f64, ends_at: JsDate },
+    Low,
 }
 
 struct Payer<'a> {
@@ -110,6 +128,7 @@ fn was_sent(notices: &[&SentNotice], kind: BillingNoticeKind, reference: &str) -
 #[component]
 pub struct BillingNoticeService {
     ctx: Ctx,
+    credits: StorageCreditRepository,
     notices: BillingNoticeRepository,
     audience: EmailAudienceRepository,
     billing_accounts: BillingAccountRepository,
@@ -127,6 +146,7 @@ impl BillingNoticeService {
     #[allow(clippy::too_many_arguments, reason = "the constructor of the original")]
     pub fn new(
         ctx: Ctx,
+        credits: StorageCreditRepository,
         notices: BillingNoticeRepository,
         audience: EmailAudienceRepository,
         billing_accounts: BillingAccountRepository,
@@ -140,6 +160,7 @@ impl BillingNoticeService {
     ) -> Self {
         Self {
             ctx,
+            credits,
             notices,
             audience,
             billing_accounts,
@@ -166,8 +187,9 @@ impl BillingNoticeService {
     }
 
     pub async fn notify(&self, now: JsDate) -> Result<()> {
-        self.notify_payers(now).await?;
-        self.notify_subscribers(now).await
+        let credit_payers = self.credits.payers().await?;
+        self.notify_payers(now, &credit_payers).await?;
+        self.notify_subscribers(now, &credit_payers).await
     }
 
     fn web_url(&self, path: &str) -> Result<String> {
@@ -179,7 +201,7 @@ impl BillingNoticeService {
         if url.is_empty() { self.web_url("/dashboard/billing") } else { Ok(url) }
     }
 
-    async fn notify_payers(&self, now: JsDate) -> Result<()> {
+    async fn notify_payers(&self, now: JsDate, credit_payers: &JsMap<String, CreditPayer>) -> Result<()> {
         let Some(starts_at) = Env::new(&self.ctx).billing_starts_at() else {
             return Ok(());
         };
@@ -217,11 +239,49 @@ impl BillingNoticeService {
                 grant: subscriber_only.or(without_subscription),
                 exceeded: without_subscription.filter(|allowance| allowance.over_quota == Some(true)),
             };
-            if let Err(error) = self.notify_payer(&payer, starts_at, now, &price).await {
+            let has_credits = credit_payers.contains_key(user_id);
+            if let Err(error) = self.notify_user(&payer, has_credits, starts_at, now, &price).await {
                 self.logger.error_cause(&error, &format!("Failed to send a billing notice to user {user_id}"));
             }
         }
         Ok(())
+    }
+
+    async fn notify_user(
+        &self,
+        payer: &Payer<'_>,
+        has_credits: bool,
+        starts_at: JsDate,
+        now: JsDate,
+        price: &CurrentPrice,
+    ) -> Result<()> {
+        if has_credits && self.notify_credits(&payer.recipient, &payer.notices, now).await? {
+            return Ok(());
+        }
+        self.notify_payer(payer, starts_at, now, price).await
+    }
+
+    async fn notify_credits(&self, recipient: &Recipient<'_>, sent: &[&SentNotice], now: JsDate) -> Result<bool> {
+        let user_id = recipient.user_id;
+        let Some(balance) = self.billing.get_credit_balance(user_id, now, None).await? else {
+            return Ok(false);
+        };
+        let subscription = self.subscriptions.get_latest_subscription_by_user(user_id).await?;
+        let subscribed = has_active_subscription(subscription.as_ref());
+        let is_payment_failing = subscription.is_some_and(|subscription| subscription.payment_failed_at.is_some());
+        let started = Env::new(&self.ctx).billing_starts_at().is_some_and(|starts_at| now >= starts_at);
+        let paused = !balance.access
+            && !subscribed
+            && !is_payment_failing
+            && started
+            && self.billing_accounts.sum_billable_bytes(user_id).await? > 0.0;
+        if let Some((kind, reference, state)) = due_credit_notice(&balance, paused, now)
+            && !was_sent(sent, kind, &reference)
+        {
+            let content = Content::Credits { available: balance.available, state, subscribed };
+            self.send(now, recipient, Notice { kind, reference, content }).await?;
+        }
+        Ok(balance.access || paused)
     }
 
     async fn notify_payer(
@@ -311,7 +371,7 @@ impl BillingNoticeService {
         self.send(now, recipient, Notice { kind, reference, content: Content::Reminder(props) }).await
     }
 
-    async fn notify_subscribers(&self, now: JsDate) -> Result<()> {
+    async fn notify_subscribers(&self, now: JsDate, credit_payers: &JsMap<String, CreditPayer>) -> Result<()> {
         let since = now.plus_days(-BILLING_NOTICE_LOOKBACK_DAYS);
         let subscriptions = self.notices.get_subscriptions_to_notify(since).await?;
         let notices = self.notices.get_notices(&SUBSCRIPTION_NOTICES).await?;
@@ -327,8 +387,13 @@ impl BillingNoticeService {
             if is_covered(allowances.and_then(|allowances| allowances.without_subscription.as_ref())) {
                 continue;
             }
+            let has_credits = credit_payers.contains_key(user_id);
+            let covered = has_credits && self.billing.has_credit_access(user_id, Some(now)).await?;
             self.billing_url()?;
             for notice in subscription_notices(subscription, now) {
+                if covered && matches!(notice.content, Content::Cancellation { .. }) {
+                    continue;
+                }
                 if sent.contains(&notice_key(user_id, notice.kind, &notice.reference)) {
                     continue;
                 }
@@ -399,6 +464,11 @@ impl BillingNoticeService {
                     billing_url,
                 }))
             }
+            Content::Credits { available, state, subscribed } => {
+                let href = self.billing_url()?;
+                let action = StorageGrantAction { href, label: "View billing".into() };
+                Ok(render_storage_grant_email(&credits_props(available, &state, subscribed, action)))
+            }
             Content::Cancellation { stage, ends_at } => self.render_cancellation(now, user_id, stage, ends_at).await,
         }
     }
@@ -448,6 +518,72 @@ impl BillingNoticeService {
         let idempotency_key = Some(format!("billing-notice/{}", notice_key(user_id, kind, &reference)));
         self.email.send(message, EmailSendOptions { idempotency_key, signal: None }).await?;
         self.notices.record(user_id, kind, &reference, now).await
+    }
+}
+
+fn due_credit_notice(
+    balance: &StorageBalance,
+    paused: bool,
+    now: JsDate,
+) -> Option<(BillingNoticeKind, String, CreditsState)> {
+    let latest_id = || {
+        let latest = balance.history.iter().rev().max_by_key(|lot| lot.created_at);
+        latest.map(|lot| lot.id.clone()).unwrap_or_default()
+    };
+    if paused {
+        return Some((BillingNoticeKind::CreditsExhausted, latest_id(), CreditsState::Paused));
+    }
+    let soon = now.plus_days(CREDIT_NOTICE_DAYS);
+    let expiring = balance.history.iter().filter(|lot| lot.available > 0.0).find_map(|lot| {
+        let ends_at = lot.ends_at.filter(|ends_at| *ends_at <= soon)?;
+        Some((lot.id.clone(), CreditsState::Expiring { available: lot.available, ends_at }))
+    });
+    if let Some((id, state)) = expiring {
+        return Some((BillingNoticeKind::CreditsLow, id, state));
+    }
+    let period_end = balance.period_end.filter(|period_end| *period_end <= soon)?;
+    let is_low = balance.access && balance.available < balance.minimum;
+    is_low.then(|| (BillingNoticeKind::CreditsLow, period_end.to_iso_string(), CreditsState::Low))
+}
+
+fn credits_props(
+    available: f64,
+    state: &CreditsState,
+    subscribed: bool,
+    action: StorageGrantAction,
+) -> StorageGrantEmailProps {
+    let gigabyte_months = |megabyte_months: f64| to_locale_string(megabyte_months / 1000.0);
+    let title = match state {
+        CreditsState::Paused => "Storage credits cannot cover your backups",
+        CreditsState::Expiring { .. } => "Storage credits expire soon",
+        CreditsState::Low => "Storage credits are running low",
+    };
+    let terms = match state {
+        CreditsState::Paused => "New backups and restores are paused. Add enough credits or subscribe to resume.",
+        _ => {
+            "Credits already applied to this period stay in effect. A new month with stored data needs at least 500 \
+             GB-months."
+        }
+    };
+    let expires = match state {
+        CreditsState::Expiring { available, ends_at } => {
+            format!("{} GB-months expire on {} UTC.", gigabyte_months(*available), format_utc_day(*ends_at))
+        }
+        _ => String::new(),
+    };
+    let note = match subscribed {
+        true => "Your subscription covers usage beyond your credits.",
+        false => "We will never start a subscription automatically.",
+    };
+    StorageGrantEmailProps {
+        subject: title.into(),
+        intro: title.into(),
+        allowance: format!("{} GB-months available", gigabyte_months(available)),
+        terms: terms.into(),
+        expires,
+        family_notice: None,
+        note: note.into(),
+        action,
     }
 }
 

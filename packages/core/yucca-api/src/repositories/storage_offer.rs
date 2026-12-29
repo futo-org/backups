@@ -1,10 +1,11 @@
 use backups_shared::storage_grant::{StorageTerms, is_storage_upgrade};
-use component::{Ctx, Error, Model, Rest, Result, Row, ToJs, component, js_function};
+use component::{Ctx, Error, FromJs, Model, Rest, Result, Row, ToJs, component, js_function};
 use db::{Columns, Db, Sql, SqlParam, params};
-use indexmap::IndexSet;
 use js_compat::{JsDate, JsObject, JsValue};
 
 use crate::dto::storage_offer::{StorageOfferCreateDto, StorageOfferMemberDto, StorageOfferUpdateDto};
+use crate::repositories::storage_credit::{IssuedCredit, NewStorageCredit, issue_credit};
+use crate::schema::tables::storage_credit::StorageCreditSource;
 use crate::schema::tables::storage_offer::{StorageOffer, StorageOfferEdit};
 use crate::utils::js;
 use crate::utils::rows::RowsExt;
@@ -29,8 +30,16 @@ pub enum StorageOfferClaimResult {
     LinkRequired,
     Disabled,
     OfferChanged,
-    Available { offer: Box<StorageOffer>, user: LinkedUser },
-    Claimed { entitlement_id: String },
+    Available {
+        offer: Box<StorageOffer>,
+        user: LinkedUser,
+    },
+    Claimed {
+        #[model(undefined)]
+        entitlement_id: Option<String>,
+        #[model(undefined)]
+        credit_id: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, Model, Row)]
@@ -49,6 +58,8 @@ pub struct StorageOfferWithClaimCount {
     pub closed_at: Option<JsDate>,
     pub closed_by: Option<String>,
     pub edit_history: Option<JsObject>,
+    pub is_credit: bool,
+    pub credit_expires_at: Option<JsDate>,
     pub claim_count: JsValue,
     #[model(rest)]
     pub rest: Rest,
@@ -62,6 +73,7 @@ pub struct ClosedStorageOffer {
 #[derive(Clone, Debug, Model, Row)]
 pub struct StorageOfferClaimDetail {
     pub entitlement_id: Option<String>,
+    pub credit_id: Option<String>,
     pub user_id: Option<String>,
     pub email: Option<String>,
     pub discord_user_id: String,
@@ -79,8 +91,53 @@ pub struct DueStorageOfferEmail {
     pub email_attempts: f64,
 }
 
+#[derive(Clone, Debug)]
+pub enum StorageOfferEmailRecipient {
+    Credit(CreditEmailRecipient),
+    Entitlement(EntitlementEmailRecipient),
+}
+
+impl ToJs for StorageOfferEmailRecipient {
+    fn to_js(&self) -> JsValue {
+        match self {
+            Self::Credit(recipient) => recipient.to_js(),
+            Self::Entitlement(recipient) => recipient.to_js(),
+        }
+    }
+}
+
+impl FromJs for StorageOfferEmailRecipient {
+    fn from_js(value: JsValue) -> Result<Self> {
+        match value.get("isCredit").and_then(JsValue::as_bool) {
+            Some(true) => CreditEmailRecipient::from_js(value).map(Self::Credit),
+            _ => EntitlementEmailRecipient::from_js(value).map(Self::Entitlement),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Model)]
+pub struct CreditEmailRecipient {
+    #[model(flatten)]
+    pub credit: CreditOfClaim,
+    pub free_gigabytes: f64,
+    pub requires_subscription: bool,
+    pub keep_minimum: bool,
+    pub is_credit: bool,
+}
+
 #[derive(Clone, Debug, Model, Row)]
-pub struct StorageOfferEmailRecipient {
+pub struct CreditOfClaim {
+    pub user_id: String,
+    pub email: String,
+    pub disabled: bool,
+    pub id: String,
+    pub megabyte_months: JsValue,
+    pub ends_at: Option<JsDate>,
+    pub email_template: Option<String>,
+}
+
+#[derive(Clone, Debug, Model, Row)]
+pub struct EntitlementEmailRecipient {
     pub user_id: String,
     pub email: String,
     pub disabled: bool,
@@ -106,6 +163,7 @@ struct ClaimRow {
     discord_user_id: String,
     user_id: Option<String>,
     revoked_at: Option<JsDate>,
+    credit_revoked_at: Option<JsDate>,
 }
 
 #[js_function]
@@ -124,7 +182,11 @@ pub fn revision_after(history: Option<&JsObject>) -> Result<f64> {
 
 #[js_function]
 pub fn is_open(offer: Option<&StorageOffer>, now: JsDate) -> bool {
-    offer.is_some_and(|offer| offer.closed_at.is_none() && offer.ends_at.is_none_or(|ends_at| ends_at > now))
+    offer.is_some_and(|offer| {
+        offer.closed_at.is_none()
+            && offer.credit_expires_at.is_none_or(|expires_at| expires_at > now)
+            && offer.ends_at.is_none_or(|ends_at| ends_at > now)
+    })
 }
 
 #[component]
@@ -141,7 +203,7 @@ impl StorageOfferRepository {
 
     pub async fn create(&self, created_by: &str, dto: StorageOfferCreateDto) -> Result<StorageOffer> {
         let mut sql = Sql::insert_into("storageOffers", |columns| {
-            set_fields(columns, normalize(dto));
+            set_fields(columns, OfferTerms::from(dto));
             columns.set("createdBy", created_by);
         });
         sql.push(" returning *");
@@ -155,7 +217,7 @@ impl StorageOfferRepository {
         dto: StorageOfferUpdateDto,
     ) -> Result<StorageOfferWithClaimCount> {
         let (next, expected) = split_update(dto);
-        self.db.transaction(|db| self.update_within(db, id, changed_by, normalize(next), expected)).await
+        self.db.transaction(|db| self.update_within(db, id, changed_by, OfferTerms::from(next), expected)).await
     }
 
     async fn update_within(
@@ -163,7 +225,7 @@ impl StorageOfferRepository {
         db: Db,
         id: &str,
         changed_by: &str,
-        next: StorageOfferCreateDto,
+        next: OfferTerms,
         expected: Expected,
     ) -> Result<StorageOfferWithClaimCount> {
         let found = db.query("select * from \"storageOffers\" where \"id\" = $1 for update", &[id.into()]).await?;
@@ -171,6 +233,13 @@ impl StorageOfferRepository {
         let current = current.ok_or_else(|| Error::not_found("Storage offer not found"))?;
         if revision(&current)? != expected.revision {
             return Err(Error::conflict("Offer changed. Reload and review the latest terms."));
+        }
+        let upgrades = expected.upgrade_count != 0.0;
+        if next.is_credit != current.is_credit || (current.is_credit && upgrades) {
+            return Err(Error::bad_request("Credit offers can only change the terms of future credits"));
+        }
+        if next.credit_expires_at.is_some_and(|expires_at| expires_at <= self.ctx.now()) {
+            return Err(Error::bad_request("Choose a future credit expiry"));
         }
         let changed_fields = changed_fields(&current, &next);
         if changed_fields.is_empty() {
@@ -181,8 +250,7 @@ impl StorageOfferRepository {
         if claim_count != expected.claim_count {
             return Err(Error::conflict("Claim count changed. Review the offer again."));
         }
-        let next_terms = terms(&next);
-        let upgrades = expected.upgrade_count != 0.0;
+        let next_terms = terms(&next.offer);
         if upgrades && !is_storage_upgrade(&offer_terms(&current), &next_terms) {
             return Err(Error::bad_request(
                 "Existing grants can only receive an increase or extension with the same subscription terms",
@@ -193,7 +261,7 @@ impl StorageOfferRepository {
         if !is_open(Some(&current), now) {
             return Err(Error::conflict("This offer is no longer open"));
         }
-        if next.ends_at.is_some_and(|ends_at| ends_at <= now) {
+        if next.offer.ends_at.is_some_and(|ends_at| ends_at <= now) {
             return Err(Error::bad_request("Choose an end date in the future"));
         }
         let ids: Vec<String> = grants
@@ -206,15 +274,17 @@ impl StorageOfferRepository {
             return Err(Error::conflict(GRANTS_CHANGED));
         }
         if !ids.is_empty() {
-            upgrade_grants(&db, &ids, &next, id, expected.revision, changed_by, now).await?;
+            upgrade_grants(&db, &ids, &next.offer, id, expected.revision, changed_by, now).await?;
         }
-        keep_email_template(&db, id, &current, &next).await?;
+        keep_email_template(&db, id, &current, &next.offer).await?;
         let edit = StorageOfferEdit {
             changed_by: changed_by.to_owned(),
             changed_at: now.to_iso_string(),
             upgraded: ids.len() as f64,
             changed_fields,
             name: current.name.clone(),
+            is_credit: current.is_credit,
+            credit_expires_at: current.credit_expires_at.map(JsDate::to_iso_string),
             free_gigabytes: current.free_gigabytes,
             requires_subscription: current.requires_subscription,
             keep_minimum: current.keep_minimum,
@@ -229,7 +299,7 @@ impl StorageOfferRepository {
         sql.filter_eq("id", id).push(" returning *");
         let mut saved = db.run(&sql).await?.first_or_throw()?.into_object();
         saved.insert("claimCount", claim_count);
-        component::FromJs::from_js(saved.into())
+        FromJs::from_js(saved.into())
     }
 
     pub async fn list(&self) -> Result<Vec<StorageOfferWithClaimCount>> {
@@ -252,13 +322,18 @@ impl StorageOfferRepository {
     }
 
     pub async fn claims(&self, id: &str) -> Result<Vec<StorageOfferClaimDetail>> {
-        const CLAIMS: &str = "select \"storageOfferClaims\".\"entitlementId\", \"storageOfferClaims\".\"userId\", \
-             \"users\".\"email\", \"storageOfferClaims\".\"discordUserId\", \"storageOfferClaims\".\"claimedAt\", \
-             \"billingEntitlements\".\"revokedAt\", \"billingEntitlements\".\"freeGigabytes\", \
-             \"billingEntitlements\".\"requiresSubscription\", \"billingEntitlements\".\"keepMinimum\", \
-             \"billingEntitlements\".\"endsAt\" from \"storageOfferClaims\" left join \"billingEntitlements\" \
+        const CLAIMS: &str = "select \"storageOfferClaims\".\"entitlementId\", \"storageOfferClaims\".\"creditId\", \
+             \"storageOfferClaims\".\"userId\", \"users\".\"email\", \"storageOfferClaims\".\"discordUserId\", \
+             \"storageOfferClaims\".\"claimedAt\", \
+             coalesce(credit.\"revokedAt\",\"billingEntitlements\".\"revokedAt\") as \"revokedAt\", \
+             coalesce((credit.\"megabyteMonths\"/1000)::integer,\"billingEntitlements\".\"freeGigabytes\") \
+             as \"freeGigabytes\", \"billingEntitlements\".\"requiresSubscription\", \
+             \"billingEntitlements\".\"keepMinimum\", \
+             coalesce(credit.\"endsAt\",\"billingEntitlements\".\"endsAt\") as \"endsAt\" \
+             from \"storageOfferClaims\" left join \"billingEntitlements\" \
              on \"billingEntitlements\".\"id\" = \"storageOfferClaims\".\"entitlementId\" \
              left join \"users\" on \"users\".\"id\" = \"storageOfferClaims\".\"userId\" \
+             left join \"storageCredits\" as \"credit\" on \"credit\".\"id\" = \"storageOfferClaims\".\"creditId\" \
              where \"storageOfferClaims\".\"offerId\" = $1 order by \"storageOfferClaims\".\"claimedAt\" desc";
         self.db.query(CLAIMS, &[id.into()]).await?.collect()
     }
@@ -270,6 +345,16 @@ impl StorageOfferRepository {
     }
 
     pub async fn email_recipient(&self, id: &str, now: JsDate) -> Result<Option<StorageOfferEmailRecipient>> {
+        if let Some(credit) = find_credit_of_claim(&self.db, id, now).await? {
+            let recipient = CreditEmailRecipient {
+                free_gigabytes: js::to_number(&credit.megabyte_months) / 1000.0,
+                credit,
+                requires_subscription: false,
+                keep_minimum: false,
+                is_credit: true,
+            };
+            return Ok(Some(StorageOfferEmailRecipient::Credit(recipient)));
+        }
         const RECIPIENT: &str = "select \"users\".\"id\" as \"userId\", \"users\".\"email\", \"users\".\"disabled\", \
              coalesce(\"claim\".\"emailTemplate\", \"offer\".\"emailTemplate\") as \"emailTemplate\", \
              coalesce((select \"previous\".\"entitlementId\" from \"storageOfferGrantHistory\" as \"previous\" \
@@ -281,7 +366,7 @@ impl StorageOfferRepository {
              inner join \"users\" on \"users\".\"id\" = \"grant\".\"userId\" where \"claim\".\"id\" = $2 \
              and \"grant\".\"revokedAt\" is null and (\"grant\".\"endsAt\" is null or \"grant\".\"endsAt\" > $3)";
         let found = self.db.query(RECIPIENT, &params![1, id, now]).await?;
-        found.take_first()
+        Ok(found.take_first()?.map(StorageOfferEmailRecipient::Entitlement))
     }
 
     pub async fn record_email_attempt(&self, id: &str, #[js(null)] next_attempt: Option<JsDate>) -> Result<()> {
@@ -322,7 +407,8 @@ impl StorageOfferRepository {
         if let Some(claimed) = find_claim(db, id, &member.discord_user_id, user.as_ref()).await? {
             let same_grant = user.is_some_and(|user| claimed.user_id == Some(user.id))
                 && claimed.discord_user_id == member.discord_user_id
-                && claimed.revoked_at.is_none();
+                && claimed.revoked_at.is_none()
+                && claimed.credit_revoked_at.is_none();
             return Ok(match same_grant {
                 true => StorageOfferClaimResult::AlreadyGranted,
                 false => StorageOfferClaimResult::AlreadyClaimed,
@@ -356,22 +442,26 @@ impl StorageOfferRepository {
                 if revision(&offer)? != expected_revision {
                     return Ok(StorageOfferClaimResult::OfferChanged);
                 }
-                let entitlement_id = grant_offer(&db, &offer, &user, created_at).await?;
+                let (entitlement_id, credit_id) = match offer.is_credit {
+                    true => (None, Some(credit_offer(&db, &offer, &user, created_at).await?)),
+                    false => (Some(grant_offer(&db, &offer, &user, created_at).await?), None),
+                };
                 let sql = "insert into \"storageOfferClaims\" (\"offerId\", \"discordUserId\", \"userId\", \
-                     \"entitlementId\", \"claimedAt\", \"emailTemplate\", \"emailDueAt\") \
-                     values ($1, $2, $3, $4, $5, $6, $7)";
+                     \"entitlementId\", \"creditId\", \"claimedAt\", \"emailTemplate\", \"emailDueAt\") \
+                     values ($1, $2, $3, $4, $5, $6, $7, $8)";
                 let email_due_at = has_email(&offer).then_some(created_at);
                 let params = params![
                     &offer.id,
                     &member.discord_user_id,
                     user.id,
-                    &entitlement_id,
+                    entitlement_id.as_deref(),
+                    credit_id.as_deref(),
                     created_at,
                     offer.email_template,
                     email_due_at,
                 ];
                 db.query(sql, &params).await?;
-                Ok(StorageOfferClaimResult::Claimed { entitlement_id })
+                Ok(StorageOfferClaimResult::Claimed { entitlement_id, credit_id })
             })
             .await
     }
@@ -390,6 +480,8 @@ fn split_update(dto: StorageOfferUpdateDto) -> (StorageOfferCreateDto, Expected)
         upgrade_count: dto.upgrade_count,
     };
     let fields = StorageOfferCreateDto {
+        is_credit: dto.is_credit,
+        credit_expires_at: dto.credit_expires_at,
         name: dto.name,
         free_gigabytes: dto.free_gigabytes,
         requires_subscription: dto.requires_subscription,
@@ -402,12 +494,34 @@ fn split_update(dto: StorageOfferUpdateDto) -> (StorageOfferCreateDto, Expected)
     (fields, expected)
 }
 
-fn normalize(dto: StorageOfferCreateDto) -> StorageOfferCreateDto {
-    let unique = |ids: Vec<String>| ids.into_iter().collect::<IndexSet<_>>().into_iter().collect();
-    StorageOfferCreateDto { role_ids: unique(dto.role_ids), discord_user_ids: unique(dto.discord_user_ids), ..dto }
+struct OfferTerms {
+    offer: StorageOfferCreateDto,
+    is_credit: bool,
+    credit_expires_at: Option<JsDate>,
 }
 
-fn set_fields(columns: &mut Columns, offer: StorageOfferCreateDto) {
+impl From<StorageOfferCreateDto> for OfferTerms {
+    fn from(dto: StorageOfferCreateDto) -> Self {
+        Self {
+            is_credit: dto.is_credit.value().unwrap_or(false),
+            credit_expires_at: dto.credit_expires_at.value(),
+            offer: StorageOfferCreateDto {
+                role_ids: js::unique(dto.role_ids),
+                discord_user_ids: js::unique(dto.discord_user_ids),
+                ..dto
+            },
+        }
+    }
+}
+
+fn set_fields(columns: &mut Columns, next: OfferTerms) {
+    let OfferTerms { offer, is_credit, credit_expires_at } = next;
+    if !offer.is_credit.is_absent() {
+        columns.set("isCredit", is_credit);
+    }
+    if !offer.credit_expires_at.is_absent() {
+        columns.set("creditExpiresAt", credit_expires_at);
+    }
     columns.set("name", offer.name);
     columns.set("freeGigabytes", offer.free_gigabytes);
     columns.set("requiresSubscription", offer.requires_subscription);
@@ -416,6 +530,8 @@ fn set_fields(columns: &mut Columns, offer: StorageOfferCreateDto) {
     columns.set("roleIds", SqlParam::array(offer.role_ids));
     columns.set("discordUserIds", SqlParam::array(offer.discord_user_ids));
     columns.set("emailTemplate", offer.email_template);
+    columns.set("isCredit", is_credit);
+    columns.set("creditExpiresAt", credit_expires_at);
 }
 
 pub fn edits(history: Option<&JsObject>) -> &[JsValue] {
@@ -427,7 +543,16 @@ fn has_email(offer: &StorageOffer) -> bool {
     offer.email_template.as_ref().is_some_and(|template| !template.is_empty())
 }
 
-fn changed_fields(current: &StorageOffer, next: &StorageOfferCreateDto) -> Vec<String> {
+fn changed_fields(current: &StorageOffer, next: &OfferTerms) -> Vec<String> {
+    let OfferTerms { offer: next, is_credit, credit_expires_at } = next;
+    let credit_fields = [
+        ("isCredit", current.is_credit != *is_credit, next.is_credit.is_absent()),
+        ("creditExpiresAt", current.credit_expires_at != *credit_expires_at, next.credit_expires_at.is_absent()),
+    ];
+    let credit_fields = |absent: bool| {
+        let fields = credit_fields.into_iter().filter(move |(.., is_absent)| *is_absent == absent);
+        fields.map(|(name, changed, _)| (name, changed))
+    };
     let fields = [
         ("name", current.name != next.name),
         ("freeGigabytes", current.free_gigabytes != next.free_gigabytes),
@@ -438,7 +563,8 @@ fn changed_fields(current: &StorageOffer, next: &StorageOfferCreateDto) -> Vec<S
         ("discordUserIds", current.discord_user_ids != next.discord_user_ids),
         ("emailTemplate", current.email_template != next.email_template),
     ];
-    fields.into_iter().filter(|(_, changed)| *changed).map(|(name, _)| name.to_owned()).collect()
+    let fields = credit_fields(false).chain(fields).chain(credit_fields(true));
+    fields.filter(|(_, changed)| *changed).map(|(name, _)| name.to_owned()).collect()
 }
 
 fn terms(offer: &StorageOfferCreateDto) -> StorageTerms {
@@ -496,9 +622,11 @@ async fn find_claim(
     user: Option<&LinkedUser>,
 ) -> Result<Option<ClaimRow>> {
     let mut sql = Sql::new(
-        "select \"storageOfferClaims\".\"discordUserId\", \"grant\".\"userId\", \"grant\".\"revokedAt\" \
+        "select \"storageOfferClaims\".\"discordUserId\", \"storageOfferClaims\".\"userId\", \
+         \"grant\".\"revokedAt\", \"credit\".\"revokedAt\" as \"creditRevokedAt\" \
          from \"storageOfferClaims\" left join \"billingEntitlements\" as \"grant\" \
-         on \"grant\".\"id\" = \"storageOfferClaims\".\"entitlementId\"",
+         on \"grant\".\"id\" = \"storageOfferClaims\".\"entitlementId\" \
+         left join \"storageCredits\" as \"credit\" on \"credit\".\"id\" = \"storageOfferClaims\".\"creditId\"",
     );
     sql.filter_eq("offerId", offer_id);
     match user {
@@ -511,6 +639,31 @@ async fn find_claim(
         }
     }
     db.run(&sql).await?.take_first()
+}
+
+async fn find_credit_of_claim(db: &Db, claim_id: &str, now: JsDate) -> Result<Option<CreditOfClaim>> {
+    const CREDIT: &str = "select \"users\".\"id\" as \"userId\", \"users\".\"email\", \"users\".\"disabled\", \
+         \"credit\".\"id\", \"credit\".\"megabyteMonths\", \"credit\".\"endsAt\", \"claim\".\"emailTemplate\" \
+         from \"storageOfferClaims\" as \"claim\" \
+         inner join \"storageCredits\" as \"credit\" on \"credit\".\"id\" = \"claim\".\"creditId\" \
+         inner join \"users\" on \"users\".\"id\" = \"credit\".\"userId\" where \"claim\".\"id\" = $1 \
+         and \"credit\".\"revokedAt\" is null and (\"credit\".\"endsAt\" is null or \"credit\".\"endsAt\" > $2)";
+    db.query(CREDIT, &params![claim_id, now]).await?.take_first()
+}
+
+async fn credit_offer(db: &Db, offer: &StorageOffer, user: &LinkedUser, created_at: JsDate) -> Result<String> {
+    let credit = NewStorageCredit {
+        user_id: user.id.clone(),
+        source: StorageCreditSource::Offer,
+        reference: format!("{}/{}", offer.id, user.id),
+        megabyte_months: offer.free_gigabytes * 1000.0,
+        reason: format!("Discord offer: {}", offer.name),
+        created_by: offer.created_by.clone(),
+        created_at,
+        ends_at: offer.credit_expires_at,
+    };
+    let IssuedCredit { credit, .. } = issue_credit(db, credit).await?;
+    Ok(credit.id)
 }
 
 async fn grant_offer(db: &Db, offer: &StorageOffer, user: &LinkedUser, created_at: JsDate) -> Result<String> {
@@ -528,7 +681,7 @@ async fn grant_offer(db: &Db, offer: &StorageOffer, user: &LinkedUser, created_a
         created_at,
     ];
     let mut created = db.query(sql, &params).await?.first_or_throw()?;
-    component::FromJs::from_js(created.take("id").unwrap_or_default())
+    FromJs::from_js(created.take("id").unwrap_or_default())
 }
 
 async fn lock_grants(db: &Db, offer_id: &str) -> Result<Vec<GrantRow>> {

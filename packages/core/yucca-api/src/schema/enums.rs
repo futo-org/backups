@@ -75,6 +75,8 @@ pub enum BillingStatus {
 #[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
 #[model(rename_all = "snake_case")]
 pub enum BillingNoticeKind {
+    CreditsLow,
+    CreditsExhausted,
     AllowanceExceeded,
     Enabled,
     Reminder,

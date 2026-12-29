@@ -13,8 +13,8 @@ use crate::constants::MB;
 use crate::env::{Env, NodeEnv};
 use crate::repositories::billing_entitlement::BillingEntitlementRepository;
 use crate::repositories::billing_metrics::{
-    BillingMetricsRepository, FreeStorage, NoticeCount, OpenSubscription, OutstandingStatements, RecentStatements,
-    SubscriptionsInState, UpcomingCounts, UsageReportingHealth,
+    BillingMetricsRepository, FreeStorage, IssuedStorageCredits, NoticeCount, OpenSubscription, OutstandingStatements,
+    RecentStatements, SubscriptionsInState, UpcomingCounts, UsageReportingHealth,
 };
 use crate::repositories::billing_provider::{BillingProviderRepository, ProviderCurrentPrice};
 use crate::repositories::billing_subscription::{BillingSubscriptionRepository, SubscriberUsage};
@@ -29,7 +29,9 @@ const STATUSES: [BillingStatus; 3] = [BillingStatus::New, BillingStatus::Active,
 const ENDED_REASONS: [Option<BillingInactiveReason>; 3] =
     [Some(BillingInactiveReason::PaymentFailed), Some(BillingInactiveReason::Cancelled), None];
 const OUTSTANDING_STATUSES: [&str; 2] = ["open", "uncollectible"];
-const NOTICE_KINDS: [BillingNoticeKind; 7] = [
+const NOTICE_KINDS: [BillingNoticeKind; 9] = [
+    BillingNoticeKind::CreditsLow,
+    BillingNoticeKind::CreditsExhausted,
     BillingNoticeKind::AllowanceExceeded,
     BillingNoticeKind::Enabled,
     BillingNoticeKind::Reminder,
@@ -118,6 +120,7 @@ struct Gauges {
     unreported_usage_days: Gauge,
     unreported_usage_age: Gauge,
     usage_report_failures: Gauge,
+    credit_amounts: SeriesGauge,
     notices_day: Gauge,
     notices_month: Gauge,
     period_estimate: SeriesGauge,
@@ -205,6 +208,10 @@ impl Gauges {
             usage_report_failures: gauge(
                 "billing_usage_report_failures",
                 "Unreported usage records whose last report to the provider failed",
+            ),
+            credit_amounts: series(
+                "billing_storage_credit_megabyte_months",
+                "One-time storage credits on existing accounts, grouped by offer or direct issue and amount type",
             ),
             notices_day: gauge(
                 "billing_notices_recorded_24h",
@@ -300,6 +307,7 @@ impl BillingMetricsService {
             self.attempt("count billing customers", self.sync_customers(now)),
             self.attempt("sum billing statements", self.sync_statements(now)),
             self.attempt("read usage reporting health", self.sync_usage_reporting(now)),
+            self.attempt("measure storage credits", self.sync_storage_credits(now)),
             self.attempt("count billing notices", self.sync_notices(now)),
         );
         Ok(())
@@ -421,6 +429,16 @@ impl BillingMetricsService {
         self.gauges.usage_report_failures.record(failing, None);
         let seconds_since = |at: JsDate| round((now.millis() - at.millis()) as f64 / 1000.0);
         self.gauges.unreported_usage_age.record(max(0.0, oldest_created_at.map_or(0.0, seconds_since)), None);
+        Ok(())
+    }
+
+    async fn sync_storage_credits(&self, now: JsDate) -> Result<()> {
+        let credits = self.metrics.storage_credits(now).await?;
+        let amounts = credits.iter().flat_map(|IssuedStorageCredits { id, issued, spent, available }| {
+            [("issued", *issued), ("spent", *spent), ("available", *available)]
+                .map(|(kind, amount)| (amount, JsObject::new().with("offer_id", id.as_str()).with("kind", kind)))
+        });
+        self.gauges.credit_amounts.record(amounts.collect());
         Ok(())
     }
 

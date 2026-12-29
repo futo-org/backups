@@ -411,8 +411,9 @@ pub static BILLING_DTO: LazyLock<Schema> = LazyLock::new(|| {
         ("payer", SHARED112.clone()),
         ("coveredUntil", SHARED114.clone()),
         ("entitlement", SHARED116.clone()),
-        ("storageAllowance", SHARED124.clone()),
-        ("subscriptionEntitlement", SHARED125.clone()),
+        ("storageCredits", SHARED124.clone()),
+        ("storageAllowance", SHARED125.clone()),
+        ("subscriptionEntitlement", SHARED126.clone()),
     ])
     .id("BillingDto")
 });
@@ -582,20 +583,44 @@ pub static SHARED122: LazyLock<Schema> =
 pub static SHARED123: LazyLock<Schema> = LazyLock::new(string);
 
 pub static SHARED124: LazyLock<Schema> = LazyLock::new(|| {
+    object([
+        ("available", int()),
+        ("covered", int()),
+        ("periodEnd", string().nullable()),
+        ("minimum", int()),
+        ("access", boolean()),
+        (
+            "history",
+            array(object([
+                ("id", uuid()),
+                ("source", enumeration(["staff", "offer", "purchase"])),
+                ("createdAt", string()),
+                ("endsAt", string().nullable()),
+                ("revokedAt", string().nullable()),
+                ("amount", int()),
+                ("spent", int()),
+                ("available", int()),
+            ])),
+        ),
+    ])
+    .optional()
+});
+
+pub static SHARED125: LazyLock<Schema> = LazyLock::new(|| {
     SHARED117.optional().describe(
         "Limited storage available without a subscription, including when \
 over quota.",
     )
 });
 
-pub static SHARED125: LazyLock<Schema> = LazyLock::new(|| {
-    SHARED126.optional().describe(
+pub static SHARED126: LazyLock<Schema> = LazyLock::new(|| {
+    SHARED127.optional().describe(
         "Larger allowance available with a subscription. Replaces the \
 subscription-free allowance.",
     )
 });
 
-pub static SHARED126: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED127: LazyLock<Schema> = LazyLock::new(|| {
     object([
         ("freeGigabytes", SHARED118.clone()),
         ("overQuota", SHARED120.clone()),
@@ -603,30 +628,30 @@ pub static SHARED126: LazyLock<Schema> = LazyLock::new(|| {
         ("active", boolean().describe("Whether the payer has an active subscription.")),
         (
             "keepMinimum",
-            SHARED127.optional().describe(
+            SHARED128.optional().describe(
                 "This allowance is additional to the base plan, whose minimum \
 still applies.",
             ),
         ),
         (
             "minimumWaivedGigabytes",
-            SHARED128.optional().describe("Storage covered by a separate grant that also waives the minimum."),
+            SHARED129.optional().describe("Storage covered by a separate grant that also waives the minimum."),
         ),
-        ("minimumWaivedUntil", SHARED129.optional().describe("When the separate base price waiver ends.")),
+        ("minimumWaivedUntil", SHARED130.optional().describe("When the separate base price waiver ends.")),
     ])
 });
 
-pub static SHARED127: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED128: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED128: LazyLock<Schema> = LazyLock::new(|| int().gt(0.0));
+pub static SHARED129: LazyLock<Schema> = LazyLock::new(|| int().gt(0.0));
 
-pub static SHARED129: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED130: LazyLock<Schema> = LazyLock::new(string);
 
 pub static BILLING_PAYMENT_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
         ("status", BILLING_PAYMENT_STATUS.clone()),
-        ("subscription", SHARED130.clone()),
-        ("clientSecret", SHARED131.clone()),
+        ("subscription", SHARED131.clone()),
+        ("clientSecret", SHARED132.clone()),
     ])
     .id("BillingPaymentDto")
 });
@@ -634,31 +659,31 @@ pub static BILLING_PAYMENT_DTO: LazyLock<Schema> = LazyLock::new(|| {
 pub static BILLING_PAYMENT_STATUS: LazyLock<Schema> =
     LazyLock::new(|| enumeration(["active", "requires_action"]).id("BillingPaymentStatus"));
 
-pub static SHARED130: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED131: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED131: LazyLock<Schema> =
-    LazyLock::new(|| SHARED132.nullable().describe("For the bank check the browser must show, when one is needed"));
+pub static SHARED132: LazyLock<Schema> =
+    LazyLock::new(|| SHARED133.nullable().describe("For the bank check the browser must show, when one is needed"));
 
-pub static SHARED132: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED133: LazyLock<Schema> = LazyLock::new(string);
 
 pub static BILLING_PAYMENT_FINISH_REQUEST_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("subscription", SHARED133.clone())]).id("BillingPaymentFinishRequestDto"));
+    LazyLock::new(|| object([("subscription", SHARED134.clone())]).id("BillingPaymentFinishRequestDto"));
 
-pub static SHARED133: LazyLock<Schema> =
+pub static SHARED134: LazyLock<Schema> =
     LazyLock::new(|| string().describe("The subscription whose bank check just finished"));
 
 pub static BILLING_PAYMENT_METHOD_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("url", SHARED134.clone()), ("form", SHARED136.clone())]).id("BillingPaymentMethodDto"));
+    LazyLock::new(|| object([("url", SHARED135.clone()), ("form", SHARED137.clone())]).id("BillingPaymentMethodDto"));
 
-pub static SHARED134: LazyLock<Schema> =
-    LazyLock::new(|| SHARED135.nullable().describe("Where to send the browser to change the card on Stripe's page"));
+pub static SHARED135: LazyLock<Schema> =
+    LazyLock::new(|| SHARED136.nullable().describe("Where to send the browser to change the card on Stripe's page"));
 
-pub static SHARED135: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED136: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED136: LazyLock<Schema> =
-    LazyLock::new(|| SHARED137.nullable().describe("What the card form needs, for subscriptions paid there"));
+pub static SHARED137: LazyLock<Schema> =
+    LazyLock::new(|| SHARED138.nullable().describe("What the card form needs, for subscriptions paid there"));
 
-pub static SHARED137: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED138: LazyLock<Schema> = LazyLock::new(|| {
     object([
         ("publishableKey", SHARED69.clone()),
         ("customerSessionClientSecret", SHARED70.clone()),
@@ -668,22 +693,22 @@ pub static SHARED137: LazyLock<Schema> = LazyLock::new(|| {
 });
 
 pub static BILLING_PAYMENT_METHOD_FINISH_REQUEST_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("setupIntent", SHARED138.clone())]).id("BillingPaymentMethodFinishRequestDto"));
+    LazyLock::new(|| object([("setupIntent", SHARED139.clone())]).id("BillingPaymentMethodFinishRequestDto"));
 
-pub static SHARED138: LazyLock<Schema> =
+pub static SHARED139: LazyLock<Schema> =
     LazyLock::new(|| string().describe("The card setup whose bank check just finished"));
 
 pub static BILLING_PAYMENT_METHOD_REPLACE_REQUEST_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("confirmationToken", SHARED139.clone())]).id("BillingPaymentMethodReplaceRequestDto"));
+    LazyLock::new(|| object([("confirmationToken", SHARED140.clone())]).id("BillingPaymentMethodReplaceRequestDto"));
 
-pub static SHARED139: LazyLock<Schema> =
+pub static SHARED140: LazyLock<Schema> =
     LazyLock::new(|| string().describe("The ConfirmationToken the card form made"));
 
 pub static BILLING_PAYMENT_METHOD_RESULT_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
         ("status", BILLING_PAYMENT_METHOD_STATUS.clone()),
-        ("setupIntent", SHARED140.clone()),
-        ("clientSecret", SHARED141.clone()),
+        ("setupIntent", SHARED141.clone()),
+        ("clientSecret", SHARED142.clone()),
     ])
     .id("BillingPaymentMethodResultDto")
 });
@@ -691,74 +716,74 @@ pub static BILLING_PAYMENT_METHOD_RESULT_DTO: LazyLock<Schema> = LazyLock::new(|
 pub static BILLING_PAYMENT_METHOD_STATUS: LazyLock<Schema> =
     LazyLock::new(|| enumeration(["replaced", "requires_action"]).id("BillingPaymentMethodStatus"));
 
-pub static SHARED140: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED141: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED141: LazyLock<Schema> =
-    LazyLock::new(|| SHARED142.nullable().describe("For the bank check the browser must show, when one is needed"));
-
-pub static SHARED142: LazyLock<Schema> = LazyLock::new(string);
-
-pub static BILLING_PAYMENT_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("country", SHARED143.clone()), ("confirmationToken", SHARED144.clone())]).id("BillingPaymentRequestDto")
-});
+pub static SHARED142: LazyLock<Schema> =
+    LazyLock::new(|| SHARED143.nullable().describe("For the bank check the browser must show, when one is needed"));
 
 pub static SHARED143: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED144: LazyLock<Schema> =
+pub static BILLING_PAYMENT_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
+    object([("country", SHARED144.clone()), ("confirmationToken", SHARED145.clone())]).id("BillingPaymentRequestDto")
+});
+
+pub static SHARED144: LazyLock<Schema> = LazyLock::new(string);
+
+pub static SHARED145: LazyLock<Schema> =
     LazyLock::new(|| string().describe("The ConfirmationToken the card form made"));
 
 pub static BILLING_PRICING_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("pricePerTerabyteMonth", SHARED145.clone()),
-        ("currency", SHARED147.clone()),
-        ("minimumMegabyteMonths", SHARED149.clone()),
-        ("minimumMegabyteMonthsCharge", SHARED150.clone()),
-        ("startsAt", SHARED152.clone()),
-        ("webUrl", SHARED154.clone()),
+        ("pricePerTerabyteMonth", SHARED146.clone()),
+        ("currency", SHARED148.clone()),
+        ("minimumMegabyteMonths", SHARED150.clone()),
+        ("minimumMegabyteMonthsCharge", SHARED151.clone()),
+        ("startsAt", SHARED153.clone()),
+        ("webUrl", SHARED155.clone()),
     ])
     .id("BillingPricingDto")
 });
 
-pub static SHARED145: LazyLock<Schema> = LazyLock::new(|| {
-    SHARED146.nullable().describe(
+pub static SHARED146: LazyLock<Schema> = LazyLock::new(|| {
+    SHARED147.nullable().describe(
         "Price per terabyte-month for new subscriptions, in cents/minor \
 unit. Null when it cannot be read.",
     )
 });
 
-pub static SHARED146: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED147: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED147: LazyLock<Schema> = LazyLock::new(|| SHARED148.nullable().describe("Currency of the price"));
+pub static SHARED148: LazyLock<Schema> = LazyLock::new(|| SHARED149.nullable().describe("Currency of the price"));
 
-pub static SHARED148: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED149: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED149: LazyLock<Schema> =
+pub static SHARED150: LazyLock<Schema> =
     LazyLock::new(|| int().describe("The least usage a period with any usage is charged for"));
 
-pub static SHARED150: LazyLock<Schema> = LazyLock::new(|| {
-    SHARED151.nullable().describe(
+pub static SHARED151: LazyLock<Schema> = LazyLock::new(|| {
+    SHARED152.nullable().describe(
         "What the least usage costs, in cents/minor unit. Null charges \
 it at the price.",
     )
 });
 
-pub static SHARED151: LazyLock<Schema> = LazyLock::new(int);
+pub static SHARED152: LazyLock<Schema> = LazyLock::new(int);
 
-pub static SHARED152: LazyLock<Schema> =
-    LazyLock::new(|| SHARED153.nullable().describe("When usage starts being charged, in UTC"));
+pub static SHARED153: LazyLock<Schema> =
+    LazyLock::new(|| SHARED154.nullable().describe("When usage starts being charged, in UTC"));
 
-pub static SHARED153: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED154: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED154: LazyLock<Schema> =
+pub static SHARED155: LazyLock<Schema> =
     LazyLock::new(|| string().describe("The FUTO Backups web app, where the full pricing is published"));
 
 pub static BANDWIDTH_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("bytesPerSec", SHARED155.clone()), ("quietHours", SHARED156.clone())]).id("BandwidthDto")
+    object([("bytesPerSec", SHARED156.clone()), ("quietHours", SHARED157.clone())]).id("BandwidthDto")
 });
 
-pub static SHARED155: LazyLock<Schema> = LazyLock::new(|| number().integer().min(0.0));
+pub static SHARED156: LazyLock<Schema> = LazyLock::new(|| number().integer().min(0.0));
 
-pub static SHARED156: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED157: LazyLock<Schema> = LazyLock::new(|| {
     string()
         .regex(r#"^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$"#, "")
         .error("Invalid quiet hours, expected HH:MM-HH:MM")
@@ -771,21 +796,21 @@ pub static CONFIG_RESPONSE_DTO: LazyLock<Schema> = LazyLock::new(|| {
 
 pub static CONNECTIONS_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("override", SHARED157.clone()),
-        ("placements", SHARED160.clone()),
-        ("min", SHARED165.clone()),
-        ("max", SHARED166.clone()),
+        ("override", SHARED158.clone()),
+        ("placements", SHARED161.clone()),
+        ("min", SHARED166.clone()),
+        ("max", SHARED167.clone()),
     ])
     .id("ConnectionsDto")
 });
 
-pub static SHARED157: LazyLock<Schema> = LazyLock::new(|| SHARED158.describe("Stored override, null when automatic"));
+pub static SHARED158: LazyLock<Schema> = LazyLock::new(|| SHARED159.describe("Stored override, null when automatic"));
 
-pub static SHARED158: LazyLock<Schema> = LazyLock::new(|| SHARED159.nullable());
+pub static SHARED159: LazyLock<Schema> = LazyLock::new(|| SHARED160.nullable());
 
-pub static SHARED159: LazyLock<Schema> = LazyLock::new(|| number().integer().min(1.0).max(128.0));
+pub static SHARED160: LazyLock<Schema> = LazyLock::new(|| number().integer().min(1.0).max(128.0));
 
-pub static SHARED160: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED161: LazyLock<Schema> = LazyLock::new(|| {
     array(CONNECTIONS_PLACEMENT_DTO.clone()).describe(
         "Resolution for each distinct placement of the local repositories, \
 or the global one without any",
@@ -794,131 +819,129 @@ or the global one without any",
 
 pub static CONNECTIONS_PLACEMENT_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("siteCode", SHARED161.clone()),
-        ("storageClusterCode", SHARED162.clone()),
-        ("automatic", SHARED163.clone()),
-        ("effective", SHARED164.clone()),
+        ("siteCode", SHARED162.clone()),
+        ("storageClusterCode", SHARED163.clone()),
+        ("automatic", SHARED164.clone()),
+        ("effective", SHARED165.clone()),
         ("source", CONNECTIONS_SOURCE.clone()),
     ])
     .id("ConnectionsPlacementDto")
 });
 
-pub static SHARED161: LazyLock<Schema> = LazyLock::new(|| string().nullable());
-
 pub static SHARED162: LazyLock<Schema> = LazyLock::new(|| string().nullable());
 
-pub static SHARED163: LazyLock<Schema> =
-    LazyLock::new(|| number().integer().min(1.0).describe("Connections used here when no override is set"));
+pub static SHARED163: LazyLock<Schema> = LazyLock::new(|| string().nullable());
 
 pub static SHARED164: LazyLock<Schema> =
+    LazyLock::new(|| number().integer().min(1.0).describe("Connections used here when no override is set"));
+
+pub static SHARED165: LazyLock<Schema> =
     LazyLock::new(|| number().integer().min(1.0).describe("Connections the next restic run here will use"));
 
 pub static CONNECTIONS_SOURCE: LazyLock<Schema> =
     LazyLock::new(|| enumeration(["override", "well-known", "cores"]).id("ConnectionsSource"));
 
-pub static SHARED165: LazyLock<Schema> = LazyLock::new(|| number().integer());
-
 pub static SHARED166: LazyLock<Schema> = LazyLock::new(|| number().integer());
 
+pub static SHARED167: LazyLock<Schema> = LazyLock::new(|| number().integer());
+
 pub static CONFIG_UPDATE_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("bandwidth", SHARED167.clone()), ("connections", SHARED168.clone())]).id("ConfigUpdateRequestDto")
+    object([("bandwidth", SHARED168.clone()), ("connections", SHARED169.clone())]).id("ConfigUpdateRequestDto")
 });
 
-pub static SHARED167: LazyLock<Schema> = LazyLock::new(|| BANDWIDTH_DTO.optional());
+pub static SHARED168: LazyLock<Schema> = LazyLock::new(|| BANDWIDTH_DTO.optional());
 
-pub static SHARED168: LazyLock<Schema> = LazyLock::new(|| {
-    SHARED158.optional().describe("Restic REST connections override, null to resolve it automatically")
+pub static SHARED169: LazyLock<Schema> = LazyLock::new(|| {
+    SHARED159.optional().describe("Restic REST connections override, null to resolve it automatically")
 });
 
 pub static FILESYSTEM_LISTING_ITEM_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("path", SHARED169.clone()), ("isDirectory", SHARED170.clone())]).id("FilesystemListingItemDto")
+    object([("path", SHARED170.clone()), ("isDirectory", SHARED171.clone())]).id("FilesystemListingItemDto")
 });
 
-pub static SHARED169: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED170: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED170: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED171: LazyLock<Schema> = LazyLock::new(boolean);
 
 pub static FILESYSTEM_LISTING_REQUEST_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("path", SHARED171.clone())]).id("FilesystemListingRequestDto"));
+    LazyLock::new(|| object([("path", SHARED172.clone())]).id("FilesystemListingRequestDto"));
 
-pub static SHARED171: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED172: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
 pub static FILESYSTEM_LISTING_RESPONSE_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("parent", SHARED172.clone()), ("path", SHARED173.clone()), ("items", SHARED174.clone())])
+    object([("parent", SHARED173.clone()), ("path", SHARED174.clone()), ("items", SHARED175.clone())])
         .id("FilesystemListingResponseDto")
 });
 
-pub static SHARED172: LazyLock<Schema> = LazyLock::new(string);
-
 pub static SHARED173: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED174: LazyLock<Schema> = LazyLock::new(|| array(FILESYSTEM_LISTING_ITEM_DTO.clone()));
+pub static SHARED174: LazyLock<Schema> = LazyLock::new(string);
+
+pub static SHARED175: LazyLock<Schema> = LazyLock::new(|| array(FILESYSTEM_LISTING_ITEM_DTO.clone()));
 
 pub static CONFIGURE_IMMICH_DATABASE_DUMP_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("enabled", SHARED175.clone()), ("keepLastAmount", SHARED177.clone())])
+    object([("enabled", SHARED176.clone()), ("keepLastAmount", SHARED178.clone())])
         .id("ConfigureImmichDatabaseDumpRequestDto")
 });
 
-pub static SHARED175: LazyLock<Schema> = LazyLock::new(|| SHARED176.optional());
+pub static SHARED176: LazyLock<Schema> = LazyLock::new(|| SHARED177.optional());
 
-pub static SHARED176: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED177: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED177: LazyLock<Schema> = LazyLock::new(|| SHARED178.optional());
+pub static SHARED178: LazyLock<Schema> = LazyLock::new(|| SHARED179.optional());
 
-pub static SHARED178: LazyLock<Schema> = LazyLock::new(|| int().min(1.0));
+pub static SHARED179: LazyLock<Schema> = LazyLock::new(|| int().min(1.0));
 
 pub static CONFIGURE_IMMICH_INTEGRATION_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("name", SHARED179.clone()),
-        ("worm", SHARED180.clone()),
-        ("cron", SHARED181.clone()),
-        ("dataFolders", SHARED182.clone()),
-        ("backupConfiguration", SHARED183.clone()),
-        ("libraries", SHARED184.clone()),
-        ("retentionPolicy", SHARED186.clone()),
-        ("paused", SHARED194.clone()),
-        ("repositoryId", SHARED195.clone()),
+        ("name", SHARED180.clone()),
+        ("worm", SHARED181.clone()),
+        ("cron", SHARED182.clone()),
+        ("dataFolders", SHARED183.clone()),
+        ("backupConfiguration", SHARED184.clone()),
+        ("libraries", SHARED185.clone()),
+        ("retentionPolicy", SHARED187.clone()),
+        ("paused", SHARED195.clone()),
+        ("repositoryId", SHARED196.clone()),
     ])
     .id("ConfigureImmichIntegrationRequestDto")
 });
 
-pub static SHARED179: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED180: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED180: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED181: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED181: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED182: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED182: LazyLock<Schema> = LazyLock::new(|| array(string()));
+pub static SHARED183: LazyLock<Schema> = LazyLock::new(|| array(string()));
 
-pub static SHARED183: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED184: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED184: LazyLock<Schema> = LazyLock::new(|| {
-    array(SHARED185.clone()).describe(
+pub static SHARED185: LazyLock<Schema> = LazyLock::new(|| {
+    array(SHARED186.clone()).describe(
         "IDs of the external libraries to back up. Use [\"all\"] to back \
 up every library, including ones added later.",
     )
 });
 
-pub static SHARED185: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED186: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED186: LazyLock<Schema> = LazyLock::new(|| RETENTION_POLICY_DTO.nullable().optional());
+pub static SHARED187: LazyLock<Schema> = LazyLock::new(|| RETENTION_POLICY_DTO.nullable().optional());
 
 pub static RETENTION_POLICY_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("keepLast", SHARED187.clone()),
-        ("keepWithin", SHARED188.clone()),
-        ("keepWithinHourly", SHARED189.clone()),
-        ("keepWithinDaily", SHARED190.clone()),
-        ("keepWithinWeekly", SHARED191.clone()),
-        ("keepWithinMonthly", SHARED192.clone()),
-        ("keepWithinYearly", SHARED193.clone()),
+        ("keepLast", SHARED188.clone()),
+        ("keepWithin", SHARED189.clone()),
+        ("keepWithinHourly", SHARED190.clone()),
+        ("keepWithinDaily", SHARED191.clone()),
+        ("keepWithinWeekly", SHARED192.clone()),
+        ("keepWithinMonthly", SHARED193.clone()),
+        ("keepWithinYearly", SHARED194.clone()),
     ])
     .id("RetentionPolicyDto")
 });
 
-pub static SHARED187: LazyLock<Schema> = LazyLock::new(|| int().optional());
-
-pub static SHARED188: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED188: LazyLock<Schema> = LazyLock::new(|| int().optional());
 
 pub static SHARED189: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
@@ -930,193 +953,195 @@ pub static SHARED192: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
 pub static SHARED193: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
-pub static SHARED194: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
+pub static SHARED194: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
-pub static SHARED195: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED195: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
+
+pub static SHARED196: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
 pub static CONFIGURE_IMMICH_INTEGRATION_RESPONSE_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("repositoryId", SHARED196.clone())]).id("ConfigureImmichIntegrationResponseDto"));
+    LazyLock::new(|| object([("repositoryId", SHARED197.clone())]).id("ConfigureImmichIntegrationResponseDto"));
 
-pub static SHARED196: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED197: LazyLock<Schema> = LazyLock::new(string);
 
 pub static IMMICH_BACKUP_STATUS_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("integration", SHARED197.clone()),
-        ("repository", SHARED202.clone()),
-        ("backend", SHARED249.clone()),
-        ("schedule", SHARED250.clone()),
-        ("latestBackupJob", SHARED258.clone()),
-        ("databaseDump", SHARED279.clone()),
-        ("databaseDumpWarningIgnored", SHARED280.clone()),
-        ("databaseDumpWarningEnabled", SHARED281.clone()),
-        ("resticAvailable", SHARED282.clone()),
+        ("integration", SHARED198.clone()),
+        ("repository", SHARED203.clone()),
+        ("backend", SHARED250.clone()),
+        ("schedule", SHARED251.clone()),
+        ("latestBackupJob", SHARED259.clone()),
+        ("databaseDump", SHARED280.clone()),
+        ("databaseDumpWarningIgnored", SHARED281.clone()),
+        ("databaseDumpWarningEnabled", SHARED282.clone()),
+        ("resticAvailable", SHARED283.clone()),
     ])
     .id("ImmichBackupStatusDto")
 });
 
-pub static SHARED197: LazyLock<Schema> = LazyLock::new(|| IMMICH_INTEGRATION_DTO.optional());
+pub static SHARED198: LazyLock<Schema> = LazyLock::new(|| IMMICH_INTEGRATION_DTO.optional());
 
 pub static IMMICH_INTEGRATION_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("id", SHARED198.clone()),
-        ("scheduleId", SHARED199.clone()),
+        ("id", SHARED199.clone()),
+        ("scheduleId", SHARED200.clone()),
         ("configuration", IMMICH_INTEGRATION_CONFIGURATION_DTO.clone()),
     ])
     .id("ImmichIntegrationDto")
 });
 
-pub static SHARED198: LazyLock<Schema> = LazyLock::new(string);
-
 pub static SHARED199: LazyLock<Schema> = LazyLock::new(string);
+
+pub static SHARED200: LazyLock<Schema> = LazyLock::new(string);
 
 pub static IMMICH_INTEGRATION_CONFIGURATION_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("dataFolders", SHARED200.clone()),
-        ("backupConfiguration", SHARED201.clone()),
-        ("libraries", SHARED184.clone()),
+        ("dataFolders", SHARED201.clone()),
+        ("backupConfiguration", SHARED202.clone()),
+        ("libraries", SHARED185.clone()),
     ])
     .id("ImmichIntegrationConfigurationDto")
 });
 
-pub static SHARED200: LazyLock<Schema> = LazyLock::new(|| array(string()));
+pub static SHARED201: LazyLock<Schema> = LazyLock::new(|| array(string()));
 
-pub static SHARED201: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED202: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED202: LazyLock<Schema> = LazyLock::new(|| LOCAL_REPOSITORY_DTO.optional());
+pub static SHARED203: LazyLock<Schema> = LazyLock::new(|| LOCAL_REPOSITORY_DTO.optional());
 
 pub static LOCAL_REPOSITORY_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("id", SHARED203.clone()),
-        ("worm", SHARED204.clone()),
-        ("name", SHARED205.clone()),
-        ("siteCode", SHARED206.clone()),
-        ("storageClusterCode", SHARED207.clone()),
-        ("connectionType", SHARED208.clone()),
+        ("id", SHARED204.clone()),
+        ("worm", SHARED205.clone()),
+        ("name", SHARED206.clone()),
+        ("siteCode", SHARED207.clone()),
+        ("storageClusterCode", SHARED208.clone()),
+        ("connectionType", SHARED209.clone()),
         ("metrics", REPOSITORY_METRICS_DTO.clone()),
-        ("meter", SHARED215.clone()),
-        ("backends", SHARED219.clone()),
-        ("configuration", SHARED223.clone()),
-        ("backupState", SHARED231.clone()),
+        ("meter", SHARED216.clone()),
+        ("backends", SHARED220.clone()),
+        ("configuration", SHARED224.clone()),
+        ("backupState", SHARED232.clone()),
     ])
     .id("LocalRepositoryDto")
 });
 
-pub static SHARED203: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED204: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED204: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED205: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED205: LazyLock<Schema> = LazyLock::new(string);
-
-pub static SHARED206: LazyLock<Schema> = LazyLock::new(|| string().nullable());
+pub static SHARED206: LazyLock<Schema> = LazyLock::new(string);
 
 pub static SHARED207: LazyLock<Schema> = LazyLock::new(|| string().nullable());
 
-pub static SHARED208: LazyLock<Schema> =
-    LazyLock::new(|| SHARED209.optional().describe("Type of the connection that owns the repository on FUTO Backups"));
+pub static SHARED208: LazyLock<Schema> = LazyLock::new(|| string().nullable());
 
-pub static SHARED209: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED209: LazyLock<Schema> =
+    LazyLock::new(|| SHARED210.optional().describe("Type of the connection that owns the repository on FUTO Backups"));
+
+pub static SHARED210: LazyLock<Schema> = LazyLock::new(string);
 
 pub static REPOSITORY_METRICS_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("lastStarted", SHARED210.clone()),
-        ("lastBackup", SHARED211.clone()),
-        ("lastBackupStatus", SHARED212.clone()),
-        ("lastBackupDuration", SHARED213.clone()),
-        ("sizeBytes", SHARED214.clone()),
+        ("lastStarted", SHARED211.clone()),
+        ("lastBackup", SHARED212.clone()),
+        ("lastBackupStatus", SHARED213.clone()),
+        ("lastBackupDuration", SHARED214.clone()),
+        ("sizeBytes", SHARED215.clone()),
     ])
     .id("RepositoryMetricsDto")
 });
 
-pub static SHARED210: LazyLock<Schema> = LazyLock::new(|| string().nullable().optional());
-
 pub static SHARED211: LazyLock<Schema> = LazyLock::new(|| string().nullable().optional());
 
-pub static SHARED212: LazyLock<Schema> = LazyLock::new(|| BACKUP_STATUS.nullable().optional());
+pub static SHARED212: LazyLock<Schema> = LazyLock::new(|| string().nullable().optional());
+
+pub static SHARED213: LazyLock<Schema> = LazyLock::new(|| BACKUP_STATUS.nullable().optional());
 
 pub static BACKUP_STATUS: LazyLock<Schema> =
     LazyLock::new(|| enumeration(["incomplete", "complete", "warn", "failed", "cancelled"]).id("BackupStatus"));
 
-pub static SHARED213: LazyLock<Schema> = LazyLock::new(|| int().nullable().optional());
+pub static SHARED214: LazyLock<Schema> = LazyLock::new(|| int().nullable().optional());
 
-pub static SHARED214: LazyLock<Schema> = LazyLock::new(int);
+pub static SHARED215: LazyLock<Schema> = LazyLock::new(int);
 
-pub static SHARED215: LazyLock<Schema> = LazyLock::new(|| REPOSITORY_METER_DTO.optional());
+pub static SHARED216: LazyLock<Schema> = LazyLock::new(|| REPOSITORY_METER_DTO.optional());
 
 pub static REPOSITORY_METER_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("sizeBytes", SHARED216.clone()), ("objectCount", SHARED217.clone()), ("lastUpdated", SHARED218.clone())])
+    object([("sizeBytes", SHARED217.clone()), ("objectCount", SHARED218.clone()), ("lastUpdated", SHARED219.clone())])
         .id("RepositoryMeterDto")
 });
 
-pub static SHARED216: LazyLock<Schema> = LazyLock::new(int);
-
 pub static SHARED217: LazyLock<Schema> = LazyLock::new(int);
 
-pub static SHARED218: LazyLock<Schema> = LazyLock::new(|| string().nullable().optional());
+pub static SHARED218: LazyLock<Schema> = LazyLock::new(int);
 
-pub static SHARED219: LazyLock<Schema> = LazyLock::new(|| REPOSITORY_BACKENDS_DTO.optional());
+pub static SHARED219: LazyLock<Schema> = LazyLock::new(|| string().nullable().optional());
+
+pub static SHARED220: LazyLock<Schema> = LazyLock::new(|| REPOSITORY_BACKENDS_DTO.optional());
 
 pub static REPOSITORY_BACKENDS_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("primary", REPOSITORY_BACKEND_DTO.clone()), ("secondary", SHARED222.clone())]).id("RepositoryBackendsDto")
+    object([("primary", REPOSITORY_BACKEND_DTO.clone()), ("secondary", SHARED223.clone())]).id("RepositoryBackendsDto")
 });
 
 pub static REPOSITORY_BACKEND_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("id", SHARED220.clone()), ("type", BACKEND_TYPE.clone()), ("online", SHARED221.clone())])
+    object([("id", SHARED221.clone()), ("type", BACKEND_TYPE.clone()), ("online", SHARED222.clone())])
         .id("RepositoryBackendDto")
 });
 
-pub static SHARED220: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED221: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED221: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED222: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED222: LazyLock<Schema> = LazyLock::new(|| array(REPOSITORY_BACKEND_DTO.clone()));
+pub static SHARED223: LazyLock<Schema> = LazyLock::new(|| array(REPOSITORY_BACKEND_DTO.clone()));
 
-pub static SHARED223: LazyLock<Schema> = LazyLock::new(|| REPOSITORY_CONFIGURATION_DTO.optional());
+pub static SHARED224: LazyLock<Schema> = LazyLock::new(|| REPOSITORY_CONFIGURATION_DTO.optional());
 
 pub static REPOSITORY_CONFIGURATION_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("paths", SHARED224.clone()),
-        ("excludePaths", SHARED225.clone()),
-        ("excludePatterns", SHARED227.clone()),
-        ("retentionPolicy", SHARED229.clone()),
-        ("restoreOnly", SHARED230.clone()),
+        ("paths", SHARED225.clone()),
+        ("excludePaths", SHARED226.clone()),
+        ("excludePatterns", SHARED228.clone()),
+        ("retentionPolicy", SHARED230.clone()),
+        ("restoreOnly", SHARED231.clone()),
     ])
     .id("RepositoryConfigurationDto")
 });
 
-pub static SHARED224: LazyLock<Schema> = LazyLock::new(|| array(string()));
+pub static SHARED225: LazyLock<Schema> = LazyLock::new(|| array(string()));
 
-pub static SHARED225: LazyLock<Schema> =
-    LazyLock::new(|| SHARED226.optional().describe("Files and folders left out of the backup"));
+pub static SHARED226: LazyLock<Schema> =
+    LazyLock::new(|| SHARED227.optional().describe("Files and folders left out of the backup"));
 
-pub static SHARED226: LazyLock<Schema> = LazyLock::new(|| array(string()));
+pub static SHARED227: LazyLock<Schema> = LazyLock::new(|| array(string()));
 
-pub static SHARED227: LazyLock<Schema> = LazyLock::new(|| {
-    SHARED228.optional().describe(
+pub static SHARED228: LazyLock<Schema> = LazyLock::new(|| {
+    SHARED229.optional().describe(
         "Glob patterns matched against absolute paths; a bare name matches \
 at any depth",
     )
 });
 
-pub static SHARED228: LazyLock<Schema> = LazyLock::new(|| array(string()));
+pub static SHARED229: LazyLock<Schema> = LazyLock::new(|| array(string()));
 
-pub static SHARED229: LazyLock<Schema> = LazyLock::new(|| RETENTION_POLICY_DTO.nullable().optional());
+pub static SHARED230: LazyLock<Schema> = LazyLock::new(|| RETENTION_POLICY_DTO.nullable().optional());
 
-pub static SHARED230: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED231: LazyLock<Schema> = LazyLock::new(|| {
     boolean().describe(
         "Whether this server only restores from the repository and never \
 backs up to it",
     )
 });
 
-pub static SHARED231: LazyLock<Schema> = LazyLock::new(|| REPOSITORY_BACKUP_STATE_DTO.optional());
+pub static SHARED232: LazyLock<Schema> = LazyLock::new(|| REPOSITORY_BACKUP_STATE_DTO.optional());
 
 pub static REPOSITORY_BACKUP_STATE_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
         ("state", BACKUP_STATE_KIND.clone()),
-        ("jobId", SHARED232.clone()),
-        ("since", SHARED234.clone()),
-        ("progress", SHARED236.clone()),
-        ("last", SHARED245.clone()),
+        ("jobId", SHARED233.clone()),
+        ("since", SHARED235.clone()),
+        ("progress", SHARED237.clone()),
+        ("last", SHARED246.clone()),
     ])
     .id("RepositoryBackupStateDto")
 });
@@ -1126,118 +1151,118 @@ pub static BACKUP_STATE_KIND: LazyLock<Schema> = LazyLock::new(|| {
         .id("BackupStateKind")
 });
 
-pub static SHARED232: LazyLock<Schema> =
-    LazyLock::new(|| SHARED233.optional().describe("The queued or running backup job"));
+pub static SHARED233: LazyLock<Schema> =
+    LazyLock::new(|| SHARED234.optional().describe("The queued or running backup job"));
 
-pub static SHARED233: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED234: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED234: LazyLock<Schema> =
-    LazyLock::new(|| SHARED235.optional().describe("When the queued or running backup job was queued or started"));
+pub static SHARED235: LazyLock<Schema> =
+    LazyLock::new(|| SHARED236.optional().describe("When the queued or running backup job was queued or started"));
 
-pub static SHARED235: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED236: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED236: LazyLock<Schema> = LazyLock::new(|| JOB_PROGRESS_DTO.optional());
+pub static SHARED237: LazyLock<Schema> = LazyLock::new(|| JOB_PROGRESS_DTO.optional());
 
 pub static JOB_PROGRESS_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("percentDone", SHARED237.clone()),
-        ("scanning", SHARED238.clone()),
-        ("estimatedEndAt", SHARED239.clone()),
-        ("bytesDone", SHARED240.clone()),
-        ("totalBytes", SHARED241.clone()),
-        ("bytesPerSecond", SHARED242.clone()),
-        ("currentFiles", SHARED244.clone()),
+        ("percentDone", SHARED238.clone()),
+        ("scanning", SHARED239.clone()),
+        ("estimatedEndAt", SHARED240.clone()),
+        ("bytesDone", SHARED241.clone()),
+        ("totalBytes", SHARED242.clone()),
+        ("bytesPerSecond", SHARED243.clone()),
+        ("currentFiles", SHARED245.clone()),
     ])
     .id("JobProgressDto")
 });
 
-pub static SHARED237: LazyLock<Schema> = LazyLock::new(|| number().meta(JsObject::new().with("format", "double")));
+pub static SHARED238: LazyLock<Schema> = LazyLock::new(|| number().meta(JsObject::new().with("format", "double")));
 
-pub static SHARED238: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED239: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED239: LazyLock<Schema> = LazyLock::new(|| string().optional());
-
-pub static SHARED240: LazyLock<Schema> = LazyLock::new(|| int().optional());
+pub static SHARED240: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
 pub static SHARED241: LazyLock<Schema> = LazyLock::new(|| int().optional());
 
-pub static SHARED242: LazyLock<Schema> =
-    LazyLock::new(|| SHARED243.optional().meta(JsObject::new().with("format", "double")));
+pub static SHARED242: LazyLock<Schema> = LazyLock::new(|| int().optional());
 
-pub static SHARED243: LazyLock<Schema> = LazyLock::new(number);
+pub static SHARED243: LazyLock<Schema> =
+    LazyLock::new(|| SHARED244.optional().meta(JsObject::new().with("format", "double")));
 
-pub static SHARED244: LazyLock<Schema> = LazyLock::new(|| array(string()));
+pub static SHARED244: LazyLock<Schema> = LazyLock::new(number);
 
-pub static SHARED245: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED245: LazyLock<Schema> = LazyLock::new(|| array(string()));
+
+pub static SHARED246: LazyLock<Schema> = LazyLock::new(|| {
     BACKUP_RUN_DTO.optional().describe("The most recent finished backup, also while another one runs")
 });
 
 pub static BACKUP_RUN_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("jobId", SHARED246.clone()),
+        ("jobId", SHARED247.clone()),
         ("status", BACKUP_STATUS.clone()),
-        ("at", SHARED247.clone()),
-        ("duration", SHARED248.clone()),
+        ("at", SHARED248.clone()),
+        ("duration", SHARED249.clone()),
     ])
     .id("BackupRunDto")
 });
 
-pub static SHARED246: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED247: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
-pub static SHARED247: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED248: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED248: LazyLock<Schema> = LazyLock::new(|| int().optional());
+pub static SHARED249: LazyLock<Schema> = LazyLock::new(|| int().optional());
 
-pub static SHARED249: LazyLock<Schema> = LazyLock::new(|| BACKEND_DTO.optional());
+pub static SHARED250: LazyLock<Schema> = LazyLock::new(|| BACKEND_DTO.optional());
 
-pub static SHARED250: LazyLock<Schema> = LazyLock::new(|| SCHEDULE_DTO.optional());
+pub static SHARED251: LazyLock<Schema> = LazyLock::new(|| SCHEDULE_DTO.optional());
 
 pub static SCHEDULE_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("id", SHARED251.clone()),
-        ("name", SHARED252.clone()),
-        ("paused", SHARED253.clone()),
-        ("cron", SHARED254.clone()),
-        ("repositories", SHARED255.clone()),
-        ("lastRun", SHARED256.clone()),
-        ("lastFinished", SHARED257.clone()),
+        ("id", SHARED252.clone()),
+        ("name", SHARED253.clone()),
+        ("paused", SHARED254.clone()),
+        ("cron", SHARED255.clone()),
+        ("repositories", SHARED256.clone()),
+        ("lastRun", SHARED257.clone()),
+        ("lastFinished", SHARED258.clone()),
     ])
     .id("ScheduleDto")
 });
 
-pub static SHARED251: LazyLock<Schema> = LazyLock::new(string);
-
 pub static SHARED252: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED253: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED253: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED254: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED254: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED255: LazyLock<Schema> = LazyLock::new(|| array(string()));
+pub static SHARED255: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED256: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED256: LazyLock<Schema> = LazyLock::new(|| array(string()));
 
 pub static SHARED257: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
-pub static SHARED258: LazyLock<Schema> = LazyLock::new(|| JOB_DTO.optional());
+pub static SHARED258: LazyLock<Schema> = LazyLock::new(|| string().optional());
+
+pub static SHARED259: LazyLock<Schema> = LazyLock::new(|| JOB_DTO.optional());
 
 pub static JOB_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("id", SHARED259.clone()),
+        ("id", SHARED260.clone()),
         ("name", YUCCA_JOB_NAME.clone()),
-        ("repositoryId", SHARED260.clone()),
+        ("repositoryId", SHARED261.clone()),
         ("status", YUCCA_JOB_STATUS.clone()),
-        ("queuedAt", SHARED261.clone()),
-        ("start", SHARED262.clone()),
-        ("end", SHARED263.clone()),
-        ("progress", SHARED264.clone()),
-        ("outcome", SHARED265.clone()),
-        ("resumed", SHARED277.clone()),
+        ("queuedAt", SHARED262.clone()),
+        ("start", SHARED263.clone()),
+        ("end", SHARED264.clone()),
+        ("progress", SHARED265.clone()),
+        ("outcome", SHARED266.clone()),
+        ("resumed", SHARED278.clone()),
     ])
     .id("JobDto")
 });
 
-pub static SHARED259: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED260: LazyLock<Schema> = LazyLock::new(string);
 
 pub static YUCCA_JOB_NAME: LazyLock<Schema> = LazyLock::new(|| {
     enumeration([
@@ -1251,53 +1276,53 @@ pub static YUCCA_JOB_NAME: LazyLock<Schema> = LazyLock::new(|| {
     .id("YuccaJobName")
 });
 
-pub static SHARED260: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED261: LazyLock<Schema> = LazyLock::new(string);
 
 pub static YUCCA_JOB_STATUS: LazyLock<Schema> = LazyLock::new(|| {
     enumeration(["queued", "running", "complete", "warn", "failed", "cancelled", "incomplete"]).id("YuccaJobStatus")
 });
 
-pub static SHARED261: LazyLock<Schema> = LazyLock::new(string);
-
-pub static SHARED262: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED262: LazyLock<Schema> = LazyLock::new(string);
 
 pub static SHARED263: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
-pub static SHARED264: LazyLock<Schema> = LazyLock::new(|| JOB_PROGRESS_DTO.optional());
+pub static SHARED264: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
-pub static SHARED265: LazyLock<Schema> = LazyLock::new(|| JOB_OUTCOME_DTO.optional());
+pub static SHARED265: LazyLock<Schema> = LazyLock::new(|| JOB_PROGRESS_DTO.optional());
+
+pub static SHARED266: LazyLock<Schema> = LazyLock::new(|| JOB_OUTCOME_DTO.optional());
 
 pub static JOB_OUTCOME_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("errors", SHARED266.clone()),
-        ("unreadable", SHARED267.clone()),
-        ("summary", SHARED271.clone()),
+        ("errors", SHARED267.clone()),
+        ("unreadable", SHARED268.clone()),
+        ("summary", SHARED272.clone()),
         ("support", JOB_SUPPORT_DTO.clone()),
     ])
     .id("JobOutcomeDto")
 });
 
-pub static SHARED266: LazyLock<Schema> = LazyLock::new(|| array(string()));
+pub static SHARED267: LazyLock<Schema> = LazyLock::new(|| array(string()));
 
-pub static SHARED267: LazyLock<Schema> =
-    LazyLock::new(|| SHARED268.optional().describe("Files and folders a backup could not read, each listed once"));
+pub static SHARED268: LazyLock<Schema> =
+    LazyLock::new(|| SHARED269.optional().describe("Files and folders a backup could not read, each listed once"));
 
-pub static SHARED268: LazyLock<Schema> = LazyLock::new(|| array(JOB_UNREADABLE_PATH_DTO.clone()));
+pub static SHARED269: LazyLock<Schema> = LazyLock::new(|| array(JOB_UNREADABLE_PATH_DTO.clone()));
 
 pub static JOB_UNREADABLE_PATH_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("path", SHARED269.clone()), ("message", SHARED270.clone())]).id("JobUnreadablePathDto"));
-
-pub static SHARED269: LazyLock<Schema> = LazyLock::new(string);
+    LazyLock::new(|| object([("path", SHARED270.clone()), ("message", SHARED271.clone())]).id("JobUnreadablePathDto"));
 
 pub static SHARED270: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED271: LazyLock<Schema> = LazyLock::new(|| JOB_SUMMARY_DTO.optional());
+pub static SHARED271: LazyLock<Schema> = LazyLock::new(string);
+
+pub static SHARED272: LazyLock<Schema> = LazyLock::new(|| JOB_SUMMARY_DTO.optional());
 
 pub static JOB_SUMMARY_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    discriminated_union("type", [SHARED272.clone(), SHARED273.clone(), SHARED274.clone()]).id("JobSummaryDto")
+    discriminated_union("type", [SHARED273.clone(), SHARED274.clone(), SHARED275.clone()]).id("JobSummaryDto")
 });
 
-pub static SHARED272: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED273: LazyLock<Schema> = LazyLock::new(|| {
     object([
         ("type", literal(JsValue::from("backup"))),
         ("filesNew", int()),
@@ -1309,7 +1334,7 @@ pub static SHARED272: LazyLock<Schema> = LazyLock::new(|| {
     ])
 });
 
-pub static SHARED273: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED274: LazyLock<Schema> = LazyLock::new(|| {
     object([
         ("type", literal(JsValue::from("restore"))),
         ("filesRestored", int()),
@@ -1318,132 +1343,132 @@ pub static SHARED273: LazyLock<Schema> = LazyLock::new(|| {
     ])
 });
 
-pub static SHARED274: LazyLock<Schema> =
+pub static SHARED275: LazyLock<Schema> =
     LazyLock::new(|| object([("type", literal(JsValue::from("prune"))), ("kept", int()), ("removed", int())]));
 
-pub static JOB_SUPPORT_DTO: LazyLock<Schema> = LazyLock::new(|| SHARED275.optional().id("JobSupportDto"));
+pub static JOB_SUPPORT_DTO: LazyLock<Schema> = LazyLock::new(|| SHARED276.optional().id("JobSupportDto"));
 
-pub static SHARED275: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED276: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("sessionId", SHARED276.optional().describe("Support code to share with FUTO when the logs were streamed")),
+        ("sessionId", SHARED277.optional().describe("Support code to share with FUTO when the logs were streamed")),
         ("droppedLines", int().describe("Log lines that could not be streamed in time")),
         ("localDroppedLines", int().describe("Log lines that could not be written to the local support log")),
     ])
 });
 
-pub static SHARED276: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED277: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED277: LazyLock<Schema> = LazyLock::new(|| {
-    SHARED278.optional().describe(
+pub static SHARED278: LazyLock<Schema> = LazyLock::new(|| {
+    SHARED279.optional().describe(
         "Queued automatically to resume a backup that was interrupted \
 by a restart or crash",
     )
 });
 
-pub static SHARED278: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED279: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED279: LazyLock<Schema> = LazyLock::new(|| IMMICH_DATABASE_DUMP_CONFIG_DTO.optional());
+pub static SHARED280: LazyLock<Schema> = LazyLock::new(|| IMMICH_DATABASE_DUMP_CONFIG_DTO.optional());
 
 pub static IMMICH_DATABASE_DUMP_CONFIG_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("enabled", SHARED176.clone()), ("keepLastAmount", SHARED178.clone())]).id("ImmichDatabaseDumpConfigDto")
+    object([("enabled", SHARED177.clone()), ("keepLastAmount", SHARED179.clone())]).id("ImmichDatabaseDumpConfigDto")
 });
-
-pub static SHARED280: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
 
 pub static SHARED281: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
 
-pub static SHARED282: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED282: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
+
+pub static SHARED283: LazyLock<Schema> = LazyLock::new(boolean);
 
 pub static IMMICH_LIBRARY_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("id", SHARED283.clone()),
-        ("name", SHARED284.clone()),
-        ("importPaths", SHARED285.clone()),
-        ("exclusionPatterns", SHARED286.clone()),
+        ("id", SHARED284.clone()),
+        ("name", SHARED285.clone()),
+        ("importPaths", SHARED286.clone()),
+        ("exclusionPatterns", SHARED287.clone()),
     ])
     .id("ImmichLibraryDto")
 });
 
-pub static SHARED283: LazyLock<Schema> = LazyLock::new(string);
-
 pub static SHARED284: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED285: LazyLock<Schema> = LazyLock::new(|| array(string()));
+pub static SHARED285: LazyLock<Schema> = LazyLock::new(string);
 
 pub static SHARED286: LazyLock<Schema> = LazyLock::new(|| array(string()));
 
+pub static SHARED287: LazyLock<Schema> = LazyLock::new(|| array(string()));
+
 pub static IMMICH_ROLLBACK_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("repositoryId", SHARED287.clone()),
-        ("snapshotId", SHARED288.clone()),
-        ("backupFileName", SHARED289.clone()),
+        ("repositoryId", SHARED288.clone()),
+        ("snapshotId", SHARED289.clone()),
+        ("backupFileName", SHARED290.clone()),
     ])
     .id("ImmichRollbackRequestDto")
 });
 
-pub static SHARED287: LazyLock<Schema> = LazyLock::new(string);
-
 pub static SHARED288: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED289: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED289: LazyLock<Schema> = LazyLock::new(string);
+
+pub static SHARED290: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
 pub static IMMICH_STATE_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("dataPath", SHARED290.clone()), ("dataFolders", SHARED291.clone()), ("libraries", SHARED292.clone())])
+    object([("dataPath", SHARED291.clone()), ("dataFolders", SHARED292.clone()), ("libraries", SHARED293.clone())])
         .id("ImmichStateDto")
 });
 
-pub static SHARED290: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED291: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED291: LazyLock<Schema> = LazyLock::new(|| array(string()));
+pub static SHARED292: LazyLock<Schema> = LazyLock::new(|| array(string()));
 
-pub static SHARED292: LazyLock<Schema> = LazyLock::new(|| array(IMMICH_LIBRARY_DTO.clone()));
+pub static SHARED293: LazyLock<Schema> = LazyLock::new(|| array(IMMICH_LIBRARY_DTO.clone()));
 
 pub static INTEGRATIONS_RESPONSE_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("immichState", SHARED293.clone()), ("immichIntegration", SHARED294.clone())]).id("IntegrationsResponseDto")
+    object([("immichState", SHARED294.clone()), ("immichIntegration", SHARED295.clone())]).id("IntegrationsResponseDto")
 });
 
-pub static SHARED293: LazyLock<Schema> = LazyLock::new(|| IMMICH_STATE_DTO.optional());
+pub static SHARED294: LazyLock<Schema> = LazyLock::new(|| IMMICH_STATE_DTO.optional());
 
-pub static SHARED294: LazyLock<Schema> = LazyLock::new(|| IMMICH_INTEGRATION_DTO.optional());
+pub static SHARED295: LazyLock<Schema> = LazyLock::new(|| IMMICH_INTEGRATION_DTO.optional());
 
 pub static JOB_LIST_REQUEST_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("repositoryId", SHARED295.clone())]).id("JobListRequestDto"));
+    LazyLock::new(|| object([("repositoryId", SHARED296.clone())]).id("JobListRequestDto"));
 
-pub static SHARED295: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED296: LazyLock<Schema> = LazyLock::new(string);
 
 pub static JOB_LIST_RESPONSE_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("jobs", SHARED296.clone())]).id("JobListResponseDto"));
+    LazyLock::new(|| object([("jobs", SHARED297.clone())]).id("JobListResponseDto"));
 
-pub static SHARED296: LazyLock<Schema> = LazyLock::new(|| array(JOB_DTO.clone()));
+pub static SHARED297: LazyLock<Schema> = LazyLock::new(|| array(JOB_DTO.clone()));
 
 pub static CONTINUE_AFTER_RESTORE_RESPONSE: LazyLock<Schema> =
-    LazyLock::new(|| object([("databaseRestored", SHARED297.clone())]).id("ContinueAfterRestoreResponse"));
+    LazyLock::new(|| object([("databaseRestored", SHARED298.clone())]).id("ContinueAfterRestoreResponse"));
 
-pub static SHARED297: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED298: LazyLock<Schema> = LazyLock::new(boolean);
 
 pub static CURRENT_RECOVERY_KEY_RESPONSE: LazyLock<Schema> =
-    LazyLock::new(|| object([("recoveryKey", SHARED298.clone())]).id("CurrentRecoveryKeyResponse"));
-
-pub static SHARED298: LazyLock<Schema> = LazyLock::new(string);
-
-pub static IMPORT_RECOVERY_KEY_REQUEST: LazyLock<Schema> =
-    LazyLock::new(|| object([("recoveryKey", SHARED299.clone())]).id("ImportRecoveryKeyRequest"));
+    LazyLock::new(|| object([("recoveryKey", SHARED299.clone())]).id("CurrentRecoveryKeyResponse"));
 
 pub static SHARED299: LazyLock<Schema> = LazyLock::new(string);
+
+pub static IMPORT_RECOVERY_KEY_REQUEST: LazyLock<Schema> =
+    LazyLock::new(|| object([("recoveryKey", SHARED300.clone())]).id("ImportRecoveryKeyRequest"));
+
+pub static SHARED300: LazyLock<Schema> = LazyLock::new(string);
 
 pub static ONBOARDING_STATUS_RESPONSE_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
         ("status", BOOTSTRAP_STATUS.clone()),
-        ("error", SHARED300.clone()),
+        ("error", SHARED301.clone()),
         ("hasTelemetry", TELEMETRY_LEVEL.clone()),
-        ("requiresAuthentication", SHARED301.clone()),
-        ("isAuthenticated", SHARED302.clone()),
-        ("hasOnboardedKey", SHARED303.clone()),
-        ("hasBackend", SHARED304.clone()),
-        ("hasBackup", SHARED305.clone()),
-        ("hasSchedule", SHARED306.clone()),
-        ("hasSkippedExtraConfig", SHARED307.clone()),
-        ("restoreJobId", SHARED308.clone()),
+        ("requiresAuthentication", SHARED302.clone()),
+        ("isAuthenticated", SHARED303.clone()),
+        ("hasOnboardedKey", SHARED304.clone()),
+        ("hasBackend", SHARED305.clone()),
+        ("hasBackup", SHARED306.clone()),
+        ("hasSchedule", SHARED307.clone()),
+        ("hasSkippedExtraConfig", SHARED308.clone()),
+        ("restoreJobId", SHARED309.clone()),
     ])
     .id("OnboardingStatusResponseDto")
 });
@@ -1451,11 +1476,9 @@ pub static ONBOARDING_STATUS_RESPONSE_DTO: LazyLock<Schema> = LazyLock::new(|| {
 pub static BOOTSTRAP_STATUS: LazyLock<Schema> =
     LazyLock::new(|| enumeration(["not-ready", "ready", "error"]).id("BootstrapStatus"));
 
-pub static SHARED300: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED301: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
 pub static TELEMETRY_LEVEL: LazyLock<Schema> = LazyLock::new(|| enumeration(["full", "none"]).id("TelemetryLevel"));
-
-pub static SHARED301: LazyLock<Schema> = LazyLock::new(boolean);
 
 pub static SHARED302: LazyLock<Schema> = LazyLock::new(boolean);
 
@@ -1469,45 +1492,45 @@ pub static SHARED306: LazyLock<Schema> = LazyLock::new(boolean);
 
 pub static SHARED307: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED308: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED308: LazyLock<Schema> = LazyLock::new(boolean);
+
+pub static SHARED309: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
 pub static GET_SNAPSHOT_RESPONSE_DTO: LazyLock<Schema> =
     LazyLock::new(|| object([("snapshot", SNAPSHOT_DTO.clone())]).id("GetSnapshotResponseDto"));
 
 pub static SNAPSHOT_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("id", SHARED309.clone()),
-        ("time", SHARED310.clone()),
-        ("paths", SHARED311.clone()),
-        ("tags", SHARED312.clone()),
-        ("summary", SHARED313.clone()),
+        ("id", SHARED310.clone()),
+        ("time", SHARED311.clone()),
+        ("paths", SHARED312.clone()),
+        ("tags", SHARED313.clone()),
+        ("summary", SHARED314.clone()),
     ])
     .id("SnapshotDto")
 });
 
-pub static SHARED309: LazyLock<Schema> = LazyLock::new(string);
-
 pub static SHARED310: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED311: LazyLock<Schema> = LazyLock::new(|| array(string()));
+pub static SHARED311: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED312: LazyLock<Schema> = LazyLock::new(|| array(string()).optional());
+pub static SHARED312: LazyLock<Schema> = LazyLock::new(|| array(string()));
 
-pub static SHARED313: LazyLock<Schema> = LazyLock::new(|| SNAPSHOT_SUMMARY_DTO.optional());
+pub static SHARED313: LazyLock<Schema> = LazyLock::new(|| array(string()).optional());
+
+pub static SHARED314: LazyLock<Schema> = LazyLock::new(|| SNAPSHOT_SUMMARY_DTO.optional());
 
 pub static SNAPSHOT_SUMMARY_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("filesNew", SHARED314.clone()),
-        ("filesChanged", SHARED315.clone()),
-        ("filesUnmodified", SHARED316.clone()),
-        ("totalFiles", SHARED317.clone()),
-        ("totalBytes", SHARED318.clone()),
-        ("dataAdded", SHARED319.clone()),
+        ("filesNew", SHARED315.clone()),
+        ("filesChanged", SHARED316.clone()),
+        ("filesUnmodified", SHARED317.clone()),
+        ("totalFiles", SHARED318.clone()),
+        ("totalBytes", SHARED319.clone()),
+        ("dataAdded", SHARED320.clone()),
     ])
     .id("SnapshotSummaryDto")
 });
-
-pub static SHARED314: LazyLock<Schema> = LazyLock::new(int);
 
 pub static SHARED315: LazyLock<Schema> = LazyLock::new(int);
 
@@ -1519,145 +1542,147 @@ pub static SHARED318: LazyLock<Schema> = LazyLock::new(int);
 
 pub static SHARED319: LazyLock<Schema> = LazyLock::new(int);
 
+pub static SHARED320: LazyLock<Schema> = LazyLock::new(int);
+
 pub static INSPECTED_LOCAL_REPOSITORY_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("id", SHARED203.clone()),
-        ("worm", SHARED204.clone()),
-        ("name", SHARED205.clone()),
-        ("siteCode", SHARED206.clone()),
-        ("storageClusterCode", SHARED207.clone()),
-        ("connectionType", SHARED208.clone()),
+        ("id", SHARED204.clone()),
+        ("worm", SHARED205.clone()),
+        ("name", SHARED206.clone()),
+        ("siteCode", SHARED207.clone()),
+        ("storageClusterCode", SHARED208.clone()),
+        ("connectionType", SHARED209.clone()),
         ("metrics", REPOSITORY_METRICS_DTO.clone()),
-        ("meter", SHARED215.clone()),
-        ("backends", SHARED219.clone()),
-        ("configuration", SHARED223.clone()),
-        ("backupState", SHARED231.clone()),
-        ("snapshots", SHARED320.clone()),
+        ("meter", SHARED216.clone()),
+        ("backends", SHARED220.clone()),
+        ("configuration", SHARED224.clone()),
+        ("backupState", SHARED232.clone()),
+        ("snapshots", SHARED321.clone()),
     ])
     .id("InspectedLocalRepositoryDto")
 });
 
-pub static SHARED320: LazyLock<Schema> = LazyLock::new(|| array(SNAPSHOT_DTO.clone()).optional());
+pub static SHARED321: LazyLock<Schema> = LazyLock::new(|| array(SNAPSHOT_DTO.clone()).optional());
 
 pub static JOB_RESPONSE_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("jobId", SHARED321.clone())]).id("JobResponseDto"));
+    LazyLock::new(|| object([("jobId", SHARED322.clone())]).id("JobResponseDto"));
 
-pub static SHARED321: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED322: LazyLock<Schema> = LazyLock::new(string);
 
 pub static LIST_SNAPSHOTS_RESPONSE_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("snapshots", SHARED322.clone())]).id("ListSnapshotsResponseDto"));
+    LazyLock::new(|| object([("snapshots", SHARED323.clone())]).id("ListSnapshotsResponseDto"));
 
-pub static SHARED322: LazyLock<Schema> = LazyLock::new(|| array(SNAPSHOT_DTO.clone()));
+pub static SHARED323: LazyLock<Schema> = LazyLock::new(|| array(SNAPSHOT_DTO.clone()));
 
 pub static REPOSITORY_CHECK_IMPORT_RESPONSE_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("readable", SHARED323.clone()), ("reason", SHARED324.clone())]).id("RepositoryCheckImportResponseDto")
+    object([("readable", SHARED324.clone()), ("reason", SHARED325.clone())]).id("RepositoryCheckImportResponseDto")
 });
 
-pub static SHARED323: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED324: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED324: LazyLock<Schema> = LazyLock::new(|| REPOSITORY_UNREADABLE_REASON.optional());
+pub static SHARED325: LazyLock<Schema> = LazyLock::new(|| REPOSITORY_UNREADABLE_REASON.optional());
 
 pub static REPOSITORY_UNREADABLE_REASON: LazyLock<Schema> =
     LazyLock::new(|| enumeration(["wrong-key", "not-a-repository", "unknown"]).id("RepositoryUnreadableReason"));
 
 pub static REPOSITORY_CREATE_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("name", SHARED325.clone()),
-        ("worm", SHARED326.clone()),
-        ("site", SHARED327.clone()),
-        ("paths", SHARED329.clone()),
-        ("excludePaths", SHARED225.clone()),
-        ("excludePatterns", SHARED227.clone()),
-        ("retentionPolicy", SHARED330.clone()),
+        ("name", SHARED326.clone()),
+        ("worm", SHARED327.clone()),
+        ("site", SHARED328.clone()),
+        ("paths", SHARED330.clone()),
+        ("excludePaths", SHARED226.clone()),
+        ("excludePatterns", SHARED228.clone()),
+        ("retentionPolicy", SHARED331.clone()),
     ])
     .id("RepositoryCreateRequestDto")
 });
 
-pub static SHARED325: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED326: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED326: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED327: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED327: LazyLock<Schema> =
-    LazyLock::new(|| SHARED328.optional().describe("Internal site code from environment metadata"));
+pub static SHARED328: LazyLock<Schema> =
+    LazyLock::new(|| SHARED329.optional().describe("Internal site code from environment metadata"));
 
-pub static SHARED328: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED329: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED329: LazyLock<Schema> = LazyLock::new(|| array(string()).optional());
+pub static SHARED330: LazyLock<Schema> = LazyLock::new(|| array(string()).optional());
 
-pub static SHARED330: LazyLock<Schema> = LazyLock::new(|| RETENTION_POLICY_DTO.nullable().optional());
+pub static SHARED331: LazyLock<Schema> = LazyLock::new(|| RETENTION_POLICY_DTO.nullable().optional());
 
 pub static REPOSITORY_CREATE_RESPONSE_DTO: LazyLock<Schema> =
     LazyLock::new(|| object([("repository", LOCAL_REPOSITORY_DTO.clone())]).id("RepositoryCreateResponseDto"));
 
 pub static REPOSITORY_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("id", SHARED203.clone()),
-        ("worm", SHARED204.clone()),
-        ("name", SHARED205.clone()),
-        ("siteCode", SHARED206.clone()),
-        ("storageClusterCode", SHARED207.clone()),
-        ("connectionType", SHARED208.clone()),
+        ("id", SHARED204.clone()),
+        ("worm", SHARED205.clone()),
+        ("name", SHARED206.clone()),
+        ("siteCode", SHARED207.clone()),
+        ("storageClusterCode", SHARED208.clone()),
+        ("connectionType", SHARED209.clone()),
     ])
     .id("RepositoryDto")
 });
 
 pub static REPOSITORY_IMPORT_REQUEST_DTO: LazyLock<Schema> =
-    LazyLock::new(|| SHARED331.default(JsValue::from(JsObject::new())).id("RepositoryImportRequestDto"));
+    LazyLock::new(|| SHARED332.default(JsValue::from(JsObject::new())).id("RepositoryImportRequestDto"));
 
-pub static SHARED331: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED332: LazyLock<Schema> = LazyLock::new(|| {
     object([
         (
             "key",
-            SHARED332.optional().describe(
+            SHARED333.optional().describe(
                 "Key of a repository created elsewhere: the recovery key of the \
 FUTO Backups instance that created it, or its restic password. \
 Omit for repositories created with the recovery key of this instance.",
             ),
         ),
-        ("restoreOnly", SHARED333.optional().describe("Only restore from the repository, never back up to it")),
+        ("restoreOnly", SHARED334.optional().describe("Only restore from the repository, never back up to it")),
     ])
 });
 
-pub static SHARED332: LazyLock<Schema> = LazyLock::new(|| string().min(1.0));
+pub static SHARED333: LazyLock<Schema> = LazyLock::new(|| string().min(1.0));
 
-pub static SHARED333: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED334: LazyLock<Schema> = LazyLock::new(boolean);
 
 pub static REPOSITORY_INSPECT_RESPONSE_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("repositories", SHARED334.clone())]).id("RepositoryInspectResponseDto"));
+    LazyLock::new(|| object([("repositories", SHARED335.clone())]).id("RepositoryInspectResponseDto"));
 
-pub static SHARED334: LazyLock<Schema> = LazyLock::new(|| array(INSPECTED_LOCAL_REPOSITORY_DTO.clone()));
+pub static SHARED335: LazyLock<Schema> = LazyLock::new(|| array(INSPECTED_LOCAL_REPOSITORY_DTO.clone()));
 
 pub static REPOSITORY_LIST_RESPONSE_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("repositories", SHARED335.clone())]).id("RepositoryListResponseDto"));
+    LazyLock::new(|| object([("repositories", SHARED336.clone())]).id("RepositoryListResponseDto"));
 
-pub static SHARED335: LazyLock<Schema> = LazyLock::new(|| array(LOCAL_REPOSITORY_DTO.clone()));
+pub static SHARED336: LazyLock<Schema> = LazyLock::new(|| array(LOCAL_REPOSITORY_DTO.clone()));
 
 pub static REPOSITORY_PRIMARY_BACKEND_RECONFIGURE_REQUEST_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("backendId", SHARED336.clone())]).id("RepositoryPrimaryBackendReconfigureRequestDto"));
+    LazyLock::new(|| object([("backendId", SHARED337.clone())]).id("RepositoryPrimaryBackendReconfigureRequestDto"));
 
-pub static SHARED336: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED337: LazyLock<Schema> = LazyLock::new(string);
 
 pub static REPOSITORY_SNAPSHOT_RESTORE_FROM_POINT_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("yuccaConfig", SHARED337.clone()), ("include", SHARED338.clone())])
+    object([("yuccaConfig", SHARED338.clone()), ("include", SHARED339.clone())])
         .id("RepositorySnapshotRestoreFromPointRequestDto")
 });
 
-pub static SHARED337: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED338: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
-pub static SHARED338: LazyLock<Schema> = LazyLock::new(|| array(string()).optional());
+pub static SHARED339: LazyLock<Schema> = LazyLock::new(|| array(string()).optional());
 
 pub static REPOSITORY_SNAPSHOT_RESTORE_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("target", SHARED339.clone()), ("include", SHARED340.clone())]).id("RepositorySnapshotRestoreRequestDto")
+    object([("target", SHARED340.clone()), ("include", SHARED341.clone())]).id("RepositorySnapshotRestoreRequestDto")
 });
 
-pub static SHARED339: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED340: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
-pub static SHARED340: LazyLock<Schema> = LazyLock::new(|| array(string()).optional());
+pub static SHARED341: LazyLock<Schema> = LazyLock::new(|| array(string()).optional());
 
 pub static REPOSITORY_SYNC_DELETION_RESPONSE_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("deleted", SHARED341.clone())]).id("RepositorySyncDeletionResponseDto"));
+    LazyLock::new(|| object([("deleted", SHARED342.clone())]).id("RepositorySyncDeletionResponseDto"));
 
-pub static SHARED341: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED342: LazyLock<Schema> = LazyLock::new(|| {
     boolean().describe(
         "Whether the repository was deleted remotely and removed from \
 this server",
@@ -1666,271 +1691,271 @@ this server",
 
 pub static REPOSITORY_UPDATE_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("name", SHARED342.clone()),
-        ("worm", SHARED343.clone()),
-        ("paths", SHARED344.clone()),
-        ("excludePaths", SHARED225.clone()),
-        ("excludePatterns", SHARED227.clone()),
-        ("retentionPolicy", SHARED345.clone()),
-        ("restoreOnly", SHARED346.clone()),
+        ("name", SHARED343.clone()),
+        ("worm", SHARED344.clone()),
+        ("paths", SHARED345.clone()),
+        ("excludePaths", SHARED226.clone()),
+        ("excludePatterns", SHARED228.clone()),
+        ("retentionPolicy", SHARED346.clone()),
+        ("restoreOnly", SHARED347.clone()),
     ])
     .id("RepositoryUpdateRequestDto")
 });
 
-pub static SHARED342: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED343: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
-pub static SHARED343: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
+pub static SHARED344: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
 
-pub static SHARED344: LazyLock<Schema> = LazyLock::new(|| array(string()).optional());
+pub static SHARED345: LazyLock<Schema> = LazyLock::new(|| array(string()).optional());
 
-pub static SHARED345: LazyLock<Schema> = LazyLock::new(|| RETENTION_POLICY_DTO.nullable().optional());
+pub static SHARED346: LazyLock<Schema> = LazyLock::new(|| RETENTION_POLICY_DTO.nullable().optional());
 
-pub static SHARED346: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
+pub static SHARED347: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
 
 pub static REPOSITORY_UPDATE_RESPONSE_DTO: LazyLock<Schema> =
     LazyLock::new(|| object([("repository", LOCAL_REPOSITORY_DTO.clone())]).id("RepositoryUpdateResponseDto"));
 
 pub static REPOSITORY_WITH_METRICS_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("id", SHARED203.clone()),
-        ("worm", SHARED204.clone()),
-        ("name", SHARED205.clone()),
-        ("siteCode", SHARED206.clone()),
-        ("storageClusterCode", SHARED207.clone()),
-        ("connectionType", SHARED208.clone()),
+        ("id", SHARED204.clone()),
+        ("worm", SHARED205.clone()),
+        ("name", SHARED206.clone()),
+        ("siteCode", SHARED207.clone()),
+        ("storageClusterCode", SHARED208.clone()),
+        ("connectionType", SHARED209.clone()),
         ("metrics", REPOSITORY_METRICS_DTO.clone()),
-        ("meter", SHARED215.clone()),
+        ("meter", SHARED216.clone()),
     ])
     .id("RepositoryWithMetricsDto")
 });
 
 pub static RESTIC_ENDPOINT_CREATE_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("name", SHARED347.clone()), ("appendOnly", SHARED348.clone()), ("repositoryId", SHARED350.clone())])
+    object([("name", SHARED348.clone()), ("appendOnly", SHARED349.clone()), ("repositoryId", SHARED351.clone())])
         .id("ResticEndpointCreateRequestDto")
 });
 
-pub static SHARED347: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED348: LazyLock<Schema> = LazyLock::new(|| {
     string().regex(r#"^[a-z0-9][a-z0-9_-]{0,62}$"#, "").error(
         "Use 1-63 lowercase letters, digits, dashes or underscores, starting \
 with a letter or digit",
     )
 });
 
-pub static SHARED348: LazyLock<Schema> = LazyLock::new(|| {
-    SHARED349.default(JsValue::from(false)).describe(
+pub static SHARED349: LazyLock<Schema> = LazyLock::new(|| {
+    SHARED350.default(JsValue::from(false)).describe(
         "Ignored with repositoryId: the endpoint inherits the append-only \
 setting of that repository",
     )
 });
 
-pub static SHARED349: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
+pub static SHARED350: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
 
-pub static SHARED350: LazyLock<Schema> = LazyLock::new(|| {
-    SHARED351.optional().describe(
+pub static SHARED351: LazyLock<Schema> = LazyLock::new(|| {
+    SHARED352.optional().describe(
         "An existing repository to serve instead of creating one, from \
 futoBackupsGetResticEndpointRepositories",
     )
 });
 
-pub static SHARED351: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED352: LazyLock<Schema> = LazyLock::new(string);
 
 pub static RESTIC_ENDPOINT_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("id", SHARED352.clone()),
-        ("name", SHARED353.clone()),
-        ("appendOnly", SHARED354.clone()),
-        ("repositoryId", SHARED355.clone()),
-        ("createdAt", SHARED356.clone()),
-        ("sizeBytes", SHARED357.clone()),
+        ("id", SHARED353.clone()),
+        ("name", SHARED354.clone()),
+        ("appendOnly", SHARED355.clone()),
+        ("repositoryId", SHARED356.clone()),
+        ("createdAt", SHARED357.clone()),
+        ("sizeBytes", SHARED358.clone()),
     ])
     .id("ResticEndpointDto")
 });
 
-pub static SHARED352: LazyLock<Schema> = LazyLock::new(string);
-
 pub static SHARED353: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED354: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED354: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED355: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED355: LazyLock<Schema> = LazyLock::new(boolean);
 
 pub static SHARED356: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED357: LazyLock<Schema> = LazyLock::new(|| int().optional());
+pub static SHARED357: LazyLock<Schema> = LazyLock::new(string);
+
+pub static SHARED358: LazyLock<Schema> = LazyLock::new(|| int().optional());
 
 pub static RESTIC_ENDPOINT_LIST_RESPONSE_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("enabled", SHARED358.clone()),
-        ("port", SHARED359.clone()),
-        ("publicUrl", SHARED360.clone()),
-        ("endpoints", SHARED361.clone()),
+        ("enabled", SHARED359.clone()),
+        ("port", SHARED360.clone()),
+        ("publicUrl", SHARED361.clone()),
+        ("endpoints", SHARED362.clone()),
     ])
     .id("ResticEndpointListResponseDto")
 });
 
-pub static SHARED358: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED359: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED359: LazyLock<Schema> = LazyLock::new(|| int().optional());
+pub static SHARED360: LazyLock<Schema> = LazyLock::new(|| int().optional());
 
-pub static SHARED360: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED361: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
-pub static SHARED361: LazyLock<Schema> = LazyLock::new(|| array(RESTIC_ENDPOINT_DTO.clone()));
+pub static SHARED362: LazyLock<Schema> = LazyLock::new(|| array(RESTIC_ENDPOINT_DTO.clone()));
 
 pub static RESTIC_ENDPOINT_REPOSITORY_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("id", SHARED362.clone()),
-        ("name", SHARED363.clone()),
-        ("appendOnly", SHARED364.clone()),
-        ("sizeBytes", SHARED365.clone()),
-        ("connectionName", SHARED366.clone()),
-        ("connectionType", SHARED367.clone()),
-        ("thisInstance", SHARED368.clone()),
+        ("id", SHARED363.clone()),
+        ("name", SHARED364.clone()),
+        ("appendOnly", SHARED365.clone()),
+        ("sizeBytes", SHARED366.clone()),
+        ("connectionName", SHARED367.clone()),
+        ("connectionType", SHARED368.clone()),
+        ("thisInstance", SHARED369.clone()),
     ])
     .id("ResticEndpointRepositoryDto")
 });
 
-pub static SHARED362: LazyLock<Schema> = LazyLock::new(string);
-
 pub static SHARED363: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED364: LazyLock<Schema> = LazyLock::new(boolean);
+pub static SHARED364: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED365: LazyLock<Schema> = LazyLock::new(int);
+pub static SHARED365: LazyLock<Schema> = LazyLock::new(boolean);
 
-pub static SHARED366: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED366: LazyLock<Schema> = LazyLock::new(int);
 
-pub static SHARED367: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED367: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
-pub static SHARED368: LazyLock<Schema> =
+pub static SHARED368: LazyLock<Schema> = LazyLock::new(string);
+
+pub static SHARED369: LazyLock<Schema> =
     LazyLock::new(|| boolean().describe("The repository belongs to the connection of this instance"));
 
 pub static RESTIC_ENDPOINT_REPOSITORY_LIST_RESPONSE_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("repositories", SHARED369.clone())]).id("ResticEndpointRepositoryListResponseDto"));
+    LazyLock::new(|| object([("repositories", SHARED370.clone())]).id("ResticEndpointRepositoryListResponseDto"));
 
-pub static SHARED369: LazyLock<Schema> = LazyLock::new(|| array(RESTIC_ENDPOINT_REPOSITORY_DTO.clone()));
+pub static SHARED370: LazyLock<Schema> = LazyLock::new(|| array(RESTIC_ENDPOINT_REPOSITORY_DTO.clone()));
 
 pub static RESTIC_ENDPOINT_SECRET_RESPONSE_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("endpoint", RESTIC_ENDPOINT_DTO.clone()), ("secret", SHARED370.clone())])
+    object([("endpoint", RESTIC_ENDPOINT_DTO.clone()), ("secret", SHARED371.clone())])
         .id("ResticEndpointSecretResponseDto")
 });
 
-pub static SHARED370: LazyLock<Schema> = LazyLock::new(|| string().describe("Shown once; only its hash is kept"));
+pub static SHARED371: LazyLock<Schema> = LazyLock::new(|| string().describe("Shown once; only its hash is kept"));
 
 pub static SCHEDULE_CREATE_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("name", SHARED371.clone()),
-        ("paused", SHARED372.clone()),
-        ("cron", SHARED373.clone()),
-        ("repositories", SHARED374.clone()),
+        ("name", SHARED372.clone()),
+        ("paused", SHARED373.clone()),
+        ("cron", SHARED374.clone()),
+        ("repositories", SHARED375.clone()),
     ])
     .id("ScheduleCreateRequestDto")
 });
 
-pub static SHARED371: LazyLock<Schema> = LazyLock::new(string);
+pub static SHARED372: LazyLock<Schema> = LazyLock::new(string);
 
-pub static SHARED372: LazyLock<Schema> = LazyLock::new(|| boolean().optional().default(JsValue::from(false)));
+pub static SHARED373: LazyLock<Schema> = LazyLock::new(|| boolean().optional().default(JsValue::from(false)));
 
-pub static SHARED373: LazyLock<Schema> =
+pub static SHARED374: LazyLock<Schema> =
     LazyLock::new(|| string().refine(closures::is_cron_expression).error("Invalid cron expression"));
 
-pub static SHARED374: LazyLock<Schema> = LazyLock::new(|| array(string()));
+pub static SHARED375: LazyLock<Schema> = LazyLock::new(|| array(string()));
 
 pub static SCHEDULE_CREATE_RESPONSE_DTO: LazyLock<Schema> =
     LazyLock::new(|| object([("schedule", SCHEDULE_DTO.clone())]).id("ScheduleCreateResponseDto"));
 
 pub static SCHEDULE_DEFAULTS_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("daily", SHARED375.clone()), ("weekly", SHARED376.clone()), ("monthly", SHARED377.clone())])
+    object([("daily", SHARED376.clone()), ("weekly", SHARED377.clone()), ("monthly", SHARED378.clone())])
         .id("ScheduleDefaultsDto")
 });
-
-pub static SHARED375: LazyLock<Schema> = LazyLock::new(string);
 
 pub static SHARED376: LazyLock<Schema> = LazyLock::new(string);
 
 pub static SHARED377: LazyLock<Schema> = LazyLock::new(string);
 
+pub static SHARED378: LazyLock<Schema> = LazyLock::new(string);
+
 pub static SCHEDULE_LIST_RESPONSE_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("schedules", SHARED378.clone()), ("defaults", SCHEDULE_DEFAULTS_DTO.clone()), ("tz", SHARED379.clone())])
+    object([("schedules", SHARED379.clone()), ("defaults", SCHEDULE_DEFAULTS_DTO.clone()), ("tz", SHARED380.clone())])
         .id("ScheduleListResponseDto")
 });
 
-pub static SHARED378: LazyLock<Schema> = LazyLock::new(|| array(SCHEDULE_DTO.clone()));
+pub static SHARED379: LazyLock<Schema> = LazyLock::new(|| array(SCHEDULE_DTO.clone()));
 
-pub static SHARED379: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED380: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
 pub static SCHEDULE_UPDATE_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("name", SHARED380.clone()),
-        ("paused", SHARED381.clone()),
-        ("cron", SHARED382.clone()),
-        ("repositories", SHARED383.clone()),
+        ("name", SHARED381.clone()),
+        ("paused", SHARED382.clone()),
+        ("cron", SHARED383.clone()),
+        ("repositories", SHARED384.clone()),
     ])
     .id("ScheduleUpdateRequestDto")
 });
 
-pub static SHARED380: LazyLock<Schema> = LazyLock::new(|| string().optional());
+pub static SHARED381: LazyLock<Schema> = LazyLock::new(|| string().optional());
 
-pub static SHARED381: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
+pub static SHARED382: LazyLock<Schema> = LazyLock::new(|| boolean().optional());
 
-pub static SHARED382: LazyLock<Schema> = LazyLock::new(|| SHARED373.optional());
+pub static SHARED383: LazyLock<Schema> = LazyLock::new(|| SHARED374.optional());
 
-pub static SHARED383: LazyLock<Schema> = LazyLock::new(|| array(string()).optional());
+pub static SHARED384: LazyLock<Schema> = LazyLock::new(|| array(string()).optional());
 
 pub static SCHEDULE_UPDATE_RESPONSE_DTO: LazyLock<Schema> =
     LazyLock::new(|| object([("schedule", SCHEDULE_DTO.clone())]).id("ScheduleUpdateResponseDto"));
 
 pub static SUPPORT_MODE_RESPONSE_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("remainingRuns", SHARED384.clone()),
-        ("streamToFuto", SHARED385.clone()),
-        ("includePaths", SHARED386.clone()),
-        ("streamingAvailable", SHARED387.clone()),
+        ("remainingRuns", SHARED385.clone()),
+        ("streamToFuto", SHARED386.clone()),
+        ("includePaths", SHARED387.clone()),
+        ("streamingAvailable", SHARED388.clone()),
     ])
     .id("SupportModeResponseDto")
 });
 
-pub static SHARED384: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED385: LazyLock<Schema> = LazyLock::new(|| {
     int().min(0.0).max(20.0).describe(
         "How many more backup, cleanup, restore and delete runs use verbose \
 restic logging",
     )
 });
 
-pub static SHARED385: LazyLock<Schema> = LazyLock::new(|| {
+pub static SHARED386: LazyLock<Schema> = LazyLock::new(|| {
     boolean().describe(
         "Stream those runs’ logs to FUTO; requires the support-log-streaming \
 feature",
     )
 });
 
-pub static SHARED386: LazyLock<Schema> =
+pub static SHARED387: LazyLock<Schema> =
     LazyLock::new(|| boolean().describe("Send file paths as-is instead of redacted placeholders"));
 
-pub static SHARED387: LazyLock<Schema> =
+pub static SHARED388: LazyLock<Schema> =
     LazyLock::new(|| boolean().describe("Whether this account may stream support logs to FUTO"));
 
 pub static SUPPORT_MODE_UPDATE_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
     object([
-        ("remainingRuns", SHARED384.clone()),
-        ("streamToFuto", SHARED385.clone()),
-        ("includePaths", SHARED386.clone()),
+        ("remainingRuns", SHARED385.clone()),
+        ("streamToFuto", SHARED386.clone()),
+        ("includePaths", SHARED387.clone()),
     ])
     .id("SupportModeUpdateRequestDto")
 });
 
 pub static TICKET_CREATE_REQUEST_DTO: LazyLock<Schema> = LazyLock::new(|| {
-    object([("action", TICKET_ACTION.clone()), ("repositoryId", SHARED388.clone())]).id("TicketCreateRequestDto")
+    object([("action", TICKET_ACTION.clone()), ("repositoryId", SHARED389.clone())]).id("TicketCreateRequestDto")
 });
 
 pub static TICKET_ACTION: LazyLock<Schema> =
     LazyLock::new(|| enumeration(["repository.delete", "repository.disable-worm"]).id("TicketAction"));
 
-pub static SHARED388: LazyLock<Schema> = LazyLock::new(|| uuid().describe("Repository the ticket is bound to"));
+pub static SHARED389: LazyLock<Schema> = LazyLock::new(|| uuid().describe("Repository the ticket is bound to"));
 
 pub static TICKET_CREATE_RESPONSE_DTO: LazyLock<Schema> =
-    LazyLock::new(|| object([("redirectTo", SHARED389.clone())]).id("TicketCreateResponseDto"));
+    LazyLock::new(|| object([("redirectTo", SHARED390.clone())]).id("TicketCreateResponseDto"));
 
-pub static SHARED389: LazyLock<Schema> =
+pub static SHARED390: LazyLock<Schema> =
     LazyLock::new(|| string().describe("Identity provider URL the browser must be sent to"));
 
 pub static DTOS: LazyLock<Vec<(&str, Dto)>> = LazyLock::new(|| {

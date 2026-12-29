@@ -1,19 +1,14 @@
-import { fromPackages, createRandom, outcome, writeFixture } from './support.mjs';
+import { createRandom, fromPackages, outcome, writeFixture } from './support.mjs';
 
-const { featureFlagDefs, stagesGranting, testingGroupGrants, resolveFeatures } = await fromPackages(
-  'common/dist/features.js',
-);
+const { featureFlagDefs, stagesGranting, testingGroupGrants, resolveFeatures } =
+  await fromPackages('common/dist/features.js');
 const connections = await fromPackages('common/dist/connections.js');
 const { storageGrantMessage, isStorageUpgrade } = await fromPackages('common/dist/storageGrant.js');
 const { isoDatetimeToDate, singleLineText } = await fromPackages('common/dist/validation.js');
 const constants = await fromPackages('common/dist/constants.js');
-const { evaluateConnectionsMath } = await fromPackages(
-  'yucca-sdk/orchestration-api/dist/utils/connectionsMath.js',
-);
+const { evaluateConnectionsMath } = await fromPackages('yucca-sdk/orchestration-api/dist/utils/connectionsMath.js');
 const { escapeGlob } = await fromPackages('yucca-sdk/orchestration-api/dist/utils/exclude.js');
-const { ConfigRepository } = await fromPackages(
-  'yucca-sdk/orchestration-api/dist/repositories/config.repository.js',
-);
+const { ConfigRepository } = await fromPackages('yucca-sdk/orchestration-api/dist/repositories/config.repository.js');
 const { createPathRedactor } = await fromPackages('yucca-sdk/orchestration-api/dist/utils/supportRedaction.js');
 
 const random = createRandom(20_261_228);
@@ -21,7 +16,14 @@ const { below, chance, pick, times } = random;
 
 const flags = featureFlagDefs();
 const stages = ['experimental', 'beta', 'ga', 'retired', '', 'GA'];
-const overrideKeys = [...flags.map(({ key }) => key), 'unknown', 'toString', 'constructor', 'hasOwnProperty', '__proto__'];
+const overrideKeys = [
+  ...flags.map(({ key }) => key),
+  'unknown',
+  'toString',
+  'constructor',
+  'hasOwnProperty',
+  '__proto__',
+];
 const randomGroup = () => ({
   stage: chance(0.4) ? null : pick(stages),
   flags: times(3, () => pick(overrideKeys)),
@@ -51,12 +53,23 @@ writeFixture('connections.json', {
     connections.connectionTypeInfo(type) ?? null,
   ]),
   billable: types.flatMap((type) =>
-    sizes.flatMap((size) => [0, 1, 3, 1e7].map((count) => [type, size, count, connections.billableBytes(type, size, count)])),
+    sizes.flatMap((size) =>
+      [0, 1, 3, 1e7].map((count) => [type, size, count, connections.billableBytes(type, size, count)]),
+    ),
   ),
 });
 
 const amounts = [null, 0, 1, 1.5, 0.0005, 1.0005, 2.675, 999, 1000, 1234.5678, 1e6, 1e15, 1e21, 123_456_789.125, -5];
-const dates = [null, 0, -1, 1_798_000_000_000, 1_735_689_599_999, 253_402_300_800_000, -62_198_755_200_000, 951_782_400_000];
+const dates = [
+  null,
+  0,
+  -1,
+  1_798_000_000_000,
+  1_735_689_599_999,
+  253_402_300_800_000,
+  -62_198_755_200_000,
+  951_782_400_000,
+];
 const grant = () => ({
   freeGigabytes: pick(amounts),
   requiresSubscription: chance(0.5),
@@ -73,11 +86,26 @@ const terms = () => {
     endsAt: pick([endsAt, null, 0]),
   };
 };
+const message = (template, value, familyMember) => [
+  template,
+  value,
+  familyMember,
+  storageGrantMessage(template, withDate(value), familyMember),
+];
+const credit = (freeGigabytes, endsAt) => ({
+  isCredit: true,
+  freeGigabytes,
+  requiresSubscription: false,
+  keepMinimum: false,
+  endsAt,
+});
+const creditAmounts = [0, 1, 499, 499.5, 500, 999.5, 1000, 1500, 12_000, 9_007_000, 9_007_199];
 writeFixture('storage-grant.json', {
-  messages: Array.from({ length: 50 }, () => {
-    const [template, value, familyMember] = [pick(['generic', 'thank_you']), grant(), chance(0.3)];
-    return [template, value, familyMember, storageGrantMessage(template, withDate(value), familyMember)];
-  }),
+  messages: Array.from({ length: 50 }, () => message(pick(['generic', 'thank_you']), grant(), chance(0.3))),
+  credits: [...amounts, ...creditAmounts].flatMap((freeGigabytes, index) => [
+    message('generic', credit(freeGigabytes, null), index % 2 === 0),
+    message('thank_you', credit(freeGigabytes, dates[index % dates.length]), index % 3 === 0),
+  ]),
   upgrades: Array.from({ length: 90 }, () => {
     const [current, next] = [terms(), terms()];
     return [current, next, isStorageUpgrade(withDate(current), withDate(next))];
@@ -124,7 +152,11 @@ const mutate = (text, alphabet) => {
     () => text.slice(0, at) + pick(alphabet) + text.slice(at + 1),
   ])().toWellFormed();
 };
-const isoTexts = [...isoSeeds, ...Array.from({ length: 700 }, () => mutate(pick(isoSeeds), [...'0123456789:-+.TZ '])), ...longFractions];
+const isoTexts = [
+  ...isoSeeds,
+  ...Array.from({ length: 700 }, () => mutate(pick(isoSeeds), [...'0123456789:-+.TZ '])),
+  ...longFractions,
+];
 const lines = [
   'plain',
   '  padded\t',
@@ -167,10 +199,43 @@ const expression = (depth) => {
   ])();
 };
 const fixedExpressions = [
-  '', ' ', '16', 'cores', '-4', '1.5', '()', '1 / 0', '0 / 0', '4)', '(4', 'min(1)', 'min(1,2,3)', 'min 1, 2',
-  'max', 'max(', 'max(1', 'cores cores', '2 ** 3', 'Cores', 'coresmin(1,2)', '1 2', '1,2', ',', '4\u0085', '\uFEFF16\u3000',
-  '1e3', '0 * (0 - 1)', 'min(0, 0 * (0 - 1))', 'max(0 * (0 - 1), 0)', '10 - 4 - 3', '100 / 10 / 5', '2 + 3 * 4', '7 / 2',
-  'constructor', 'é', '１',
+  '',
+  ' ',
+  '16',
+  'cores',
+  '-4',
+  '1.5',
+  '()',
+  '1 / 0',
+  '0 / 0',
+  '4)',
+  '(4',
+  'min(1)',
+  'min(1,2,3)',
+  'min 1, 2',
+  'max',
+  'max(',
+  'max(1',
+  'cores cores',
+  '2 ** 3',
+  'Cores',
+  'coresmin(1,2)',
+  '1 2',
+  '1,2',
+  ',',
+  '4\u0085',
+  '\uFEFF16\u3000',
+  '1e3',
+  '0 * (0 - 1)',
+  'min(0, 0 * (0 - 1))',
+  'max(0 * (0 - 1), 0)',
+  '10 - 4 - 3',
+  '100 / 10 / 5',
+  '2 + 3 * 4',
+  '7 / 2',
+  'constructor',
+  'é',
+  '１',
 ];
 const expressions = [
   ...fixedExpressions,
@@ -192,7 +257,19 @@ const deriveEncryptionKey = (masterKey, repositoryId) =>
 const hex = (length) => Array.from({ length }, () => pick([...'0123456789abcdefABCDEF'])).join('');
 const masterKeys = [
   ...Array.from({ length: 20 }, () => hex(64)),
-  '', 'a', 'abc', 'zz', 'abzz12', '00', hex(63), hex(62), hex(66), hex(128), hex(256), `${hex(10)} ${hex(10)}`, 'é'.repeat(64),
+  '',
+  'a',
+  'abc',
+  'zz',
+  'abzz12',
+  '00',
+  hex(63),
+  hex(62),
+  hex(66),
+  hex(128),
+  hex(256),
+  `${hex(10)} ${hex(10)}`,
+  'é'.repeat(64),
 ];
 writeFixture(
   'passwords.json',
@@ -206,26 +283,90 @@ writeFixture(
 );
 
 const pathPieces = [
-  '/', '\\', '*', '?', '[', ']', '{', '}', ',', '!', ' ', 'a', 'Photos', '.jpg', '.', '..', '...', 'é', 'e\u0301', '*\u0301',
-  '[\u20DD', '漢', '😀', '👩‍👩‍👧', '\r\n', '\n', '"', "'", ': ', ':', 'C:\\', 'z:/', '\\\\server\\share', '.verylongext', '.tar.gz',
-  '\u200D', '=', '(', '\t', '\u0085', '\u00A0', '\uFEFF', '&', '<', '+', '`', '\u007F', '\u0001',
+  '/',
+  '\\',
+  '*',
+  '?',
+  '[',
+  ']',
+  '{',
+  '}',
+  ',',
+  '!',
+  ' ',
+  'a',
+  'Photos',
+  '.jpg',
+  '.',
+  '..',
+  '...',
+  'é',
+  'e\u0301',
+  '*\u0301',
+  '[\u20DD',
+  '漢',
+  '😀',
+  '👩‍👩‍👧',
+  '\r\n',
+  '\n',
+  '"',
+  "'",
+  ': ',
+  ':',
+  'C:\\',
+  'z:/',
+  '\\\\server\\share',
+  '.verylongext',
+  '.tar.gz',
+  '\u200D',
+  '=',
+  '(',
+  '\t',
+  '\u0085',
+  '\u00A0',
+  '\uFEFF',
+  '&',
+  '<',
+  '+',
+  '`',
+  '\u007F',
+  '\u0001',
 ];
 const text = (length) => Array.from({ length: 1 + below(length) }, () => pick(pathPieces)).join('');
 const paths = ['', '/', ...Array.from({ length: 300 }, () => text(6))];
-writeFixture('exclude.json', paths.map((path) => [path, escapeGlob(path)]));
+writeFixture(
+  'exclude.json',
+  paths.map((path) => [path, escapeGlob(path)]),
+);
 
 const redactionKey = Buffer.from('000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f', 'hex');
-const embedded = () => pick([
-  () => text(8),
-  () => `open ${text(4)}: permission denied`,
-  () => `error on "/home/ann/${text(3)}": ${text(2)}`,
-  () => `lstat /home/ann/${text(3)}: no such file: ${text(2)}: done`,
-  () => `(/a/${text(2)}) /b/${text(2)}`,
-  () => `rest:https://user:secret@host/${text(2)}`,
-  () => `C:\\Users\\ann\\${text(3)}: denied`,
-])();
-const fields = ['item', 'current_files', 'path', 'paths', 'name', 'target', 'excludes', 'message', 'error', 'x', '10', '2', '__proto__'];
-const scalar = () => pick([null, true, false, 0, -0, 1.5, 1e21, 1e-7, 12_345_678_901_234_567_000, '', () => embedded(), () => text(4)]);
+const embedded = () =>
+  pick([
+    () => text(8),
+    () => `open ${text(4)}: permission denied`,
+    () => `error on "/home/ann/${text(3)}": ${text(2)}`,
+    () => `lstat /home/ann/${text(3)}: no such file: ${text(2)}: done`,
+    () => `(/a/${text(2)}) /b/${text(2)}`,
+    () => `rest:https://user:secret@host/${text(2)}`,
+    () => `C:\\Users\\ann\\${text(3)}: denied`,
+  ])();
+const fields = [
+  'item',
+  'current_files',
+  'path',
+  'paths',
+  'name',
+  'target',
+  'excludes',
+  'message',
+  'error',
+  'x',
+  '10',
+  '2',
+  '__proto__',
+];
+const scalar = () =>
+  pick([null, true, false, 0, -0, 1.5, 1e21, 1e-7, 12_345_678_901_234_567_000, '', () => embedded(), () => text(4)]);
 const node = (depth) => {
   const leaf = scalar();
   if (depth === 0 || chance(0.4)) {
@@ -241,9 +382,33 @@ const jsonLine = () => {
   return JSON.stringify(container, null, pick([0, 0, 1]));
 };
 const redactionLines = [
-  '/', '//', '/..', '/x..', '/...', '/a/.hidden', '/a/b.', '/a/b.jpg/', '/a/b.jpg"', '/a/b.toolongext', '/a/b.1234567',
-  '/a/b.12345678', '/: x', ' /a: b: c', 'x/y', '[]', '{}', '[', '{', '{"a":1}x', '[1,]', '["/a"]', '{"item":["a",{"item":"b","x":"c"}]}',
-  '{"a":1,"a":"/b"}', '{"a":1.0,"b":1E5,"c":-0,"d":123456789012345678901234567890}', ' {"item":"/a"}', '[[["/a.jpg"]]]',
+  '/',
+  '//',
+  '/..',
+  '/x..',
+  '/...',
+  '/a/.hidden',
+  '/a/b.',
+  '/a/b.jpg/',
+  '/a/b.jpg"',
+  '/a/b.toolongext',
+  '/a/b.1234567',
+  '/a/b.12345678',
+  '/: x',
+  ' /a: b: c',
+  'x/y',
+  '[]',
+  '{}',
+  '[',
+  '{',
+  '{"a":1}x',
+  '[1,]',
+  '["/a"]',
+  '{"item":["a",{"item":"b","x":"c"}]}',
+  '{"a":1,"a":"/b"}',
+  '{"a":1.0,"b":1E5,"c":-0,"d":123456789012345678901234567890}',
+  ' {"item":"/a"}',
+  '[[["/a.jpg"]]]',
   String.raw`{"a":"\u002fa\u002eb \ud83d\ude00"}`,
   ...Array.from({ length: 240 }, embedded),
   ...Array.from({ length: 240 }, jsonLine),
