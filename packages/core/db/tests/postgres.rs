@@ -16,8 +16,8 @@ use js_compat::{JsDate, JsValue, number_to_string};
 use serde_json::{Value, json};
 use support::{FixedClock, digest, fixture, list, param, placement, tag, text};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
-use tokio::sync::oneshot;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{Semaphore, oneshot};
 
 type Log = Arc<Mutex<Vec<Value>>>;
 
@@ -686,6 +686,92 @@ async fn a_pool_opens_at_most_ten_connections_and_queues_the_rest() {
     };
     tokio::time::timeout(Duration::from_secs(5), gone).await.unwrap();
     assert_eq!(db.query("select 1", &[]).await.unwrap_err().message(), "driver has already been destroyed");
+}
+
+/// Forwards as many connections as `open` has permits. The others wait before their first byte.
+async fn gated_server(options: &PostgresOptions, open: Arc<Semaphore>) -> u16 {
+    let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = server.local_addr().unwrap().port();
+    let target = (options.host.clone(), options.port);
+    tokio::spawn(async move {
+        while let Ok((mut client, _)) = server.accept().await {
+            let (open, target) = (open.clone(), target.clone());
+            tokio::spawn(async move {
+                open.acquire().await.unwrap().forget();
+                let mut upstream = TcpStream::connect(target).await.unwrap();
+                let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+            });
+        }
+    });
+    port
+}
+
+async fn gated_pool(max_connections: usize, log: &Log) -> (Db, Arc<Semaphore>) {
+    let base = options("main", log);
+    let open = Arc::new(Semaphore::new(1));
+    let port = gated_server(&base, open.clone()).await;
+    let host = "127.0.0.1".to_owned();
+    (Db::new(Postgres::new(PostgresOptions { host, port, max_connections, ..base })), open)
+}
+
+#[tokio::test]
+async fn a_freed_connection_goes_to_the_query_that_waits_longest() {
+    let log = Log::default();
+    let (db, _open) = gated_pool(10, &log).await;
+    db.query("select 0", &[]).await.unwrap();
+    let work = |id: u32| {
+        let db = &db;
+        async move {
+            db.query(&format!("select 'read {id}'"), &[]).await.unwrap();
+            db.query(&format!("select 'write {id}'"), &[]).await.unwrap();
+        }
+    };
+    let all = async { tokio::join!(work(1), work(2), work(3)) };
+    tokio::time::timeout(Duration::from_secs(5), all).await.unwrap();
+    let ran: Vec<_> = log.lock().unwrap().iter().map(|entry| text(&entry[1]).to_owned()).collect();
+    let expected = ["0", "'read 1'", "'read 2'", "'read 3'", "'write 1'", "'write 2'", "'write 3'"];
+    assert_eq!(ran, expected.map(|value| format!("select {value}")));
+}
+
+#[tokio::test]
+async fn an_abandoned_wait_passes_its_connection_on() {
+    let (db, open) = gated_pool(2, &Log::default()).await;
+    let session = db.dedicated().await.unwrap();
+    session.query("select 1", &[]).await.unwrap();
+    for _ in 0..3 {
+        assert!(tokio::time::timeout(Duration::from_millis(20), db.query("select 1", &[])).await.is_err());
+    }
+    open.add_permits(1);
+    tokio::time::timeout(Duration::from_secs(5), db.query("select 1", &[])).await.unwrap().unwrap();
+    session.release().await;
+}
+
+#[tokio::test]
+async fn a_waiting_query_gets_a_new_connection_when_the_only_one_is_lost() {
+    let base = options("main", &Log::default());
+    let db = Db::new(Postgres::new(PostgresOptions { max_connections: 1, ..base }));
+    let suicide = db.query("select pg_terminate_backend(pg_backend_pid())", &[]);
+    let both = async { tokio::join!(suicide, db.query("select 1", &[]), db.query("select 2", &[])) };
+    let (lost, second, third) = tokio::time::timeout(Duration::from_secs(5), both).await.unwrap();
+    assert!(lost.is_err());
+    assert_eq!((second.is_ok(), third.is_ok()), (true, true));
+}
+
+#[tokio::test]
+async fn closing_a_pool_serves_the_queries_that_wait() {
+    let base = options("main", &Log::default());
+    let postgres = Postgres::new(PostgresOptions { max_connections: 1, ..base });
+    let db = Db::new(postgres.clone());
+    let late = async {
+        tokio::task::yield_now().await;
+        db.query("select 3", &[]).await
+    };
+    let all = async {
+        tokio::join!(db.query("select pg_sleep(0.1)", &[]), db.query("select 2", &[]), postgres.close(), late)
+    };
+    let (first, second, (), late) = tokio::time::timeout(Duration::from_secs(5), all).await.unwrap();
+    assert_eq!((first.is_ok(), second.is_ok()), (true, true));
+    assert_eq!(late.unwrap_err().message(), "driver has already been destroyed");
 }
 
 #[tokio::test]

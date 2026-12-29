@@ -2,13 +2,12 @@ use std::borrow::Cow;
 use std::error::Error as StdError;
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 
 use bytes::BytesMut;
 use component::{Error, Result};
 use futures::TryStreamExt;
 use js_compat::{JsDate, JsValue, Zone, number_to_string, parse_date, stringify};
-use tokio::sync::OwnedSemaphorePermit;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_postgres::types::{Format, IsNull, Kind, ToSql, Type, to_sql_checked};
@@ -21,21 +20,9 @@ use crate::{Row, Rows, SqlParam};
 
 const MAX_PARAMETERS: usize = 65534;
 
-/// The place of a connection in its pool. The driver shares it, so an abandoned connection counts against the limit until
-/// the server has finished the query that is still running on it.
-#[derive(Clone, Default)]
-pub struct Occupancy(Arc<Mutex<Option<OwnedSemaphorePermit>>>);
-
-impl Occupancy {
-    pub fn hold(&self, permit: Option<OwnedSemaphorePermit>) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = permit;
-    }
-}
-
 pub struct Session {
     pub client: Client,
     pub driver: JoinHandle<()>,
-    pub occupancy: Occupancy,
     pub expires: Instant,
     pub address: Arc<Address>,
     pub broken: AtomicBool,

@@ -1,21 +1,23 @@
+use std::collections::VecDeque;
 use std::hash::{BuildHasher, RandomState};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use component::{Error, Result};
 use js_compat::{JsObject, JsValue, stringify};
 use tokio::net::TcpStream;
-use tokio::sync::{Mutex as FairMutex, OwnedSemaphorePermit, Semaphore};
+use tokio::runtime::Handle;
+use tokio::sync::{Mutex as FairMutex, OwnedSemaphorePermit, Semaphore, oneshot};
 use tokio::time::Instant;
 use tokio_postgres::config::SslMode;
 use tokio_postgres::error::DbError;
 use tokio_postgres::tls::NoTlsStream;
-use tokio_postgres::{AsyncMessage, Config, NoTls};
+use tokio_postgres::{AsyncMessage, Client, Config, NoTls};
 
 use super::error::{Address, from_connect, from_server, io_error};
-use super::session::{Occupancy, Session};
+use super::session::Session;
 use super::statements::Statements;
 use crate::{Connection, Database, Rows, SqlParam, Transaction};
 
@@ -110,9 +112,42 @@ struct Pool {
     address: Arc<Address>,
     max_connections: usize,
     lifetime: Duration,
-    permits: Arc<Semaphore>,
-    idle: Mutex<Vec<Session>>,
+    places: Arc<Semaphore>,
+    queue: Mutex<Queue>,
     observer: Arc<dyn Observer>,
+}
+
+/// Like in postgres.js the queries wait in one line. Whichever connection is ready first, new or freed, goes to the query
+/// that has waited longest, so a caller never overtakes the ones that wait while connections open.
+#[derive(Default)]
+struct Queue {
+    idle: VecDeque<Session>,
+    waiting: VecDeque<Waiter>,
+    last_waiter: u64,
+    is_closing: bool,
+}
+
+struct Waiter {
+    id: u64,
+    outcome: oneshot::Sender<Result<Lease>>,
+}
+
+impl Queue {
+    fn take_idle(&mut self) -> Option<Session> {
+        std::iter::from_fn(|| self.idle.pop_front()).find(Session::reusable)
+    }
+
+    fn wait(&mut self) -> (u64, oneshot::Receiver<Result<Lease>>) {
+        let (outcome, lease) = oneshot::channel();
+        self.last_waiter += 1;
+        self.waiting.push_back(Waiter { id: self.last_waiter, outcome });
+        (self.last_waiter, lease)
+    }
+
+    fn first_waiting(&mut self) -> Option<&Waiter> {
+        self.waiting.retain(|waiter| !waiter.outcome.is_closed());
+        self.waiting.front()
+    }
 }
 
 impl Postgres {
@@ -130,40 +165,46 @@ impl Postgres {
             address: Arc::new(Address { host: options.host, port: options.port }),
             max_connections: options.max_connections,
             lifetime: random_lifetime(),
-            permits: Arc::new(Semaphore::new(options.max_connections)),
-            idle: Mutex::default(),
+            places: Arc::new(Semaphore::new(options.max_connections)),
+            queue: Mutex::default(),
             observer: options.observer,
         }))
     }
 
     pub async fn close(&self) {
-        let everything = u32::try_from(self.0.max_connections).unwrap_or(u32::MAX);
-        let _idle = self.0.permits.acquire_many(everything).await;
-        self.0.permits.close();
-        let sessions = std::mem::take(&mut *self.0.idle());
-        for Session { client, driver, .. } in sessions {
+        let idle = {
+            let mut queue = self.0.queue();
+            queue.is_closing = true;
+            std::mem::take(&mut queue.idle)
+        };
+        for Session { client, driver, .. } in idle {
             drop(client);
             let _ = driver.await;
         }
+        let everything = u32::try_from(self.0.max_connections).unwrap_or(u32::MAX);
+        let _places = self.0.places.acquire_many(everything).await;
+        self.0.places.close();
+        self.0.queue().waiting.clear();
     }
 
     async fn lease(&self) -> Result<Lease> {
-        let permit = self.0.permits.clone().acquire_owned().await;
-        let permit = permit.map_err(|_| Error::plain("driver has already been destroyed"))?;
-        let pooled = self.0.take_idle();
-        let session = match pooled {
-            Some(session) => session,
-            None => self.0.connect().await?,
+        let (id, lease) = {
+            let mut queue = self.0.queue();
+            if queue.is_closing {
+                return Err(destroyed());
+            }
+            if let Some(session) = queue.take_idle() {
+                return Ok(Lease::new(session, self.0.clone()));
+            }
+            queue.wait()
         };
-        Ok(Lease {
-            session: Some(session),
-            pool: self.0.clone(),
-            turn: FairMutex::default(),
-            running: AtomicUsize::new(0),
-            stateless: AtomicBool::new(true),
-            permit: Some(permit),
-        })
+        self.0.open_for(id);
+        lease.await.unwrap_or_else(|_| Err(destroyed()))
     }
+}
+
+fn destroyed() -> Error {
+    Error::plain("driver has already been destroyed")
 }
 
 fn random_lifetime() -> Duration {
@@ -171,50 +212,102 @@ fn random_lifetime() -> Duration {
 }
 
 impl Pool {
-    fn idle(&self) -> std::sync::MutexGuard<'_, Vec<Session>> {
-        self.idle.lock().unwrap_or_else(PoisonError::into_inner)
+    fn queue(&self) -> MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn take_idle(&self) -> Option<Session> {
-        let mut idle = self.idle();
-        std::iter::from_fn(|| idle.pop()).find(Session::reusable)
+    fn open_for(self: &Arc<Self>, waiter: u64) {
+        let (Ok(permit), Ok(runtime)) = (self.places.clone().try_acquire_owned(), Handle::try_current()) else {
+            return;
+        };
+        let place = Place { pool: Arc::downgrade(self), permit: Some(permit) };
+        let pool = self.clone();
+        runtime.spawn(async move {
+            match pool.connect().await {
+                Ok(opened) => pool.release(pool.start(opened, place)),
+                Err(error) => pool.refuse(waiter, error),
+            }
+        });
+    }
+
+    fn refuse(&self, id: u64, error: Error) {
+        let mut queue = self.queue();
+        let position = queue.waiting.iter().position(|waiter| waiter.id == id);
+        if let Some(waiter) = position.and_then(|position| queue.waiting.remove(position)) {
+            let _ = waiter.outcome.send(Err(error));
+        }
+    }
+
+    fn release(self: &Arc<Self>, session: Session) {
+        let mut queue = self.queue();
+        if queue.first_waiting().is_some()
+            && let Some(waiter) = queue.waiting.pop_front()
+        {
+            drop(queue);
+            let _ = waiter.outcome.send(Ok(Lease::new(session, self.clone())));
+        } else if !queue.is_closing {
+            queue.idle.push_back(session);
+        }
     }
 
     /// postgres.js connects again, without a limit, when the server hangs up before it is ready.
-    async fn connect(&self) -> Result<Session> {
+    async fn connect(&self) -> Result<Opened> {
         loop {
             let opening = tokio::time::timeout(CONNECT_TIMEOUT, self.open()).await;
-            if let Some(session) = opening.unwrap_or_else(|_| Err(self.address.timed_out()))? {
-                return Ok(session);
+            if let Some(opened) = opening.unwrap_or_else(|_| Err(self.address.timed_out()))? {
+                return Ok(opened);
             }
         }
     }
 
-    async fn open(&self) -> Result<Option<Session>> {
+    async fn open(&self) -> Result<Option<Opened>> {
         let socket = host::net::connect(&self.address.host, self.address.port).await?;
-        let (client, connection) = match self.config.connect_raw(socket, NoTls).await {
-            Ok(connected) => connected,
-            Err(error) if error.is_closed() => return Ok(None),
-            Err(error) => return Err(from_connect(&error, &self.address)),
-        };
-        let occupancy = Occupancy::default();
+        match self.config.connect_raw(socket, NoTls).await {
+            Ok(opened) => Ok(Some(opened)),
+            Err(error) if error.is_closed() => Ok(None),
+            Err(error) => Err(from_connect(&error, &self.address)),
+        }
+    }
+
+    fn start(&self, (client, connection): Opened, place: Place) -> Session {
         let lost = Arc::new(OnceLock::new());
         let driver = Driver {
             observer: self.observer.clone(),
             address: self.address.clone(),
             lost: lost.clone(),
-            _occupancy: occupancy.clone(),
+            _place: place,
         };
-        Ok(Some(Session {
+        Session {
             client,
             driver: tokio::spawn(driver.run(connection)),
-            occupancy,
             expires: Instant::now() + self.lifetime,
             address: self.address.clone(),
             broken: AtomicBool::new(false),
             lost,
             statements: Statements::default(),
-        }))
+        }
+    }
+}
+
+type Opened = (Client, tokio_postgres::Connection<TcpStream, NoTlsStream>);
+
+/// The place of a connection in its pool. The driver keeps it, so an abandoned connection counts against the limit until
+/// the server has finished the query that is still running on it. The free place goes to a query that still waits.
+struct Place {
+    pool: Weak<Pool>,
+    permit: Option<OwnedSemaphorePermit>,
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        drop(self.permit.take());
+        let Some(pool) = self.pool.upgrade() else {
+            return;
+        };
+        let waiting = pool.queue().first_waiting().map(|waiter| waiter.id);
+        if let Some(id) = waiting {
+            pool.open_for(id);
+        }
     }
 }
 
@@ -222,7 +315,7 @@ struct Driver {
     observer: Arc<dyn Observer>,
     address: Arc<Address>,
     lost: Arc<OnceLock<Error>>,
-    _occupancy: Occupancy,
+    _place: Place,
 }
 
 impl Driver {
@@ -256,10 +349,19 @@ struct Lease {
     turn: FairMutex<()>,
     running: AtomicUsize,
     stateless: AtomicBool,
-    permit: Option<OwnedSemaphorePermit>,
 }
 
 impl Lease {
+    fn new(session: Session, pool: Arc<Pool>) -> Self {
+        Self {
+            session: Some(session),
+            pool,
+            turn: FairMutex::default(),
+            running: AtomicUsize::new(0),
+            stateless: AtomicBool::new(true),
+        }
+    }
+
     async fn query(&self, sql: &str, params: &[SqlParam]) -> Result<Rows> {
         let session = self.session.as_ref().ok_or_else(|| Error::plain("connection already released"))?;
         let started = Instant::now();
@@ -284,13 +386,8 @@ impl Lease {
 impl Drop for Lease {
     fn drop(&mut self) {
         let reusable = *self.running.get_mut() == 0 && *self.stateless.get_mut();
-        let Some(session) = self.session.take() else {
-            return;
-        };
-        if reusable && session.reusable() {
-            self.pool.idle().push(session);
-        } else {
-            session.occupancy.hold(self.permit.take());
+        if let Some(session) = self.session.take().filter(|session| reusable && session.reusable()) {
+            self.pool.release(session);
         }
     }
 }
