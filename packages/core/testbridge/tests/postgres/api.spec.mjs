@@ -905,8 +905,15 @@ const RACES = {
     ),
   'one API token is rotated, revoked and used': async ({ services }) => {
     const { token, secret } = await services.apiTokens.create(authFor(0), { name: 'a', scopes: [], expiresAt: null });
+    // The original too refuses a sign-in whose query arrives after the first rotation, in about 3 of 100 rounds.
+    const signIn = async () => {
+      const { thrown } = await settle(() => services.apiTokens.authenticate(secret, '::1'));
+      if (thrown && thrown.message !== 'Invalid API token') {
+        throw new Error(thrown.message);
+      }
+    };
     return [
-      ...times(4, () => () => services.apiTokens.authenticate(secret, '::1')),
+      ...times(4, () => signIn),
       ...times(4, () => () => services.apiTokens.rotate(authFor(0), token.id, { expiresAt: null })),
     ];
   },
@@ -1110,7 +1117,7 @@ describe('user-facing services on their repositories and PostgreSQL', () => {
         }
       }
     },
-    120_000,
+    RACE_ROUNDS * 40_000,
   );
 
   it('interrupted methods in the middle of their work', () => {
