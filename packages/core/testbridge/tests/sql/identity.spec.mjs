@@ -769,11 +769,13 @@ compareRepositories({
 
 const overrides = { announcement: 'Hi', nested: { list: [1, 'two', null] } };
 const setting = { scope: 'global', value: overrides, updatedAt: at };
+const anyValue = [[], 'text', 1.5, false, null].map((value) => [{ ...setting, value }]);
 
 compareRepositories({
   Original: OriginalSettings,
   Ported: SettingsRepository,
   rows: [setting, { ...setting, scope: 'connection:restic', value: {} }],
+  answers: Object.fromEntries(['list', 'getAll', 'get'].map((method) => [method, anyValue])),
   cases: {
     list: [[]],
     getAll: [[]],

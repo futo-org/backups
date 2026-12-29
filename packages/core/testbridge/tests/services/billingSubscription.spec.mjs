@@ -21,7 +21,7 @@ const scenario = (random, { mock }) => {
   const failing = next() < 0.4;
   const isEnabled = next() < 0.95;
   const unlinked = next() < 0.3;
-  const existing = maybe(0.7, () => subscription({ inactiveReason: failing ? 'payment_failed' : null }));
+  const existing = maybe(0.7, () => subscription({ inactiveReason: pick([null, 'payment_failed']) }));
   const soon = [999, 1000, 1001].map((wait) => new Date(NOW + wait));
   const saved = (state) => ({ ...subscription(), ...state });
 

@@ -70,7 +70,9 @@ After the run, each spec file lists what was `redirected`, what JavaScript `call
    wrong `order by`; this suite does. Add its calls to `tests/postgres/`, which also compares constraint errors,
    stored rows and statements that escape their transaction. For a service, add a scenario to `tests/services/`:
    `compareServices` of `harness.mjs` calls every method with the same random mocks, and the one of `js/services.mjs`
-   runs scenarios that call several methods, with failing calls and a moving clock.
+   runs scenarios that call several methods, with failing calls and a moving clock. Add the calls to the program of
+   `tests/postgres/services.spec.mjs` too, which runs the services on their repositories and compares every table;
+   `SERVICE_PROGRAMS` sets how many random programs it tries.
    `js/randomRows.mjs` answers statements with random rows, and `js/capture.mjs` records what a class sends to an
    external server.
 

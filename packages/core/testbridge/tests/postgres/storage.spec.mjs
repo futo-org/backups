@@ -8,6 +8,7 @@ import { RepositoryMetricsRepository as OriginalMetrics } from '@oracle/reposito
 import { RepositoryMetricsHistoryRepository as OriginalHistory } from '@oracle/repositories/repositoryMetricsHistory.repository.ts';
 import { RepositoryScheduleRepository as OriginalSchedules } from '@oracle/repositories/repositorySchedule.repository.ts';
 import { SupportLogSessionRepository as OriginalSupportLogs } from '@oracle/repositories/supportLogSession.repository.ts';
+import { inspect } from 'node:util';
 import { BackupNotificationRepository } from 'src/repositories/backupNotification.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { ConnectionMetricsRepository } from 'src/repositories/connectionMetrics.repository.js';
@@ -350,7 +351,8 @@ const run = async (repositories, [call, parameters]) => {
     if (UNORDERED.has(call)) {
       return { value: value.map((row) => JSON.stringify(row)).sort() };
     }
-    return { value: withoutServerTime(Array.isArray(value) && value.some(isWriteResult) ? undefined : value) };
+    const seen = withoutServerTime(Array.isArray(value) && value.some(isWriteResult) ? undefined : value);
+    return { value: seen, shown: inspect(seen, { depth: Infinity }) };
   } catch (error) {
     const { node, line, ...fields } = error;
     return { error: { name: error.name, message: error.message, ...fields } };

@@ -94,16 +94,7 @@ const messagesOf = ({ outcome, log }) => {
  * messages that the scenarios must reach, so that a scenario which stops early does not pass for a comparison.
  * `inOrder` also compares the order of the keys, which clients see unless a DTO serializes the result.
  */
-export const compareServices = ({
-  Original,
-  Ported,
-  env,
-  rounds,
-  failures,
-  scenario,
-  sees = [],
-  inOrder = true,
-}) => {
+export const compareServices = ({ Original, Ported, env, rounds, failures, scenario, sees = [], inOrder = true }) => {
   describe(`${Original.name} calls, logs and answers like the original`, () => {
     const initial = { ...env };
     beforeAll(() => stopDate(NOW));

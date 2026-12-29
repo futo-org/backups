@@ -90,7 +90,7 @@ export const billingRows = (random) => {
   });
 
   const settings = {
-    BILLING_STARTS_AT: pick([null, new Date(0), new Date(NOW), new Date(NOW + 2000), recent(40), at(5)]),
+    BILLING_STARTS_AT: pick([null, new Date(0), new Date(NOW), new Date(NOW + integer(15) * 1000), recent(40), at(5)]),
     BILLING_MINIMUM_MEGABYTE_MONTHS: pick([0, 125_952, 500_000]),
     BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE: pick([null, null, 0, 300]),
     BILLING_MINIMUM_CHARGE: pick([0, 300, 4200]),

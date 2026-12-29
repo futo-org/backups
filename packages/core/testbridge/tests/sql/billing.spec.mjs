@@ -221,15 +221,15 @@ const entitlement = {
   id: 'e1',
   userId: 'u1',
   domain: null,
-  freeGigabytes: 10,
-  requiresSubscription: true,
-  keepMinimum: false,
   endsAt: later,
   revokedAt: null,
   revokedBy: null,
   reason: 'test',
   createdBy: 'staff',
   createdAt: at,
+  freeGigabytes: 10,
+  requiresSubscription: true,
+  keepMinimum: false,
 };
 
 const grant = {
@@ -336,20 +336,28 @@ const statement = {
   total: '-5',
   currency: 'usd',
   documentUrl: null,
-  paidAt: at,
-  paidAtCheckedAt: null,
   syncedAt: at,
   createdAt: at,
+  paidAt: at,
+  paidAtCheckedAt: null,
 };
 
 const event = { provider: 'stripe', providerEventId: 'evt_1', type: 'invoice.paid', occurredAt: at };
+const storedEvent = {
+  provider: 'stripe',
+  providerEventId: 'evt_1',
+  billingSubscriptionId: null,
+  type: 'invoice.paid',
+  occurredAt: at,
+  receivedAt: at,
+};
 
 compareRepositories({
   Original: OriginalSubscriptions,
   Ported: BillingSubscriptionRepository,
   rows: [subscription, { ...subscription, id: 's2', endedAt: later, inactiveReason: 'cancelled', status: 'inactive' }],
   rowsOf: {
-    getProviderEvent: [{ ...event, billingSubscriptionId: null, receivedAt: at }],
+    getProviderEvent: [storedEvent],
     getSubscriptionsToReconcile: [
       { ...subscription, userId: 'u1', providerCustomerId: 'cus_1' },
       { ...subscription, userId: null, providerCustomerId: 'cus_2' },
@@ -641,7 +649,7 @@ describe('billing repositories in cases one answer cannot reach', () => {
       [originalEntitlements.BillingEntitlementRepository, entitlements.BillingEntitlementRepository, 'getGrants'],
     ]) {
       const expected = await compareWith(Original, Ported, method, [[]], () => []);
-      expect(expected).toEqual({ statements: [], value: new Map() });
+      expect(expected).toEqual({ statements: [], value: new Map(), inOrder: 'Map(0) {}' });
     }
   });
 

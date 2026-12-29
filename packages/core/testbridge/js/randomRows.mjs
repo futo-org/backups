@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { inspect } from 'node:util';
 import { stopDate } from './clock.mjs';
 import { randomSource } from './random.mjs';
 import { recordingDatabase } from './recording.mjs';
@@ -91,6 +92,7 @@ export const compareRandomRows = ({ Original, Ported, scenarios, rounds = 300, .
         const actual = await observe(Ported, seed, scenario, answers);
         try {
           expect(actual).toStrictEqual(expected);
+          expect(inspect(actual.value, { depth: Infinity })).toBe(inspect(expected.value, { depth: Infinity }));
         } catch (error) {
           error.message = `seed ${seed}: ${error.message}`;
           throw error;

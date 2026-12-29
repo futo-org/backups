@@ -37,7 +37,7 @@ const withNamedUuids = (outcome, given) => {
   return rename(outcome);
 };
 
-// Every statement takes a second, so that reading the clock on the other side of a statement shows.
+// Clients see the order of the keys, which `toStrictEqual` ignores. Every statement takes a second, so that reading the clock on the other side of a statement shows.
 export const observe = async (Repository, method, parameters, answer) => {
   jest.setSystemTime(START);
   const given = [written(parameters)];
@@ -61,7 +61,8 @@ export const observe = async (Repository, method, parameters, answer) => {
     ];
   }
   const statements = log.map((entry) => (typeof entry === 'string' ? entry : entry.slice(0, 2)));
-  return withNamedUuids({ statements, ...outcome }, given.join('\n'));
+  const seen = withNamedUuids({ statements, ...outcome }, given.join('\n'));
+  return { ...seen, inOrder: written(seen.value) };
 };
 
 export const fakeClock = () => {
