@@ -70,13 +70,19 @@ pub struct ParsedEnv {
 
 impl ParsedEnv {
     pub fn load(role: Role, process: Arc<dyn EnvSource>) -> Result<Self> {
-        let mut settings = read(&[env_schema()], &*process)?;
-        settings.extend(match role {
-            Role::Api => read(&api::schemas(), &*process)?,
-            Role::Admin => read(&admin::schemas(), &*process)?,
-            Role::Worker => read(&[worker::schema()], &*process)?,
+        let mut shared = Self::load_shared(process)?;
+        let process = &*shared.process;
+        shared.settings.extend(match role {
+            Role::Api => read(&api::schemas(), process)?,
+            Role::Admin => read(&admin::schemas(), process)?,
+            Role::Worker => read(&[worker::schema()], process)?,
         });
-        Ok(Self { settings, process })
+        Ok(shared)
+    }
+
+    /// Only the settings of `env.ts`, for a command.
+    pub fn load_shared(process: Arc<dyn EnvSource>) -> Result<Self> {
+        Ok(Self { settings: read(&[env_schema()], &*process)?, process })
     }
 }
 

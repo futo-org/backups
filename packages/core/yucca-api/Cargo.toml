@@ -16,6 +16,8 @@ emails.workspace = true
 futures.workspace = true
 hex.workspace = true
 hmac = "0.13"
+host.workspace = true
+http.workspace = true
 http-server.workspace = true
 indexmap.workspace = true
 js-compat.workspace = true
@@ -27,5 +29,4 @@ telemetry.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
-host.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

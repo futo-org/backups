@@ -32,6 +32,7 @@ pub use request::Request;
 pub use route::{Failure, Next, Pipeline, Route, Stage, Unguarded};
 pub use router::PathPattern;
 use socket2::{Domain, Protocol, Socket, Type};
+pub use text::joined as joined_header;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;

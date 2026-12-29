@@ -81,6 +81,10 @@ impl ResponseHead {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub fn status(&self) -> u16 {
+        self.lock().status.as_u16()
+    }
+
     /// Panics when `status` is not between 100 and 999.
     pub fn set_status(&self, status: u16) {
         self.lock().status = StatusCode::from_u16(status).expect("a valid status code");

@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use component::{EnvSource, Error, Fields, Level, LogSink};
 use js_compat::{JsObject, JsValue};
@@ -14,6 +14,7 @@ use crate::now_millis;
 use crate::output::Output;
 
 const DEPTH: usize = 5;
+const UNCAUGHT_DEPTH: usize = 2;
 const LEVELS: [(&str, Level); 6] = [
     ("verbose", Level::Trace),
     ("debug", Level::Debug),
@@ -27,6 +28,7 @@ pub struct NestLogger {
     colors: bool,
     levels: Vec<Level>,
     local_time: LocalTime,
+    last_printed: Mutex<Option<i64>>,
     output: Arc<dyn Output>,
 }
 
@@ -36,8 +38,13 @@ impl NestLogger {
         let requested = raw(env, "NEST_LOG_LEVEL").unwrap_or_default();
         let levels = enabled_levels(&requested);
         let all = || LEVELS.iter().map(|(_, level)| *level).collect();
-        let logger =
-            Self { colors, levels: levels.clone().unwrap_or_else(all), local_time: LocalTime::from_env(env), output };
+        let logger = Self {
+            colors,
+            levels: levels.clone().unwrap_or_else(all),
+            local_time: LocalTime::from_env(env),
+            last_printed: Mutex::default(),
+            output,
+        };
         if levels.is_none() {
             logger.write(Level::Warn, Some("ConsoleLogger"), &format!("Invalid NEST_LOG_LEVEL value \"{requested}\". Expected a log level (\"warn\"), a comma-separated list (\"warn,error\") or a threshold (\">=warn\"). Every log level is enabled instead."));
         }
@@ -45,77 +52,46 @@ impl NestLogger {
     }
 
     pub fn write(&self, level: Level, context: Option<&str>, message: &str) {
-        self.print(level, context, &self.colorize(level, message), &Fields::new());
+        self.print(level, context, &self.colorize(level, message), "");
+    }
+
+    /// What Nest itself reports, with the time since the line before.
+    pub fn framework(&self, level: Level, context: &str, message: &str) {
+        let since = self.since_last_line(now_millis());
+        self.print(level, Some(context), &self.colorize(level, message), &since);
     }
 
     pub fn exception(&self, context: Option<&str>, error: &Error) {
-        self.print(Level::Error, context, &self.inspect_error(error, 0), &Fields::new());
+        self.print(Level::Error, context, &self.inspect(false).error(error, 0), "");
     }
 
     fn is_enabled(&self, level: Level) -> bool {
         self.levels.contains(&level) || self.levels.iter().max().is_some_and(|highest| level >= *highest)
     }
 
-    fn print(&self, level: Level, context: Option<&str>, message: &str, params: &Fields) {
+    fn print(&self, level: Level, context: Option<&str>, message: &str, suffix: &str) {
         if !self.is_enabled(level) {
             return;
         }
+        let now = now_millis();
+        *self.last_printed.lock().unwrap_or_else(PoisonError::into_inner) = Some(now);
         let process = self.colorize(level, &format!("[Nest] {}  - ", std::process::id()));
         let label = self.colorize(level, &format!("{:>7}", label(level).to_uppercase()));
         let context =
             context.filter(|context| !context.is_empty()).map(|context| self.yellow(&format!("[{context}] ")));
-        let params = if params.is_empty() {
-            String::new()
-        } else {
-            format!(" {}", self.inspect(true).format(&JsValue::Object(params.clone())))
-        };
-        let time = self.local_time.at(now_millis()).map(|time| time.format("%m/%d/%Y, %-I:%M:%S %p").to_string());
+        let time = self.local_time.at(now).map(|time| time.format("%m/%d/%Y, %-I:%M:%S %p").to_string());
         let time = time.unwrap_or_default();
-        let line = format!("{process}{time} {label} {}{message}{params}\n", context.unwrap_or_default());
+        let line = format!("{process}{time} {label} {}{message}{suffix}\n", context.unwrap_or_default());
         if level >= Level::Error { self.output.stderr(&line) } else { self.output.stdout(&line) }
+    }
+
+    fn since_last_line(&self, now: i64) -> String {
+        let last = *self.last_printed.lock().unwrap_or_else(PoisonError::into_inner);
+        last.map(|last| self.yellow(&format!(" +{}ms", now - last))).unwrap_or_default()
     }
 
     fn inspect(&self, compact: bool) -> Inspect {
         Inspect { colors: self.colors, compact, depth: DEPTH }
-    }
-
-    fn inspect_error(&self, error: &Error, indent: usize) -> String {
-        let stack = stack(error);
-        let inspect = self.inspect(false);
-        let mut entries = self.http_properties(error, indent + 2);
-        let mut assigned = assigned_properties(error);
-        for key in ["name", "message"] {
-            if assigned.get(key).and_then(JsValue::as_str).is_some_and(|value| stack.contains(value)) {
-                assigned.remove(key);
-            }
-        }
-        entries.extend(inspect.properties(&assigned, 0, indent));
-        if let Some(cause) = error.cause().filter(|_| error.http_body().is_none()) {
-            entries.push(format!("[cause]: {}", self.inspect_error(cause, indent + 2)));
-        }
-        if is_aggregate(error) {
-            let errors: Vec<_> = error.errors().iter().map(|error| self.inspect_error(error, indent + 4)).collect();
-            let errors = if errors.is_empty() { "[]".to_owned() } else { inspect.block(errors, "[", "]", indent + 2) };
-            entries.push(format!("[errors]: {errors}"));
-        }
-        let heading = inspect_heading(error, &stack).replace('\n', &format!("\n{}", " ".repeat(indent)));
-        if entries.is_empty() { heading } else { inspect.block(entries, &format!("{heading} {{"), "}", indent) }
-    }
-
-    fn http_properties(&self, error: &Error, indent: usize) -> Vec<String> {
-        let Some(http) = error.http_body() else { return Vec::new() };
-        let inspect = self.inspect(false);
-        let cause = |indent: usize| error.cause().map(|cause| self.inspect_error(cause, indent));
-        let options = cause(indent + 2).map(|cause| vec![format!("cause: {cause}")]);
-        let options = options
-            .map_or_else(|| inspect.format(&http_options(error)), |options| inspect.block(options, "{", "}", indent));
-        let undefined = || inspect.format(&JsValue::Undefined);
-        let response = JsObject::new().with("response", http.body.clone()).with("status", http.status);
-        let mut entries = inspect.properties(&response, 0, indent - 2);
-        entries.push(format!("options: {options}"));
-        entries.push(format!("cause: {}", cause(indent).unwrap_or_else(undefined)));
-        entries.push(format!("errorCode: {}", undefined()));
-        entries
     }
 
     fn colorize(&self, level: Level, text: &str) -> String {
@@ -139,8 +115,57 @@ impl NestLogger {
 
 impl LogSink for NestLogger {
     fn log(&self, level: Level, context: Option<&str>, message: &str, fields: Fields) {
-        self.print(level, context, &self.colorize(level, message), &fields);
+        let suffix = if fields.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", self.inspect(true).format(&JsValue::Object(fields)))
+        };
+        self.print(level, context, &self.colorize(level, message), &suffix);
     }
+}
+
+impl Inspect {
+    fn error(self, error: &Error, indent: usize) -> String {
+        let stack = stack(error);
+        let mut entries = self.http_properties(error, indent + 2);
+        let mut assigned = assigned_properties(error);
+        for key in ["name", "message"] {
+            if assigned.get(key).and_then(JsValue::as_str).is_some_and(|value| stack.contains(value)) {
+                assigned.remove(key);
+            }
+        }
+        entries.extend(self.properties(&assigned, 0, indent));
+        if let Some(cause) = error.cause().filter(|_| error.http_body().is_none()) {
+            entries.push(format!("[cause]: {}", self.error(cause, indent + 2)));
+        }
+        if is_aggregate(error) {
+            let errors: Vec<_> = error.errors().iter().map(|error| self.error(error, indent + 4)).collect();
+            let errors = if errors.is_empty() { "[]".to_owned() } else { self.block(errors, "[", "]", indent + 2) };
+            entries.push(format!("[errors]: {errors}"));
+        }
+        let heading = inspect_heading(error, &stack).replace('\n', &format!("\n{}", " ".repeat(indent)));
+        if entries.is_empty() { heading } else { self.block(entries, &format!("{heading} {{"), "}", indent) }
+    }
+
+    fn http_properties(self, error: &Error, indent: usize) -> Vec<String> {
+        let Some(http) = error.http_body() else { return Vec::new() };
+        let cause = |indent: usize| error.cause().map(|cause| self.error(cause, indent));
+        let options = cause(indent + 2).map(|cause| vec![format!("cause: {cause}")]);
+        let options =
+            options.map_or_else(|| self.format(&http_options(error)), |options| self.block(options, "{", "}", indent));
+        let undefined = || self.format(&JsValue::Undefined);
+        let response = JsObject::new().with("response", http.body.clone()).with("status", http.status);
+        let mut entries = self.properties(&response, 0, indent - 2);
+        entries.push(format!("options: {options}"));
+        entries.push(format!("cause: {}", cause(indent).unwrap_or_else(undefined)));
+        entries.push(format!("errorCode: {}", undefined()));
+        entries
+    }
+}
+
+/// `util.inspect(error)` without the stack frames, as Node prints an error that nothing caught.
+pub fn inspect_error(error: &Error) -> String {
+    Inspect { colors: false, compact: false, depth: UNCAUGHT_DEPTH }.error(error, 0)
 }
 
 fn inspect_heading<'a>(error: &Error, stack: &'a str) -> Cow<'a, str> {

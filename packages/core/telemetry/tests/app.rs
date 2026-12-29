@@ -63,7 +63,7 @@ impl Pipeline<()> for Role {
     async fn intercept(&self, route: &Route<()>, request: Request, next: Next<'_, ()>) -> Result<Reply> {
         let interceptor = LoggingInterceptor::new(self.ctx.clone(), wide_context(), &self.env);
         let intercepted =
-            interceptor.intercept(&wide_request(&request.method, &request.path, &request.headers), route.label);
+            interceptor.intercept(&wide_request(&request.method, &request.path, &request.headers), &route.label);
         let result = next.run(request).await;
         match &result {
             Ok(_) => intercepted.complete(route.status),

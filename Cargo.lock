@@ -2871,6 +2871,7 @@ dependencies = [
  "hex",
  "hmac",
  "host",
+ "http",
  "http-server",
  "indexmap",
  "js-compat",

@@ -25,7 +25,7 @@ pub use logger::Logger;
 pub use logger_repository::LoggerRepository;
 pub use metric_service::{Counter, Gauge, MetricOptions, MetricService};
 pub use metrics::{Instrument, MetricRegistry};
-pub use nest::NestLogger;
+pub use nest::{NestLogger, inspect_error};
 pub use output::{Output, StdOutput};
 pub use resource::hostname;
 pub use sdk::{StartError, Telemetry};

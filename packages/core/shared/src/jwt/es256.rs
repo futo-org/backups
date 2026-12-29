@@ -3,7 +3,7 @@ use aws_lc_rs::signature::{
     ECDSA_P256_SHA256_FIXED, ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair, ParsedPublicKey,
 };
 use component::{Error, Result};
-use js_compat::base64;
+use js_compat::{JsValue, base64};
 
 use super::{crypto_failure, jwt_error};
 
@@ -33,7 +33,14 @@ impl Es256Key {
 }
 
 fn undecodable() -> Error {
-    Error::plain("error:1E08010C:DECODER routines::unsupported").with_code("ERR_OSSL_UNSUPPORTED")
+    const MESSAGE: &str = "error:1E08010C:DECODER routines::unsupported";
+    const CODE: &str = "ERR_OSSL_UNSUPPORTED";
+    Error::plain(MESSAGE)
+        .with_code(CODE)
+        .with_field("opensslErrorStack", vec![JsValue::from(MESSAGE)])
+        .with_field("library", "DECODER routines")
+        .with_field("reason", "unsupported")
+        .with_field("code", CODE)
 }
 
 fn private_key_der(pem: &str) -> Option<Vec<u8>> {

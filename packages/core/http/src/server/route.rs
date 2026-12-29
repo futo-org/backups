@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -15,7 +16,7 @@ pub struct Route<T> {
     pub method: Method,
     pub pattern: PathPattern,
     /// `Controller.method`, as logs and metrics name it.
-    pub label: &'static str,
+    pub label: Cow<'static, str>,
     pub status: u16,
     pub headers: Vec<(HeaderName, HeaderValue)>,
     pub data: T,
@@ -24,7 +25,7 @@ pub struct Route<T> {
 
 impl<T> Route<T> {
     /// `pattern` is the full Express pattern, such as `/api/connections/:id`. Panics when it is not valid.
-    pub fn new<F, R>(method: Method, pattern: &str, label: &'static str, data: T, handler: F) -> Self
+    pub fn new<F, R>(method: Method, pattern: &str, label: impl Into<Cow<'static, str>>, data: T, handler: F) -> Self
     where
         F: Fn(Request) -> R + Send + Sync + 'static,
         R: Future<Output = Result<Reply>> + Send + 'static,
@@ -35,7 +36,7 @@ impl<T> Route<T> {
             handler: Arc::new(move |request| Box::pin(handler(request))),
             headers: Vec::new(),
             method,
-            label,
+            label: label.into(),
             data,
         }
     }

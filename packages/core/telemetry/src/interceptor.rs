@@ -44,6 +44,7 @@ pub(crate) fn record_request(ctx: &Ctx, handler: &str, method: &str, event: &JsO
     ctx.metrics.record(MetricKind::Counter, "api_request_count", description, 1.0, attributes);
 }
 
+#[derive(Clone)]
 pub struct LoggingInterceptor {
     ctx: Ctx,
     wide_context: WideContextRepository,
@@ -60,11 +61,11 @@ impl LoggingInterceptor {
         Self { ctx, wide_context, sample_rate }
     }
 
-    pub fn intercept(&self, request: &WideRequest<'_>, handler: &str) -> InterceptedRequest<'_> {
+    pub fn intercept(&self, request: &WideRequest<'_>, handler: &str) -> InterceptedRequest {
         let started = self.ctx.clock.now();
         let message = format!("{} {handler}", request.method);
         InterceptedRequest {
-            interceptor: self,
+            interceptor: self.clone(),
             started,
             handler: handler.to_owned(),
             method: request.method.to_owned(),
@@ -73,15 +74,15 @@ impl LoggingInterceptor {
     }
 }
 
-pub struct InterceptedRequest<'a> {
-    interceptor: &'a LoggingInterceptor,
+pub struct InterceptedRequest {
+    interceptor: LoggingInterceptor,
     started: JsDate,
     handler: String,
     method: String,
     event: JsObject,
 }
 
-impl InterceptedRequest<'_> {
+impl InterceptedRequest {
     pub fn next(&mut self, status_code: u16) {
         self.succeed(status_code);
         self.log_success(self.event.clone());

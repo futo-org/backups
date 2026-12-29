@@ -4,6 +4,9 @@ use js_compat::{JsObject, JsValue, to_number};
 const CAUSED_BY: &str = "\ncaused by: ";
 const DOM_EXCEPTION: &str = "DOMException";
 const NAMED_ON_CONSTRUCTION: [&str; 2] = ["PostgresError", "ZodError"];
+/// Errors of Node itself, whose stack names the code.
+const CODED_IN_STACK: [&str; 4] =
+    ["ERR_INVALID_CHAR", "ERR_PARSE_ARGS_INVALID_OPTION_VALUE", "ERR_PARSE_ARGS_UNKNOWN_OPTION", "ERR_SOCKET_BAD_PORT"];
 const DOM_EXCEPTION_CONSTANTS: [&str; 25] = [
     "INDEX_SIZE_ERR",
     "DOMSTRING_SIZE_ERR",
@@ -115,7 +118,10 @@ pub(crate) fn stack(error: &Error) -> String {
             None => name.to_owned(),
         },
         (name, "") => name.to_owned(),
-        (name, message) => format!("{name}: {message}"),
+        (name, message) => match error.code().filter(|code| CODED_IN_STACK.contains(code)) {
+            Some(code) => format!("{name} [{code}]: {message}"),
+            None => format!("{name}: {message}"),
+        },
     }
 }
 

@@ -9,6 +9,7 @@ pub mod database;
 pub mod email;
 pub mod entitlement;
 pub mod exceptions;
+pub mod files;
 pub mod invite_code;
 pub mod invite_token;
 pub mod js;
