@@ -41,6 +41,10 @@ impl Ctx {
 #[async_trait]
 pub trait Clock: Send + Sync {
     fn now(&self) -> JsDate;
+    /// `performance.now()`. Only a clock that nobody sets, such as that of a test, can keep this default.
+    fn monotonic(&self) -> f64 {
+        self.now().millis() as f64
+    }
     async fn sleep(&self, duration: Duration);
     fn interval(&self, period: Duration) -> Box<dyn Interval>;
     fn timeout_signal(&self, duration: Duration) -> AbortSignal;

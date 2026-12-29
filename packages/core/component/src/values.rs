@@ -111,6 +111,8 @@ impl<T: ToJs> ToJs for Maybe<T> {
 }
 
 impl<T: FromJs> FromJs for Maybe<T> {
+    const MAY_BE_MISSING: bool = true;
+
     fn from_js(value: JsValue) -> Result<Self> {
         match value {
             JsValue::Undefined => Ok(Self::Undefined),

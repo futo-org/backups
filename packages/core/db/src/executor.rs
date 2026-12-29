@@ -49,6 +49,14 @@ impl Rows {
         self.first().ok_or_else(|| Error::new("NoResultError", "no result").with_name("Error"))
     }
 
+    pub fn take_first<T: FromRow>(self) -> Result<Option<T>> {
+        self.first().map(T::from_row).transpose()
+    }
+
+    pub fn take_first_or_throw<T: FromRow>(self) -> Result<T> {
+        T::from_row(self.first_or_throw()?)
+    }
+
     pub fn collect<T: FromRow>(self) -> Result<Vec<T>> {
         self.rows.into_iter().map(T::from_row).collect()
     }

@@ -1,4 +1,4 @@
-use component::{Model, Rest, Row};
+use component::{Maybe, Model, Rest, Row};
 use js_compat::JsDate;
 
 #[derive(Clone, Debug, Model, Row)]
@@ -9,7 +9,7 @@ pub struct User {
     pub email: String,
     pub disabled: bool,
     pub created_at: JsDate,
-    pub deletion_requested_at: Option<JsDate>,
+    pub deletion_requested_at: Maybe<JsDate>,
     #[model(rest)]
     pub rest: Rest,
 }

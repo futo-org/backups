@@ -1,3 +1,4 @@
+use component::Model;
 use js_compat::JsObject;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -87,7 +88,7 @@ pub struct FeatureOverride<'a> {
     pub value: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Model, PartialEq, Eq)]
 pub struct TestingGroupScope {
     pub stage: Option<String>,
     pub flags: Vec<String>,

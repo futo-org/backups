@@ -73,6 +73,9 @@ Under the bridge SQL and `fetch` normally run in JavaScript. To cover what produ
 the name of a database in place of the Kysely instance: it then connects with the Rust client. While the environment
 has `TESTBRIDGE_NATIVE_HTTP`, requests go through `host::NativeHttp`.
 
+A repository that exposes its connection as `#[js(get)] pub fn db(&self) -> Db` can be registered before it is
+complete: its other methods run the TypeScript on that connection, and the report still calls them `missing`.
+
 Method options, `#[js(…)]`: `name = "…"`, `skip`, `static`, `get`, `set`, `observable` (an
 `AsyncIter` becomes an Observable), `null` (a `None` result is `null`, not `undefined`). On a
 parameter: `optional` (a trailing `None` is left out of the call), `null`. For an overloaded TypeScript method, give
@@ -95,7 +98,7 @@ Field options, `#[model(…)]`: `rename = "…"`, `optional` (`None` leaves the 
 - Add `#[model(rest)] rest: Rest` where TypeScript spreads a row. It carries the properties of a mock that
   Rust does not know. Use `rest.without(&["kind"])` for a field that is computed.
 - Rows from a database follow the production rule instead: a column the struct does not declare is
-  dropped, and a declared column the query did not return is an error.
+  dropped, and a declared column the query did not return is an error, unless its field is a `Maybe`.
 - An error thrown by JavaScript comes back as the same object until a `with_*` call changes it. A Rust error
   becomes the class named by `Error::class()`, looked up in Nest, Kysely and the `errors` entries of the
   manifest (files, or package names; `stripe#default.errors` looks inside an export). `Error::code()` holds string codes only; every other own property is in

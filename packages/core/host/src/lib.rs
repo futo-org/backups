@@ -19,7 +19,7 @@ pub use self::system_error::stream_error;
 
 pub fn ctx(log: Arc<dyn LogSink>, metrics: Arc<dyn Metrics>) -> Ctx {
     Ctx {
-        clock: Arc::new(NativeClock),
+        clock: Arc::new(NativeClock::default()),
         env: Arc::new(NativeEnv),
         http: Arc::new(NativeHttp::new()),
         log,

@@ -59,6 +59,10 @@ impl Clock for JsClock {
         }
     }
 
+    fn monotonic(&self) -> f64 {
+        World::current().ask("monotonic", &JsValue::Undefined).as_f64().unwrap_or(f64::NAN)
+    }
+
     async fn sleep(&self, duration: Duration) {
         let (id, mut fired, _) = World::current().subscribe("timer", &millis(duration));
         let _clear = ClearOnDrop { operation: "timer.clear", id };

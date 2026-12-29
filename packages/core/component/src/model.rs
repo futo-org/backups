@@ -28,6 +28,9 @@ pub trait ToJs {
 }
 
 pub trait FromJs: Sized {
+    /// Whether a query may leave the column out, which happens to `returning *` before the migration that adds it.
+    const MAY_BE_MISSING: bool = false;
+
     fn from_js(value: JsValue) -> Result<Self>;
 
     fn from_missing() -> Result<Self> {
@@ -104,7 +107,7 @@ pub fn field<T: FromJs>(object: &mut JsObject, name: &'static str, owner: &str, 
 }
 
 pub fn column<T: FromJs>(value: Option<JsValue>, name: &'static str, owner: &str) -> Result<T> {
-    if value.is_none() {
+    if value.is_none() && !T::MAY_BE_MISSING {
         return Err(Error::type_error(format!("{owner}: the query returned no column \"{name}\"")));
     }
     within(decode(value), owner, name)

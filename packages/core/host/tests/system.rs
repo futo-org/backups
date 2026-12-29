@@ -23,12 +23,12 @@ fn the_system_is_the_one_node_sees() {
 #[tokio::test]
 async fn timers_wait_a_millisecond_when_the_delay_is_none_or_too_long() {
     let started = std::time::Instant::now();
-    NativeClock.sleep(Duration::ZERO).await;
-    NativeClock.sleep(Duration::from_millis(1 << 31)).await;
-    let mut interval = NativeClock.interval(Duration::ZERO);
+    NativeClock::default().sleep(Duration::ZERO).await;
+    NativeClock::default().sleep(Duration::from_millis(1 << 31)).await;
+    let mut interval = NativeClock::default().interval(Duration::ZERO);
     interval.tick().await;
     interval.tick().await;
-    let signal = NativeClock.timeout_signal(Duration::from_millis(5));
+    let signal = NativeClock::default().timeout_signal(Duration::from_millis(5));
     signal.cancelled().await;
     assert_eq!(signal.reason().unwrap().name(), "TimeoutError");
     assert!((Duration::from_millis(9)..Duration::from_secs(2)).contains(&started.elapsed()));

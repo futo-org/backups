@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
+import { performance } from 'node:perf_hooks';
 import process from 'node:process';
 import {
   decode,
@@ -296,6 +297,7 @@ const operations = {
   },
   'signal.timeout': (_, delay) => JSON.stringify(encodeDeep(AbortSignal.timeout(JSON.parse(delay)))),
   now: () => JSON.stringify(encodeDeep(Date.now())),
+  monotonic: () => JSON.stringify(performance.now()),
   timer: (id, delay) => {
     const timer = setTimeout(() => {
       timers.delete(id);
@@ -537,6 +539,9 @@ export const component = (name, original) => {
     throw new Error(`The original module does not export ${name}`);
   }
   recordMissing(Class, Original);
+  if (Object.hasOwn(Class.prototype, 'db')) {
+    Object.setPrototypeOf(Class.prototype, Original.prototype);
+  }
   inheritMetadata(Class, Original);
   return Class;
 };

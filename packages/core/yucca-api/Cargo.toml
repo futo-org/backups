@@ -19,6 +19,11 @@ http-server.workspace = true
 indexmap.workspace = true
 js-compat.workspace = true
 libc = "0.2"
+lru = "0.18"
 sha2.workspace = true
 subtle = "2"
 tokio.workspace = true
+
+[dev-dependencies]
+host.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

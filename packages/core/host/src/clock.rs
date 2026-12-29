@@ -5,7 +5,15 @@ use component::{AbortSignal, Clock, Error, Interval};
 use js_compat::JsDate;
 use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep};
 
-pub struct NativeClock;
+pub struct NativeClock {
+    started: Instant,
+}
+
+impl Default for NativeClock {
+    fn default() -> Self {
+        Self { started: Instant::now() }
+    }
+}
 
 const LONGEST_MS: u128 = i32::MAX as u128;
 
@@ -25,6 +33,10 @@ impl Clock for NativeClock {
             Err(before) => -(before.duration().as_millis() as i64),
         };
         JsDate(millis)
+    }
+
+    fn monotonic(&self) -> f64 {
+        self.started.elapsed().as_secs_f64() * 1000.0
     }
 
     async fn sleep(&self, duration: Duration) {
