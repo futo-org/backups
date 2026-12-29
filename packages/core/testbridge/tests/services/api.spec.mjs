@@ -2,12 +2,14 @@ import { signUnsubscribeToken } from '@common/server/email';
 import { AnnouncementService as OriginalAnnouncements } from '@oracle/services/api/announcement.service.ts';
 import { isApiToken as original, ApiTokenService as OriginalApiTokens } from '@oracle/services/api/apiToken.service.ts';
 import { BackupNotificationService as OriginalNotifications } from '@oracle/services/api/backupNotification.service.ts';
+import { ConnectionService as OriginalConnections } from '@oracle/services/api/connection.service.ts';
 import { DiscordService as OriginalDiscord } from '@oracle/services/api/discord.service.ts';
 import { EmailPreferencesService as OriginalPreferences } from '@oracle/services/api/emailPreferences.service.ts';
 import { FamilyService as OriginalFamilies } from '@oracle/services/api/family.service.ts';
 import { MetaService as OriginalMeta } from '@oracle/services/api/meta.service.ts';
 import { MetricsService as OriginalMetrics } from '@oracle/services/api/metrics.service.ts';
 import { RepositoryService as OriginalRepositories } from '@oracle/services/api/repository.service.ts';
+import { SessionService as OriginalSessions } from '@oracle/services/api/session.service.ts';
 import { SupportLogService as OriginalSupportLogs } from '@oracle/services/api/supportLog.service.ts';
 import { TestingGroupService as OriginalTestingGroups } from '@oracle/services/api/testingGroup.service.ts';
 import { createHmac } from 'node:crypto';
@@ -16,12 +18,14 @@ import { env } from 'src/env.js';
 import { AnnouncementService } from 'src/services/api/announcement.service.js';
 import { ApiTokenService, isApiToken } from 'src/services/api/apiToken.service.js';
 import { BackupNotificationService } from 'src/services/api/backupNotification.service.js';
+import { ConnectionService } from 'src/services/api/connection.service.js';
 import { DiscordService } from 'src/services/api/discord.service.js';
 import { EmailPreferencesService } from 'src/services/api/emailPreferences.service.js';
 import { FamilyService } from 'src/services/api/family.service.js';
 import { MetaService } from 'src/services/api/meta.service.js';
 import { MetricsService } from 'src/services/api/metrics.service.js';
 import { RepositoryService } from 'src/services/api/repository.service.js';
+import { SessionService } from 'src/services/api/session.service.js';
 import { SupportLogService } from 'src/services/api/supportLog.service.js';
 import { TestingGroupService } from 'src/services/api/testingGroup.service.js';
 import { stopDate } from '../../js/clock.mjs';
@@ -30,6 +34,7 @@ import {
   COUNTS,
   DATES,
   EMAILS,
+  failing,
   IDS,
   immediate,
   logger,
@@ -294,6 +299,133 @@ describe('user-facing services', () => {
         updateConnection: ['No connection with id 1'],
         resetConnection: ['No connection with id 2'],
       },
+    },
+  );
+
+  compareServices(
+    'ConnectionService',
+    OriginalConnections,
+    ConnectionService,
+    (random, method) => {
+      const { pick, list, next } = random;
+      const auth = userOf(random);
+      const id = pick(IDS);
+      const types = () => pick(['immich', 'restic', 'restic']);
+      const connection = () => ({
+        id: next() < 0.6 ? id : pick(IDS),
+        userId: ownerFor(random, auth),
+        type: types(),
+        name: pick(TEXTS),
+        createdAt: pick(DATES),
+        lastSeenAt: pick([null, ...DATES]),
+        clientName: pick(TEXTS),
+      });
+      const total = () => pick([null, undefined, '0', '0', '0', ...COUNTS, 3]);
+      const counted = () => {
+        const { userId, clientName, ...row } = connection();
+        const totals = { sizeBytes: total(), objectCount: total(), billableBytes: total() };
+        return { ...row, repositoryCount: total(), sessionCount: total(), ...totals };
+      };
+      const repository = (owner) => ({
+        id: pick(IDS),
+        userId: owner,
+        worm: next() < 0.2,
+        name: pick(TEXTS),
+        siteCode: 's1',
+        storageClusterCode: 'c1',
+        connectionId: pick(['default', 'default', id, ...IDS]),
+      });
+      const ticket = {
+        id: pick(IDS),
+        token: 'token',
+        oidcState: 'state',
+        oidcCodeVerifier: 'verifier',
+        userId: auth.id,
+        repositoryId: null,
+        action: 'connection.delete',
+        validAt: pick([null, ...DATES]),
+        expiresAt: pick(DATES),
+        consumedAt: pick([null, ...DATES]),
+        createdAt: pick(DATES),
+        connectionId: id,
+      };
+      const deleted = list(3, () => repository(auth.id));
+      const repositoryIds = list(3, () => pick(IDS));
+      const missing = next() < 0.1 ? 1 : 0;
+      const refusal = pick(['23503', '23505', undefined]);
+      const { dependencies, delays } = unreliable(random, {
+        connections: {
+          getByUserWithRepositoryCounts: list(4, counted),
+          getById: next() < 0.95 ? connection() : undefined,
+          create: connection(),
+          update: connection(),
+          delete: next() < 0.3 ? failing(Object.assign(new Error('refused'), { code: refusal })) : undefined,
+          getOrCreateDefault: { ...connection(), id: 'default' },
+          getByUser: list(5, connection),
+          deleteWithRepositories(_, audit) {
+            return this.audits.write(audit(deleted));
+          },
+        },
+        repositories: {
+          getByIds: repositoryIds.slice(missing).map(() => repository(ownerFor(random, auth))),
+          reparent: undefined,
+        },
+      });
+      const parameters = {
+        list: [auth],
+        create: [auth, { type: types(), name: pick(TEXTS) }],
+        update: [auth, id, pick([{}, { name: undefined }, { name: 'é' }, { name: '' }])],
+        delete: [auth, id, next() < 0.4],
+        deleteWithRepositories: [ticket, id],
+        adopt: [auth, id, { repositoryIds }],
+      };
+      return { dependencies, others: { audits: { write: undefined } }, delays, parameters: parameters[method] };
+    },
+    {
+      startsAt: NOW,
+      serialized: ['list'],
+      reached: {
+        create: [/connection-restic/],
+        update: ['No connection with id 1', 'Unauthorized'],
+        delete: ['Connection is in use by a signed-in device; sign it out first', /repositor/, 'refused'],
+        deleteWithRepositories: ['No connection with id 1', /write-only/],
+        adopt: ['One or more repositories do not exist', 'Unauthorized', /belongs to a connection of another type/],
+      },
+    },
+  );
+
+  compareServices(
+    'SessionService',
+    OriginalSessions,
+    SessionService,
+    (random, method) => {
+      const { pick, list, next } = random;
+      const auth = userOf(random);
+      const id = pick(['session', 'session', ...IDS]);
+      const row = () => ({
+        id: pick(['session', ...IDS]),
+        kind: pick([null, 'web', 'device', 'other', '']),
+        createdAt: pick(DATES),
+        lastSeenAt: pick([null, ...DATES]),
+        lastSeenIp: pick([null, '', '::1']),
+        userAgent: pick([null, ...TEXTS]),
+        connectionId: pick([null, '', 'c', 'c', 'c']),
+        connectionName: pick([null, '', 'NAS', 'NAS', 'NAS']),
+        connectionType: pick([null, '', 'immich', 'restic', 'restic']),
+      });
+      const { dependencies, delays } = unreliable(random, {
+        sessions: {
+          getActivityByUser: list(5, row),
+          deleteOwned: next() < 0.7,
+          deleteOtherWebSessions: pick(NUMBERS),
+        },
+      });
+      const parameters = { list: [auth], revoke: [auth, id], revokeOtherWebSessions: [auth] };
+      return { dependencies, delays, parameters: parameters[method] };
+    },
+    {
+      startsAt: NOW,
+      reached: { revoke: ['Use logout to end the current session', 'No session with id 1'] },
     },
   );
 
@@ -741,6 +873,23 @@ describe('user-facing services', () => {
       },
     },
   );
+
+  it.each([OriginalMetrics, MetricsService])('answers a finished backup before its email is sent', async (Service) => {
+    const auth = { id: 'u', name: 'Ada', email: 'a@b.c', features: {} };
+    const instrument = { record: () => {}, add: () => {} };
+    const metricService = { getGauge: () => instrument, getCounter: () => instrument };
+    const started = Promise.withResolvers();
+    const notifyBackupEnd = (backup) => {
+      started.resolve(backup.status);
+      return new Promise(() => {});
+    };
+    const metrics = new Service(
+      ...[{}, { find: async () => ({ id: 'r', userId: 'u' }) }, { save: async () => {} }],
+      ...[{ recordOutcome: async () => null }, { clearOverdue: async () => false }, { notifyBackupEnd }, metricService],
+    );
+    await metrics.submitBackupEnd(auth, 'r', { durationMs: 1, status: 'failed' });
+    expect(await started.promise).toBe('failed');
+  });
 
   compareServices(
     'RepositoryService',

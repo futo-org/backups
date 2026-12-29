@@ -106,12 +106,17 @@ const observe = async (
   Service,
   method,
   { dependencies, others, delays, prepare, parameters },
-  { normalize, startsAt },
+  { normalize, startsAt, pace },
 ) => {
   const log = [];
   prepare?.();
   let now = startsAt;
-  const tick = () => startsAt !== undefined && jest.setSystemTime(now++);
+  const tick = () => {
+    if (startsAt !== undefined) {
+      jest.setSystemTime(now);
+      now += pace;
+    }
+  };
   tick();
   const mocks = {};
   for (const [name, answers] of Object.entries({ ...dependencies, ...others })) {
@@ -128,15 +133,17 @@ const observe = async (
  * Calls both classes with the same random mocks and arguments. An answer that is a function sees every mock as `this`,
  * also the `others`, which the constructor does not take. `parameters` can be a function of the mocks. `reached` lists
  * the messages and methods that the scenarios have to produce at least once, so that a comparison of nothing but early
- * failures does not pass. `constants` lists the methods that always give the same result. With `startsAt`, the clock
- * starts there and every call takes a millisecond, so that reading it on the other side of a call shows.
+ * failures does not pass. `constants` lists the methods that always give the same result, and `serialized` those whose answer
+ * gets the order of its keys from a DTO. With `startsAt`, the clock
+ * starts there and every call takes a millisecond in half of the scenarios, so that reading it on the other side of a
+ * call shows. It stands still in the others, which meet the exact limits.
  */
 export const compareServices = (
   name,
   Original,
   Ported,
   scenario,
-  { reached = [], constants = [], normalize = (seen) => seen, startsAt } = {},
+  { reached = [], constants = [], serialized = [], normalize = (seen) => seen, startsAt } = {},
 ) => {
   const methods = Object.getOwnPropertyNames(Ported.prototype).filter((method) => method !== 'constructor');
 
@@ -150,14 +157,17 @@ export const compareServices = (
       async (method) => {
         const [seen, outcomes] = [new Set(), new Set()];
         for (let seed = 0; seed < ROUNDS; seed++) {
+          const options = { normalize, startsAt, pace: seed % 2 };
           const [expected, actual] = [
-            await observe(Original, method, scenario(randomSource(seed), method), { normalize, startsAt }),
-            await observe(Ported, method, scenario(randomSource(seed), method), { normalize, startsAt }),
+            await observe(Original, method, scenario(randomSource(seed), method), options),
+            await observe(Ported, method, scenario(randomSource(seed), method), options),
           ];
           try {
             expect(actual.log).toEqual(expected.log);
             expect(actual.outcome).toStrictEqual(expected.outcome);
-            expect(JSON.stringify(actual.outcome)).toBe(JSON.stringify(expected.outcome));
+            if (!serialized.includes(method)) {
+              expect(JSON.stringify(actual.outcome)).toBe(JSON.stringify(expected.outcome));
+            }
           } catch (error) {
             error.message = `seed ${seed}: ${error.message}`;
             throw error;
