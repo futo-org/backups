@@ -12,9 +12,13 @@ const HIDDEN = new Set(['message', 'name', 'socket']);
 // zod does not make `issues` enumerable.
 const isHidden = (error, name) => HIDDEN.has(name) || (error.name === 'ZodError' && name === 'issues');
 
+// Nest keeps the second argument of its constructor there, which is {} for `new NotFoundException('…')`.
+const isDefaultOption = (error, name) =>
+  name === 'options' && error.getResponse && Object.keys(error[name]).length === 0;
+
 const visibleFields = (error) => {
   const names = new Set([...Object.keys(error), 'cause', 'code'].filter((name) => !isHidden(error, name)));
-  return [...names].filter((name) => error[name] !== undefined).sort();
+  return [...names].filter((name) => error[name] !== undefined && !isDefaultOption(error, name)).sort();
 };
 
 const classOf = ({ constructor }) => (AMBIGUOUS.has(constructor.name) ? constructor.name : constructor);

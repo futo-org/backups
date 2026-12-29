@@ -29,8 +29,9 @@ node packages/core/testbridge/js/run.mjs --package packages/core/testbridge/test
 | `--no-build` | reuse the last addon |
 
 Other arguments go to Jest as path patterns. The yucca-api suites need the environment of
-`packages/yucca-api/.mise/tasks/env`. Integration requests go to `::1` (`js/loopback.cjs`), because another
-program can own the same port on `127.0.0.1` and answer in place of the test server. `ORACLE_ROOT` names the checkout that holds the original
+`packages/yucca-api/.mise/tasks/env`. Integration servers only get ports that are free on `127.0.0.1` and `::1`, and
+requests go to `::1` (`js/loopback.cjs`), because another program can own the same port and answer in place of the
+test server. `ORACLE_ROOT` names the checkout that holds the original
 sources (default: this repository); it needs its `node_modules`.
 
 After the run, each spec file lists what was `redirected`, what JavaScript `called`, and what is
@@ -59,31 +60,44 @@ After the run, each spec file lists what was `redirected`, what JavaScript `call
    `new` takes the arguments of the TypeScript constructor in the same order; a `Ctx` parameter
    is injected. Methods are matched by camelCase name. `self.list()` honours spies like
    `this.list()`, so call public methods through `self`.
-2. Add its path to `components!` in `src/registry.rs`. Module functions carry `#[js_function]` and
+2. Add its path to `components!` in `src/registry.rs`; a class that shares its name with one of another role goes there,
+   and in the manifest, as `"admin.SessionService"`. Module functions carry `#[js_function]` and
    go in `modules!` as `"name" => path => [function],`. A function that is generic in Rust gets an
    adapter in `src/registry/adapters.rs`.
 3. Add `"src/….ts": "ClassName"` to `redirects` in `js/manifest.json` (an array for several).
 4. Run its spec, then break the Rust on purpose and check that the spec fails.
 5. For a repository, add a spec with a case per method to `tests/sql/`. The original specs do not notice a
    wrong `order by`; this suite does. Add its calls to `tests/postgres/`, which also compares constraint errors,
-   stored rows and statements that escape their transaction. For a service, add a scenario to `tests/services/`.
+   stored rows and statements that escape their transaction. For a service, add a scenario to `tests/services/`: `compareServices` of `harness.mjs` calls every method of both classes
+   with the same random mocks and compares calls, their overlap, results and errors.
    `js/randomRows.mjs` answers statements with random rows, and `js/capture.mjs` records what a class sends to an
    external server.
 
 Under the bridge SQL and `fetch` normally run in JavaScript. To cover what production uses instead, give a repository
 the name of a database in place of the Kysely instance: it then connects with the Rust client. While the environment
-has `TESTBRIDGE_NATIVE_HTTP`, requests go through `host::NativeHttp`.
+has `TESTBRIDGE_NATIVE_HTTP`, requests go through `host::NativeHttp`, which then refuses every host but this machine.
 
 Method options, `#[js(…)]`: `name = "…"`, `skip`, `static`, `get`, `set`, `observable` (an
 `AsyncIter` becomes an Observable), `null` (a `None` result is `null`, not `undefined`). On a
-parameter: `optional` (a trailing `None` is left out of the call), `null`. For an overloaded TypeScript method, give
+parameter: `optional` (a trailing `None`, or an object of options without any, is left out of the call), `null`. For an overloaded TypeScript method, give
 several Rust methods the same `name`; a call from JavaScript picks the one with that number of parameters.
 
 A spec that needs a fixed date calls `stopDate` of `js/clock.mjs`: Jest ignores `toFake`, and faking every timer
 stops the database and HTTP clients.
 
 Field options, `#[model(…)]`: `rename = "…"`, `optional` (`None` leaves the key out), `undefined`
-(`None` is `undefined`), `rest`. On the type: `rename_all`, `tag`, `bridge` (only exists in tests).
+(`None` is `undefined`), `rest`, `flatten` (the fields of another model, `{ ...row, status }`). On the type: `rename_all`, `tag`, `bridge` (only exists in tests).
+
+## Port a DTO
+
+`#[derive(Model, Zod)]` on a struct with the name of the TypeScript class gives `T::schema()` and, through `ZodDto`,
+`T::validate(body)`, `value.serialize()` and `T::dto()` for the OpenAPI document. Fields take the schema of their type;
+`#[zod(.min(1))]` continues it, `#[zod(uuid())]` replaces it and `#[zod(skip)]` leaves the field out. On the type:
+`unnamed`, `id = "…"`, `strict`, `codec` and `schema = …`. `T::dto()` also serializes a row that is not a `T`, which
+drops the columns the DTO does not have, as `ZodSerializerDto` does.
+
+Add the class to `dtos!` in `src/registry/dtos.rs`. `packages/core/yucca-api/tests/bridge/dto.spec.mjs` then compares
+validation, serialization, error bodies and the OpenAPI document with zod for random and hostile input.
 
 ## Codec rules
 
@@ -107,6 +121,8 @@ Field options, `#[model(…)]`: `rename = "…"`, `optional` (`None` leaves the 
 
 ## Limits
 
+- A spy on the prototype of a class that is registered under a longer name, such as `admin.SessionService`, does not reach
+  Rust. Spy on the instance.
 - A missing number formats as `NaN`, and a missing boolean, integer or enum looks like `false`, `0` or
   the first variant. Use `Option` or `Rest` where a spec depends on it.
 - The `sql` suite tells a number from the same number as text, so bind what the TypeScript binds.

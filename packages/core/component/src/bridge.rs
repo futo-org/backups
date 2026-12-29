@@ -273,6 +273,16 @@ impl Outgoing {
         self
     }
 
+    pub fn omittable_options(mut self, value: &impl ToJs) -> Self {
+        let options = value.to_js();
+        let is_empty = options.as_object().is_some_and(JsObject::is_empty);
+        self.values.push(options);
+        if !is_empty {
+            self.required = self.values.len();
+        }
+        self
+    }
+
     pub fn finish(mut self) -> Vec<JsValue> {
         self.values.truncate(self.required);
         self.values

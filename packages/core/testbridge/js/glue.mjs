@@ -18,6 +18,7 @@ import {
   registerErrors,
   setAbortHandler,
 } from './codec.mjs';
+import { exportedName } from './names.mjs';
 
 export { registerErrors };
 
@@ -483,14 +484,15 @@ const componentClass = (name) => {
   let Class = classes.get(name);
   if (!Class) {
     const { members } = tables.classes[name];
+    const className = exportedName(name);
     Class = {
-      [name]: class {
+      [className]: class {
         constructor(...dependencies) {
           const encoded = JSON.stringify(dependencies.map((dependency) => encodeShallow(dependency)));
           receive(native.construct(world, refOf(this), name, encoded));
         }
       },
-    }[name];
+    }[className];
     for (const [index, member] of members.entries()) {
       const target = member.static ? Class : Class.prototype;
       defineMember(target, name, index, members, member.static ? () => 0 : (instance) => refOf(instance));
@@ -520,25 +522,25 @@ const inheritMetadata = (Class, Original) => {
   }
 };
 
-const recordMissing = (Class, Original) => {
+const recordMissing = (name, Class, Original) => {
   const isMissing = (from, to) => (name) => !Object.hasOwn(to, name) && typeof from[name] === 'function';
   const statics = Object.getOwnPropertyNames(Original).filter(isMissing(Original, Class));
   const methods = Object.entries(Object.getOwnPropertyDescriptors(Original.prototype))
     .filter(([name]) => !Object.hasOwn(Class.prototype, name))
     .map(([name]) => name);
-  for (const name of [...statics, ...methods]) {
-    record('missing', `${Class.name}.${name}`);
+  for (const member of [...statics, ...methods]) {
+    record('missing', `${name}.${member}`);
   }
 };
 
 export const component = (name, original) => {
   record('redirected', name);
   const Class = componentClass(name);
-  const Original = original[name];
+  const Original = original[exportedName(name)];
   if (typeof Original !== 'function') {
-    throw new Error(`The original module does not export ${name}`);
+    throw new Error(`The original module does not export ${exportedName(name)}`);
   }
-  recordMissing(Class, Original);
+  recordMissing(name, Class, Original);
   inheritMetadata(Class, Original);
   return Class;
 };

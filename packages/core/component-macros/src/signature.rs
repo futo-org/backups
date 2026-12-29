@@ -116,6 +116,7 @@ impl Parameter {
                 let is_option = matches!(passed, Passed::OptionDeref | Passed::OptionRef) || is_option_text(owned);
                 match (is_option, self.options.optional) {
                     (true, true) => quote!(.omittable(&#name)),
+                    (false, true) => quote!(.omittable_options(&#name)),
                     (true, false) if !self.options.null => quote!(.option(&#name)),
                     _ => quote!(.argument(&#name)),
                 }

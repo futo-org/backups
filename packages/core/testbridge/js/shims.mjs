@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { exportedName } from './names.mjs';
 
 const namesOf = (redirect) => (Array.isArray(redirect) ? redirect : [redirect]);
 
 const redirectedExports = (name, tables) => {
   if (tables.classes[name]) {
-    return [`export const ${name} = component('${name}', original);`];
+    return [`export const ${exportedName(name)} = component('${name}', original);`];
   }
   if (tables.modules[name]) {
     const functions = tables.modules[name].map((member) => member.name);

@@ -1,4 +1,4 @@
-use component::{JsSet, Model, Result, component};
+use component::{JsSet, Maybe, Model, Result, component};
 use db::{Db, Sql};
 use js_compat::utf16::to_lower_case;
 
@@ -56,14 +56,14 @@ impl EmailSuppressionRepository {
         email: &str,
         reason: EmailSuppressionReason,
         source: &str,
-        #[js(optional)] detail: Option<&str>,
+        detail: Maybe<String>,
     ) -> Result<EmailSuppression> {
         const INSERT: &str = "insert into \"emailSuppressions\" (\"email\", \"reason\", \"source\", \"detail\") \
              values ($1, $2, $3, $4) on conflict (\"email\", \"reason\") do nothing";
         const SELECT: &str = "select * from \"emailSuppressions\" where \"email\" = $1 and \"reason\" = $2";
         let email = to_lower_case(email);
         let reason = reason.as_str();
-        self.db.query(INSERT, &[(&email).into(), reason.into(), source.into(), detail.into()]).await?;
+        self.db.query(INSERT, &[(&email).into(), reason.into(), source.into(), detail.value().into()]).await?;
         let suppression = self.db.query(SELECT, &[email.into(), reason.into()]).await?;
         suppression.take_first_or_throw()
     }

@@ -12,6 +12,7 @@ backups-shared.workspace = true
 bytes.workspace = true
 component.workspace = true
 db.workspace = true
+emails.workspace = true
 futures.workspace = true
 hex.workspace = true
 hmac = "0.13"
@@ -22,6 +23,7 @@ libc = "0.2"
 lru = "0.18"
 sha2.workspace = true
 subtle = "2"
+telemetry.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]

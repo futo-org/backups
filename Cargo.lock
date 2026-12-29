@@ -2866,6 +2866,7 @@ dependencies = [
  "bytes",
  "component",
  "db",
+ "emails",
  "futures",
  "hex",
  "hmac",
@@ -2877,6 +2878,7 @@ dependencies = [
  "lru",
  "sha2",
  "subtle",
+ "telemetry",
  "tokio",
 ]
 

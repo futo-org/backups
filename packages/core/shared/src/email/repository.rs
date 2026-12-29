@@ -68,7 +68,7 @@ impl EmailRepository {
         self.api_key().is_some()
     }
 
-    pub async fn send(&self, message: EmailMessage, options: EmailSendOptions) -> Result<()> {
+    pub async fn send(&self, message: EmailMessage, #[js(optional)] options: EmailSendOptions) -> Result<()> {
         let Some(api_key) = self.api_key() else {
             self.log_skipped(std::slice::from_ref(&message));
             return Ok(());
@@ -83,7 +83,7 @@ impl EmailRepository {
     pub async fn send_batch(
         &self,
         messages: Vec<EmailMessage>,
-        options: EmailSendOptions,
+        #[js(optional)] options: EmailSendOptions,
     ) -> Result<Vec<EmailSendResult>> {
         if messages.is_empty() {
             return Ok(Vec::new());

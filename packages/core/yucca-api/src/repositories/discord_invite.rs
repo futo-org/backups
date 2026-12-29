@@ -1,6 +1,6 @@
 use component::{Ctx, Model, Rest, Result, Row, component};
 use db::{Db, Sql};
-use js_compat::JsDate;
+use js_compat::{JsDate, JsValue};
 
 use crate::schema::tables::user_allowlist::UserAllowlist;
 
@@ -21,8 +21,8 @@ pub struct DiscordInviteBatchCounts {
     pub created_by_discord_user_id: String,
     pub created_at: JsDate,
     pub cancelled_at: Option<JsDate>,
-    pub claimed: String,
-    pub used: String,
+    pub claimed: JsValue,
+    pub used: JsValue,
     #[model(rest)]
     pub rest: Rest,
 }

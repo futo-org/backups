@@ -4,8 +4,8 @@ mod dtos;
 use component::bridge::{ClassInfo, Member, Registered};
 
 macro_rules! components {
-    ($($class:path,)*) => {
-        const CLASSES: &[ClassInfo] = &[$(<$class as Registered>::INFO,)*];
+    ($($($alias:literal =>)? $class:path,)*) => {
+        const CLASSES: &[ClassInfo] = &[$(ClassInfo { $(name: $alias,)? ..<$class as Registered>::INFO },)*];
     };
 }
 
@@ -76,8 +76,18 @@ components! {
     yucca_api::repositories::topology::TopologyRepository,
     yucca_api::repositories::user::UserRepository,
     yucca_api::repositories::user_allowlist::UserAllowlistRepository,
+    yucca_api::services::admin::allowlist::AllowlistService,
+    "admin.AnnouncementService" => yucca_api::services::admin::announcement::AnnouncementService,
+    yucca_api::services::admin::columbo::ColumboService,
+    yucca_api::services::admin::discord_invite::DiscordInviteService,
+    yucca_api::services::admin::features::FeaturesService,
+    yucca_api::services::admin::invite_code::InviteCodeService,
+    "admin.SessionService" => yucca_api::services::admin::session::SessionService,
+    yucca_api::services::admin::settings::SettingsService,
+    yucca_api::services::admin::stats::StatsService,
     yucca_api::services::api::connection::ConnectionService,
     yucca_api::services::api::session::SessionService,
+    yucca_api::services::email::EmailService,
 }
 
 modules! {
