@@ -1,4 +1,6 @@
 import { signUnsubscribeToken } from '@common/server/email';
+import { jest } from '@jest/globals';
+import { ApiTokenCacheRepository as OriginalApiTokenCache } from '@oracle/repositories/apiTokenCache.repository.ts';
 import { AnnouncementService as OriginalAnnouncements } from '@oracle/services/api/announcement.service.ts';
 import { isApiToken as original, ApiTokenService as OriginalApiTokens } from '@oracle/services/api/apiToken.service.ts';
 import { BackupNotificationService as OriginalNotifications } from '@oracle/services/api/backupNotification.service.ts';
@@ -15,6 +17,7 @@ import { TestingGroupService as OriginalTestingGroups } from '@oracle/services/a
 import { createHmac } from 'node:crypto';
 import { apiEnv } from 'src/env.api.js';
 import { env } from 'src/env.js';
+import { ApiTokenCacheRepository } from 'src/repositories/apiTokenCache.repository.js';
 import { AnnouncementService } from 'src/services/api/announcement.service.js';
 import { ApiTokenService, isApiToken } from 'src/services/api/apiToken.service.js';
 import { BackupNotificationService } from 'src/services/api/backupNotification.service.js';
@@ -874,6 +877,32 @@ describe('user-facing services', () => {
       },
     },
   );
+
+  it.each([
+    [OriginalApiTokens, OriginalApiTokenCache],
+    [ApiTokenService, ApiTokenCacheRepository],
+  ])('dates the use of an API token to the end of its update', async (Service, Cache) => {
+    const row = { id: 'u', name: 'Ada', email: 'a@b.c', apiTokenId: 't', scopes: [], expiresAt: null };
+    const stored = { ...row, lastUsedAt: null, lastUsedIp: null, featureOverrides: [], testingGroups: [] };
+    const touches = [];
+    const apiTokens = {
+      getByHash: async () => stored,
+      touch: async () => {
+        touches.push(Date.now() - NOW);
+        jest.setSystemTime(Date.now() + 1000);
+      },
+    };
+    const tokens = new Service(apiTokens, new Cache(), { sha256Hex: (value) => value }, { addContext: () => {} });
+    try {
+      for (const elapsed of [0, 301_000, 301_001]) {
+        jest.setSystemTime(NOW + elapsed);
+        await tokens.authenticate('fbt_secret', '::1');
+      }
+    } finally {
+      jest.setSystemTime(NOW);
+    }
+    expect(touches).toStrictEqual([0, 301_001]);
+  });
 
   it.each([OriginalMetrics, MetricsService])('answers a finished backup before its email is sent', async (Service) => {
     const auth = { id: 'u', name: 'Ada', email: 'a@b.c', features: {} };
