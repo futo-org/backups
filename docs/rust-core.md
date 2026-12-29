@@ -8,7 +8,7 @@ container load it through a Node addon, and the desktop apps link it through a C
 | Path | Crate | Contents |
 |---|---|---|
 | `packages/core/js-compat` | `js-compat` | JavaScript semantics the wire format depends on: `JsValue`, `JSON.stringify`, V8's `JSON.parse` errors, number and date formatting, UTF-16 strings, `qs`, `cron` 4.4.0, `luxon`, `zlib` errors, WHATWG URLs, collation, countries |
-| `packages/core/component-macros` | `component-macros` | `#[component]`, `#[derive(Model)]`, `#[derive(Row)]` |
+| `packages/core/component-macros` | `component-macros` | `#[component]`, `#[derive(Model)]`, `#[derive(Row)]`, `#[derive(Zod)]` |
 | `packages/core/component` | `component` | `Ctx` and its host seams, `Error`, `Value`, the override lookup used by the test bridge |
 | `packages/core/db` | `db` | `Db`, `SqlParam`, `Row`, transactions, session locks, the Kysely compatible migrator, tokio-postgres and host executors |
 | `packages/core/http` | `http-server` | ordered router, body stage, schema combinators, OpenAPI output, error bodies, response headers, the Swagger UI |

@@ -4,7 +4,7 @@ use db::{Columns, Db, Sql, SqlParam, params};
 use indexmap::IndexSet;
 use js_compat::{JsDate, JsObject, JsValue};
 
-use crate::dto::storage_offer::{StorageOfferCreate, StorageOfferMember, StorageOfferUpdate};
+use crate::dto::storage_offer::{StorageOfferCreateDto, StorageOfferMemberDto, StorageOfferUpdateDto};
 use crate::schema::tables::storage_offer::{StorageOffer, StorageOfferEdit};
 use crate::utils::rows::RowsExt;
 
@@ -129,7 +129,7 @@ impl StorageOfferRepository {
         Self { ctx, db }
     }
 
-    pub async fn create(&self, created_by: &str, dto: StorageOfferCreate) -> Result<StorageOffer> {
+    pub async fn create(&self, created_by: &str, dto: StorageOfferCreateDto) -> Result<StorageOffer> {
         let mut sql = Sql::insert_into("storageOffers", |columns| {
             set_fields(columns, normalize(dto));
             columns.set("createdBy", created_by);
@@ -142,7 +142,7 @@ impl StorageOfferRepository {
         &self,
         id: &str,
         changed_by: &str,
-        dto: StorageOfferUpdate,
+        dto: StorageOfferUpdateDto,
     ) -> Result<StorageOfferWithClaimCount> {
         let (next, expected) = split_update(dto);
         self.db.transaction(|db| self.update_within(db, id, changed_by, normalize(next), expected)).await
@@ -153,7 +153,7 @@ impl StorageOfferRepository {
         db: Db,
         id: &str,
         changed_by: &str,
-        next: StorageOfferCreate,
+        next: StorageOfferCreateDto,
         expected: Expected,
     ) -> Result<StorageOfferWithClaimCount> {
         let found = db.query("select * from \"storageOffers\" where \"id\" = $1 for update", &[id.into()]).await?;
@@ -283,7 +283,7 @@ impl StorageOfferRepository {
     pub async fn preview(
         &self,
         id: &str,
-        member: &StorageOfferMember,
+        member: &StorageOfferMemberDto,
         #[js(optional)] db: Option<&Db>,
         #[js(optional)] expected_user_id: Option<&str>,
     ) -> Result<StorageOfferClaimResult> {
@@ -328,7 +328,7 @@ impl StorageOfferRepository {
     pub async fn claim(
         &self,
         id: &str,
-        member: &StorageOfferMember,
+        member: &StorageOfferMemberDto,
         expected_user_id: &str,
         #[js(optional)] expected_revision: Option<f64>,
     ) -> Result<StorageOfferClaimResult> {
@@ -373,13 +373,13 @@ struct Expected {
     upgrade_count: f64,
 }
 
-fn split_update(dto: StorageOfferUpdate) -> (StorageOfferCreate, Expected) {
+fn split_update(dto: StorageOfferUpdateDto) -> (StorageOfferCreateDto, Expected) {
     let expected = Expected {
         revision: dto.expected_revision,
         claim_count: dto.expected_claim_count,
         upgrade_count: dto.upgrade_count,
     };
-    let fields = StorageOfferCreate {
+    let fields = StorageOfferCreateDto {
         name: dto.name,
         free_gigabytes: dto.free_gigabytes,
         requires_subscription: dto.requires_subscription,
@@ -392,12 +392,12 @@ fn split_update(dto: StorageOfferUpdate) -> (StorageOfferCreate, Expected) {
     (fields, expected)
 }
 
-fn normalize(dto: StorageOfferCreate) -> StorageOfferCreate {
+fn normalize(dto: StorageOfferCreateDto) -> StorageOfferCreateDto {
     let unique = |ids: Vec<String>| ids.into_iter().collect::<IndexSet<_>>().into_iter().collect();
-    StorageOfferCreate { role_ids: unique(dto.role_ids), discord_user_ids: unique(dto.discord_user_ids), ..dto }
+    StorageOfferCreateDto { role_ids: unique(dto.role_ids), discord_user_ids: unique(dto.discord_user_ids), ..dto }
 }
 
-fn set_fields(columns: &mut Columns, offer: StorageOfferCreate) {
+fn set_fields(columns: &mut Columns, offer: StorageOfferCreateDto) {
     columns.set("name", offer.name);
     columns.set("freeGigabytes", offer.free_gigabytes);
     columns.set("requiresSubscription", offer.requires_subscription);
@@ -417,7 +417,7 @@ fn has_email(offer: &StorageOffer) -> bool {
     offer.email_template.as_ref().is_some_and(|template| !template.is_empty())
 }
 
-fn changed_fields(current: &StorageOffer, next: &StorageOfferCreate) -> Vec<String> {
+fn changed_fields(current: &StorageOffer, next: &StorageOfferCreateDto) -> Vec<String> {
     let fields = [
         ("name", current.name != next.name),
         ("freeGigabytes", current.free_gigabytes != next.free_gigabytes),
@@ -431,7 +431,7 @@ fn changed_fields(current: &StorageOffer, next: &StorageOfferCreate) -> Vec<Stri
     fields.into_iter().filter(|(_, changed)| *changed).map(|(name, _)| name.to_owned()).collect()
 }
 
-fn terms(offer: &StorageOfferCreate) -> StorageTerms {
+fn terms(offer: &StorageOfferCreateDto) -> StorageTerms {
     StorageTerms {
         free_gigabytes: Some(offer.free_gigabytes),
         requires_subscription: Some(offer.requires_subscription),
@@ -458,7 +458,7 @@ fn grant_terms(grant: &GrantRow) -> StorageTerms {
     }
 }
 
-fn is_eligible(offer: &StorageOffer, member: &StorageOfferMember) -> bool {
+fn is_eligible(offer: &StorageOffer, member: &StorageOfferMemberDto) -> bool {
     offer.discord_user_ids.contains(&member.discord_user_id)
         || member.role_ids.iter().any(|role| offer.role_ids.contains(role))
 }
@@ -530,7 +530,12 @@ async fn lock_grants(db: &Db, offer_id: &str) -> Result<Vec<GrantRow>> {
     db.query(sql, &[offer_id.into()]).await?.collect()
 }
 
-async fn keep_email_template(db: &Db, offer_id: &str, current: &StorageOffer, next: &StorageOfferCreate) -> Result<()> {
+async fn keep_email_template(
+    db: &Db,
+    offer_id: &str,
+    current: &StorageOffer,
+    next: &StorageOfferCreateDto,
+) -> Result<()> {
     if !has_email(current) || current.email_template == next.email_template {
         return Ok(());
     }
@@ -542,7 +547,7 @@ async fn keep_email_template(db: &Db, offer_id: &str, current: &StorageOffer, ne
 async fn upgrade_grants(
     db: &Db,
     ids: &[String],
-    next: &StorageOfferCreate,
+    next: &StorageOfferCreateDto,
     offer_id: &str,
     version: f64,
     changed_by: &str,

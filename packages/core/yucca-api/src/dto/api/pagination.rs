@@ -1,8 +1,15 @@
-use http_server::schema::{Schema, iso_datetime_offset, object};
+use component::Model;
+use http_server::schema::{Zod, iso_datetime_offset};
 
+pub use crate::dto::pagination::DEFAULT_PAGE_SIZE;
 use crate::dto::pagination::limit_schema;
-pub use crate::dto::pagination::{CursorPaginationDto, DEFAULT_PAGE_SIZE};
 
-pub fn cursor_pagination_schema() -> Schema {
-    object([("cursor", iso_datetime_offset().optional()), ("limit", limit_schema())]).id("CursorPaginationDto")
+#[derive(Clone, Debug, Default, Model, PartialEq, Zod)]
+pub struct CursorPaginationDto {
+    #[model(optional)]
+    #[zod(iso_datetime_offset().optional())]
+    pub cursor: Option<String>,
+    #[model(optional)]
+    #[zod(limit_schema())]
+    pub limit: Option<String>,
 }

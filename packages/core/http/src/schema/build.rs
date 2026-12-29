@@ -217,6 +217,12 @@ pub fn iso_datetime_to_date() -> Schema {
     .meta(JsObject::new().with("example", "2024-01-01T00:00:00.000Z"))
 }
 
+/// The `singleLineText` schema of `@common/server`.
+pub fn single_line_text() -> Schema {
+    let is_single_line = |value: &JsValue| !value.as_str().unwrap_or_default().contains(char::is_control);
+    string().trim().refine(is_single_line).error("Must not contain control characters")
+}
+
 pub fn stringbool() -> Schema {
     schema(Kind::Codec {
         input: string(),

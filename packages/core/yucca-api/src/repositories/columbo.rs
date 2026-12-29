@@ -9,12 +9,7 @@ use crate::utils::js::{Answer, fetch, is_success, join_url, parse_with, response
 const INVESTIGATIONS: &str = "/internal/investigations/adhoc";
 const NOT_FOUND: u16 = 404;
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq)]
-pub enum ColumboJobStatus {
-    Running,
-    Done,
-    Failed,
-}
+pub use crate::dto::admin::columbo::ColumboInvestigationStatus as ColumboJobStatus;
 
 #[derive(Clone, Debug, Model)]
 pub struct ColumboJob {

@@ -1,7 +1,8 @@
+use component::{FromJs, ToJs};
 use js_compat::{JsObject, JsValue};
 
 use super::convert::{Traits, clean_references, downgrade, fix_references, traits};
-use crate::schema::{Io, JsonSchemaError, Schema, ZodError};
+use crate::schema::{Io, JsonSchemaError, Schema, Zod, ZodError};
 
 /// A class made by `createZodDto(schema, { codec })`.
 #[derive(Clone)]
@@ -10,6 +11,19 @@ pub struct Dto {
     schema: Schema,
     codec: bool,
     io: Io,
+}
+
+/// A model whose zod schema `#[derive(Zod)]` made from its fields.
+pub trait ZodDto: Zod + FromJs + ToJs {
+    fn dto() -> &'static Dto;
+
+    fn validate(value: JsValue) -> component::Result<Self> {
+        Self::from_js(Self::dto().validate(value)?)
+    }
+
+    fn serialize(&self) -> component::Result<JsValue> {
+        Self::dto().serialize(self.to_js())
+    }
 }
 
 pub(super) struct DtoJson {

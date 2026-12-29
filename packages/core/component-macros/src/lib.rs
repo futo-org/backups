@@ -5,6 +5,7 @@ mod names;
 mod row;
 mod signature;
 mod state;
+mod zod;
 
 use proc_macro::TokenStream;
 use syn::{DeriveInput, Error, Item, parse_macro_input};
@@ -39,6 +40,11 @@ pub fn model(item: TokenStream) -> TokenStream {
 #[proc_macro_derive(Row, attributes(model))]
 pub fn row(item: TokenStream) -> TokenStream {
     finish(row::expand(parse_macro_input!(item as DeriveInput)))
+}
+
+#[proc_macro_derive(Zod, attributes(zod, model))]
+pub fn zod(item: TokenStream) -> TokenStream {
+    finish(zod::expand(parse_macro_input!(item as DeriveInput)))
 }
 
 fn finish(expanded: syn::Result<proc_macro2::TokenStream>) -> TokenStream {

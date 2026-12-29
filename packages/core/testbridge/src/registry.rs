@@ -1,4 +1,5 @@
 mod adapters;
+mod dtos;
 
 use component::bridge::{ClassInfo, Member, Registered};
 
@@ -136,6 +137,10 @@ modules! {
     "subRemap.generic" => adapters => [remap_subs],
     "transaction.generic" => adapters => [in_transaction],
     "usageMath.generic" => adapters => [to_megabyte_months],
+    "dto.email" => yucca_api::dto::api::email => [parse_resend_webhook_event],
+    "dtos" => dtos => [
+        dto_names, validate_dto, serialize_dto, validate_typed_dto, serialize_typed_dto, dto_document,
+    ],
     "values" => adapters => [exported_values, exported_enums, parse_with, read_row],
 }
 

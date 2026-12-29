@@ -14,7 +14,8 @@
       "@common/server/jwt",
       "openid-client",
       "stripe#default.errors",
-      "zod"
+      "zod",
+      "nestjs-zod"
     ],
     "environments": {
       "src/env.ts": "env",

@@ -1,4 +1,5 @@
 use component::Model;
+use http_server::schema::Zod;
 
 #[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
 pub enum AuditAction {
@@ -14,7 +15,7 @@ pub enum AuditAction {
     DeleteAccount,
 }
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
 pub enum BackupNotificationFrequency {
     #[model(rename = "every")]
     EveryBackup,
@@ -22,7 +23,8 @@ pub enum BackupNotificationFrequency {
     StatusChange,
 }
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
+#[zod(id = "BackupStatus")]
 pub enum BackupStatus {
     Incomplete,
     Complete,
@@ -32,7 +34,8 @@ pub enum BackupStatus {
     Skipped,
 }
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
+#[zod(id = "TicketAction")]
 pub enum TicketAction {
     #[model(rename = "repository.delete")]
     DeleteRepository,
@@ -42,34 +45,34 @@ pub enum TicketAction {
     DeleteConnection,
 }
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
 #[model(rename_all = "snake_case")]
 pub enum BillingInactiveReason {
     PaymentFailed,
     Cancelled,
 }
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
 pub enum BillingProviderName {
     Stripe,
     Fake,
 }
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
 #[model(rename_all = "snake_case")]
 pub enum BillingRoute {
     ProviderMerchant,
     SelfManaged,
 }
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
 pub enum BillingStatus {
     New,
     Active,
     Inactive,
 }
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
 #[model(rename_all = "snake_case")]
 pub enum BillingNoticeKind {
     AllowanceExceeded,

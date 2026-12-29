@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use component::bridge::{Outgoing, Target, call, call_async, unwind};
 use component::{Callback, Error, Model, Result, SyncCallback, ToJs, js_function};
 use db::{Db, FromRow};
+use http_server::schema::Zod;
 use js_compat::{JsObject, JsValue};
 use yucca_api::constants::*;
 use yucca_api::enums::{self, DatabaseLock};
@@ -264,9 +265,10 @@ pub fn read_row(table: &str, columns: JsObject) -> Result<JsValue> {
 pub fn parse_with(name: &str, input: JsValue) -> Result<JsValue> {
     let schema = match name {
         "configOverrides" => settings::config_overrides_schema(),
-        "cursorPagination" => dto::pagination::cursor_pagination_schema(),
-        "sortOrder" => dto::pagination::sort_order_schema(),
-        "api.cursorPagination" => dto::api::pagination::cursor_pagination_schema(),
+        "cursorPagination" => dto::pagination::CursorPaginationDto::schema(),
+        "sortOrder" => dto::pagination::SortOrder::schema(),
+        "api.cursorPagination" => dto::api::pagination::CursorPaginationDto::schema(),
+        "deviceConnectionName" => dto::api::auth::device_connection_name().optional(),
         _ => return Err(Error::plain(format!("There is no schema {name}"))),
     };
     schema.parse(input).map_err(|error| utils::js::from_zod_error(&error))

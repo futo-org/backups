@@ -63,6 +63,15 @@ pub fn is_valid_schedule(ctx: &Ctx, schedule: &BackupSchedule) -> bool {
     Zone::is_valid_iana(&schedule.timezone) && next_run(ctx, schedule, ctx.now()).is_ok()
 }
 
+/// Whether `is_valid_schedule` accepts the schedule. Validation has no clock, and needs none: every
+/// schedule that ever runs does so within eight years of any date before 2096.
+pub(crate) fn is_recurring(cron: &str, timezone: &str) -> bool {
+    const ANY_DATE: JsDate = JsDate(1_767_225_600_000);
+    let runs =
+        |zone: Zone| CronTime::parse(cron).and_then(|time| time.next_date_from(ANY_DATE, &zone, ANY_DATE)).is_ok();
+    Zone::parse_iana(timezone).is_some_and(runs)
+}
+
 #[js_function]
 pub fn next_run_after(ctx: &Ctx, schedules: &[BackupSchedule], after: JsDate) -> Result<Option<JsDate>> {
     let runs = schedules.iter().map(|schedule| next_run(ctx, schedule, after)).collect::<Result<Vec<_>>>()?;

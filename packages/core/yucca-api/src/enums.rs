@@ -1,4 +1,5 @@
 use component::{Error, FromJs, Model, Result, ToJs};
+use http_server::schema::Zod;
 use js_compat::JsValue;
 
 #[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
@@ -55,7 +56,8 @@ pub enum MetadataKey {
     Scope,
 }
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
+#[zod(id = "ApiTokenScope")]
 pub enum ApiTokenScope {
     #[model(rename = "account:read")]
     AccountRead,
@@ -77,7 +79,7 @@ pub enum ApiTokenScope {
     BillingRead,
 }
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
 #[model(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum DeviceFlowEventType {
     Start,
@@ -85,8 +87,9 @@ pub enum DeviceFlowEventType {
     Failure,
 }
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
 #[model(rename_all = "SCREAMING_SNAKE_CASE")]
+#[zod(id = "DeviceFlowFailureReason")]
 pub enum DeviceFlowFailureReason {
     Unknown,
     FeatureNotEnabled,
@@ -95,7 +98,7 @@ pub enum DeviceFlowFailureReason {
     UnsupportedConnectionType,
 }
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash, Zod)]
 #[model(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum DeviceFlowPollStatus {
     Pending,

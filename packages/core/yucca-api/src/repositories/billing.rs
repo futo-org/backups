@@ -4,7 +4,7 @@ use futures::try_join;
 use js_compat::JsDate;
 
 use crate::dto::admin::billing::{
-    UserBilling, UserBillingProviderEvent, UserBillingResponse, UserBillingStatement, UserBillingStatusChange,
+    UserBilling, UserBillingProviderEvent, UserBillingResponseDto, UserBillingStatement, UserBillingStatusChange,
     UserBillingSubscription, UserBillingUsage,
 };
 use crate::schema::enums::{BillingProviderName, BillingRoute, BillingStatus};
@@ -38,10 +38,10 @@ impl BillingRepository {
         Self { db }
     }
 
-    pub async fn get_by_user(&self, user_id: &str) -> Result<UserBillingResponse> {
+    pub async fn get_by_user(&self, user_id: &str) -> Result<UserBillingResponseDto> {
         let sql = "select \"id\", \"provider\", \"providerCustomerId\" from \"billingCustomers\" where \"userId\" = $1";
         let Some(customer) = self.db.query(sql, &[user_id.into()]).await?.take_first::<CustomerRow>()? else {
-            return Ok(UserBillingResponse { billing: None });
+            return Ok(UserBillingResponseDto { billing: None });
         };
         let subscription = self.get_subscription(&customer.id).await?;
         let (usage, statements, status_changes, provider_events) = try_join!(
@@ -58,7 +58,7 @@ impl BillingRepository {
             ended_at: subscription.ended_at,
         });
         let CustomerRow { provider, provider_customer_id, .. } = customer;
-        Ok(UserBillingResponse {
+        Ok(UserBillingResponseDto {
             billing: Some(UserBilling {
                 provider,
                 provider_customer_id,

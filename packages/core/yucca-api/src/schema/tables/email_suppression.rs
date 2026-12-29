@@ -1,12 +1,7 @@
 use component::{Model, Rest, Row};
 use js_compat::JsDate;
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq)]
-pub enum EmailSuppressionReason {
-    Unsubscribed,
-    Complained,
-    Bounced,
-}
+pub use crate::dto::email::EmailSuppressionReason;
 
 #[derive(Clone, Debug, Model, Row)]
 pub struct EmailSuppression {

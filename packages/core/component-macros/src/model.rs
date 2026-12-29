@@ -45,10 +45,16 @@ pub struct Field {
     pub kind: Type,
     pub name: String,
     pub rest: bool,
+    pub flatten: bool,
+    pub attributes: Vec<Attribute>,
     presence: Presence,
 }
 
 impl Field {
+    pub fn is_optional(&self) -> bool {
+        self.presence == Presence::Optional
+    }
+
     fn parse(field: &syn::Field, case: Case) -> Result<Self> {
         let Some(identifier) = field.ident.clone() else {
             return Err(Error::new_spanned(field, "fields need names"));
@@ -58,6 +64,8 @@ impl Field {
             identifier,
             kind: field.ty.clone(),
             rest: false,
+            flatten: false,
+            attributes: field.attrs.clone(),
             presence: Presence::Null,
         };
         for attribute in field.attrs.iter().filter(|attribute| attribute.path().is_ident("model")) {
@@ -66,12 +74,14 @@ impl Field {
                     parsed.name = meta.value()?.parse::<LitStr>()?.value();
                 } else if meta.path.is_ident("rest") {
                     parsed.rest = true;
+                } else if meta.path.is_ident("flatten") {
+                    parsed.flatten = true;
                 } else if meta.path.is_ident("undefined") {
                     parsed.presence = Presence::Undefined;
                 } else if meta.path.is_ident("optional") {
                     parsed.presence = Presence::Optional;
                 } else {
-                    return Err(meta.error("expected rename, rest, undefined or optional"));
+                    return Err(meta.error("expected rename, rest, flatten, undefined or optional"));
                 }
                 Ok(())
             })?;
@@ -94,6 +104,9 @@ impl Field {
             Presence::Undefined if by_value => quote!(::component::model::undefined_if_none(#value)),
             Presence::Undefined => quote!(::component::model::undefined_if_none(#value.as_ref())),
         };
+        if self.flatten {
+            return quote!(#object.extend(::component::model::open(#encoded, #name).unwrap_or_default()););
+        }
         let absent = match self.presence {
             Presence::Optional => quote!(::std::option::Option::is_none(#reference)),
             _ => quote!(::component::ToJs::is_absent(#reference)),
@@ -159,6 +172,9 @@ pub fn decode_all(fields: &[Field], source: impl Fn(&Field) -> TokenStream) -> T
 fn read_field(field: &Field, owner: &str) -> TokenStream {
     let (kind, name) = (&field.kind, &field.name);
     let (object, rest) = (local("object"), local("rest"));
+    if field.flatten {
+        return quote!(<#kind as ::component::FromJs>::from_js(#object.clone().into())?);
+    }
     quote!(::component::model::field::<#kind>(&mut #object, #name, #owner, &mut #rest)?)
 }
 

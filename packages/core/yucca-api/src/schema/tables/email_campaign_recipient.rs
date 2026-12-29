@@ -1,13 +1,7 @@
 use component::{Model, Rest, Row};
 use js_compat::JsDate;
 
-#[derive(Clone, Copy, Debug, Model, PartialEq, Eq)]
-pub enum EmailCampaignRecipientStatus {
-    Pending,
-    Sent,
-    Failed,
-    Suppressed,
-}
+pub use crate::dto::email::EmailRecipientStatus as EmailCampaignRecipientStatus;
 
 #[derive(Clone, Debug, Model, Row)]
 pub struct EmailCampaignRecipient {

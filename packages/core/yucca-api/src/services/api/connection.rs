@@ -6,8 +6,8 @@ use js_compat::{JsDate, JsObject, JsValue, to_number};
 
 use crate::dto::api::auth::AuthDto;
 use crate::dto::api::connection::{
-    ConnectionAdoptRequest, ConnectionCreateRequest, ConnectionDto, ConnectionListResponse, ConnectionResponse,
-    ConnectionUpdateRequest,
+    ConnectionAdoptRequestDto, ConnectionCreateRequestDto, ConnectionDto, ConnectionListResponseDto,
+    ConnectionResponseDto, ConnectionUpdateRequestDto,
 };
 use crate::repositories::connection::{
     ConnectionRepository, ConnectionUpdate, ConnectionWithCounts, NewAuditEntry, NewConnection,
@@ -109,9 +109,9 @@ impl ConnectionService {
         Self { connections, repositories }
     }
 
-    pub async fn list(&self, auth: &AuthDto) -> Result<ConnectionListResponse> {
+    pub async fn list(&self, auth: &AuthDto) -> Result<ConnectionListResponseDto> {
         let rows = self.connections.get_by_user_with_repository_counts(&auth.id).await?;
-        Ok(ConnectionListResponse { connections: rows.into_iter().map(ConnectionDto::from).collect() })
+        Ok(ConnectionListResponseDto { connections: rows.into_iter().map(ConnectionDto::from).collect() })
     }
 
     async fn get_owned(&self, auth: &AuthDto, id: &str) -> Result<Connection> {
@@ -122,18 +122,18 @@ impl ConnectionService {
         }
     }
 
-    pub async fn create(&self, auth: &AuthDto, dto: &ConnectionCreateRequest) -> Result<ConnectionResponse> {
+    pub async fn create(&self, auth: &AuthDto, dto: &ConnectionCreateRequestDto) -> Result<ConnectionResponseDto> {
         if let Some(flag) = connection_type_flag(&dto.kind)
             && !is_enabled(&auth.features, flag)
         {
             return Err(feature_not_enabled(flag));
         }
-        let ConnectionCreateRequest { kind, name } = dto.clone();
+        let ConnectionCreateRequestDto { kind, name } = dto.clone();
         let connection = self.connections.create(NewConnection { user_id: auth.id.clone(), kind, name }).await?;
-        Ok(ConnectionResponse { connection: connection.into() })
+        Ok(ConnectionResponseDto { connection: connection.into() })
     }
 
-    pub async fn update(&self, auth: &AuthDto, id: &str, dto: &ConnectionUpdateRequest) -> Result<Connection> {
+    pub async fn update(&self, auth: &AuthDto, id: &str, dto: &ConnectionUpdateRequestDto) -> Result<Connection> {
         self.get_owned(auth, id).await?;
         let name = match &dto.name {
             Maybe::Absent => Maybe::Undefined,
@@ -171,7 +171,7 @@ impl ConnectionService {
         self.connections.delete_with_repositories(id, audit).await
     }
 
-    pub async fn adopt(&self, auth: &AuthDto, id: &str, dto: &ConnectionAdoptRequest) -> Result<()> {
+    pub async fn adopt(&self, auth: &AuthDto, id: &str, dto: &ConnectionAdoptRequestDto) -> Result<()> {
         let target = self.get_owned(auth, id).await?;
         let default_connection = self.connections.get_or_create_default(&auth.id).await?;
         let owned = self.connections.get_by_user(&auth.id).await?;

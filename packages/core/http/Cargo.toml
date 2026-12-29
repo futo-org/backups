@@ -11,6 +11,7 @@ async-trait.workspace = true
 brotli-decompressor = "6"
 bytes.workspace = true
 component.workspace = true
+component-macros.workspace = true
 futures.workspace = true
 http.workspace = true
 http-body = "1"

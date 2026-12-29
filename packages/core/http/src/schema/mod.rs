@@ -5,6 +5,7 @@ mod json_schema;
 mod parse;
 mod pattern;
 mod patterns;
+mod zod;
 
 use std::sync::Arc;
 
@@ -15,6 +16,7 @@ pub use check::Refinement;
 pub use issue::ZodError;
 pub use json_schema::{Io, JsonSchemaError};
 pub use pattern::Pattern;
+pub use zod::Zod;
 
 use check::{Bag, Check};
 

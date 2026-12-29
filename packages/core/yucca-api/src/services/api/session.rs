@@ -2,19 +2,19 @@ use component::{Error, Result, component};
 
 use crate::dto::api::auth::AuthDto;
 use crate::dto::api::session::{
-    SessionKind, UserSession, UserSessionConnection, UserSessionListResponse, UserSessionRevokeOthersResponse,
+    SessionKind, UserSessionConnection, UserSessionDto, UserSessionListResponseDto, UserSessionRevokeOthersResponseDto,
 };
 use crate::repositories::session::{SessionActivity, SessionRepository};
 use crate::utils::api_token::require_session;
 
-fn describe(row: SessionActivity, current: Option<&str>) -> UserSession {
+fn describe(row: SessionActivity, current: Option<&str>) -> UserSessionDto {
     let connection = match (row.connection_id, row.connection_name, row.connection_type) {
         (Some(id), Some(name), Some(kind)) if ![&id, &name, &kind].iter().any(|text| text.is_empty()) => {
             Some(UserSessionConnection { id, name, kind })
         }
         _ => None,
     };
-    UserSession {
+    UserSessionDto {
         current: Some(row.id.as_str()) == current,
         id: row.id,
         created_at: row.created_at,
@@ -38,10 +38,10 @@ impl SessionService {
         Self { sessions }
     }
 
-    pub async fn list(&self, auth: &AuthDto) -> Result<UserSessionListResponse> {
+    pub async fn list(&self, auth: &AuthDto) -> Result<UserSessionListResponseDto> {
         let rows = self.sessions.get_activity_by_user(&auth.id).await?;
         let current = auth.session_id.as_deref();
-        Ok(UserSessionListResponse { sessions: rows.into_iter().map(|row| describe(row, current)).collect() })
+        Ok(UserSessionListResponseDto { sessions: rows.into_iter().map(|row| describe(row, current)).collect() })
     }
 
     pub async fn revoke(&self, auth: &AuthDto, id: &str) -> Result<()> {
@@ -54,8 +54,8 @@ impl SessionService {
         Ok(())
     }
 
-    pub async fn revoke_other_web_sessions(&self, auth: &AuthDto) -> Result<UserSessionRevokeOthersResponse> {
+    pub async fn revoke_other_web_sessions(&self, auth: &AuthDto) -> Result<UserSessionRevokeOthersResponseDto> {
         let revoked = self.sessions.delete_other_web_sessions(&auth.id, require_session(auth)?).await?;
-        Ok(UserSessionRevokeOthersResponse { revoked })
+        Ok(UserSessionRevokeOthersResponseDto { revoked })
     }
 }
