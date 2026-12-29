@@ -40,9 +40,10 @@ export const openDatabase = async ({ migrated = true } = {}) => {
 
 /**
  * Two databases given the same work then hold the same rows: random and current defaults become a sequence, and
- * autovacuum, which moves rows and changes plans at its own time, no longer decides the order of an unordered scan.
+ * autovacuum, which moves rows and changes plans at its own time, no longer decides the order of an unordered scan. Work
+ * that inserts rows at the same time needs ids that stay random, or an id could mean different rows.
  */
-export const makeRepeatable = async (db) => {
+export const makeRepeatable = async (db, { hasRandomIds = false } = {}) => {
   await sql`create sequence parity`.execute(db);
   await sql`create function parity_uuid() returns uuid language sql as $$ select md5(nextval('parity')::text)::uuid $$`.execute(
     db,
@@ -57,7 +58,9 @@ export const makeRepeatable = async (db) => {
     where table_schema = 'public' and column_default is not null and not table_name like 'kysely%'`.execute(db);
   for (const { table_name: table, column_name: column, column_default: value } of rows) {
     const replacement = /uuid\w*\(\)/i.test(value)
-      ? 'parity_uuid()'
+      ? hasRandomIds
+        ? undefined
+        : 'parity_uuid()'
       : /now\(\)|current_timestamp|clock_timestamp/i.test(value)
         ? 'parity_time()'
         : undefined;

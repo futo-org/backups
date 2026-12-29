@@ -1,6 +1,8 @@
 import net from 'node:net';
 
 const HEADER = 5;
+/** Each driver asks for the types that it does not know, the one on every new connection and the other when it needs one. */
+const OWN_QUERY = /pg_catalog\.pg_(?:type|enum)\b/;
 
 const readString = (bytes, start) => {
   const end = bytes.indexOf(0, start);
@@ -28,9 +30,12 @@ class Conversation {
   #hasStarted = false;
   #prepared = new Map();
   #transaction;
+  #latest;
+  #closed;
 
-  constructor(entries) {
+  constructor(entries, onStatement) {
     this.entries = entries;
+    this.onStatement = onStatement;
   }
 
   read(chunk) {
@@ -58,14 +63,30 @@ class Conversation {
       this.#record(readString(message, HEADER)[0], []);
     } else if (type === 'P') {
       const [name, next] = readString(message, HEADER);
-      this.#prepared.set(name, readString(message, next)[0]);
+      const [sql] = readString(message, next);
+      this.#forgetRefused(sql);
+      this.#prepared.set(name, sql);
+    } else if (type === 'C') {
+      [this.#closed] = readString(message, HEADER + 1);
     } else if (type === 'B') {
       const [name, next] = readString(message, readString(message, HEADER)[1]);
       this.#record(this.#prepared.get(name), readParameters(message, next));
     }
   }
 
+  /** Rust closes a remembered statement that the server refused to start, and prepares it again. */
+  #forgetRefused(sql) {
+    if (this.#latest?.sql === sql && this.#prepared.get(this.#closed) === sql) {
+      this.entries.splice(this.entries.indexOf(this.#latest.entry), 1);
+      this.#latest = undefined;
+    }
+  }
+
   #record(sql, parameters) {
+    this.onStatement();
+    if (OWN_QUERY.test(sql)) {
+      return;
+    }
     const line = parameters.length > 0 ? `${sql} -- ${JSON.stringify(parameters)}` : sql;
     if (/^(begin|start transaction)/i.test(sql)) {
       this.#transaction = [];
@@ -74,7 +95,8 @@ class Conversation {
     if (this.#transaction) {
       this.#transaction.push(line);
     } else {
-      this.entries.push([line]);
+      this.#latest = { sql, entry: [line] };
+      this.entries.push(this.#latest.entry);
     }
     if (/^(commit|rollback)$/i.test(sql.trim())) {
       this.#transaction = undefined;
@@ -83,12 +105,14 @@ class Conversation {
 }
 
 /** Stands between a role and PostgreSQL and records the statements with their parameters. */
-export const startStatementRecorder = async ({ host, port }) => {
+export const startStatementRecorder = async () => {
+  const { POSTGRES_HOST: host, POSTGRES_PORT: port } = process.env;
   const entries = [];
+  let recorded = 0;
   const sockets = new Set();
   const server = net.createServer((client) => {
-    const upstream = net.connect(port, host);
-    const conversation = new Conversation(entries);
+    const upstream = net.connect(Number(port), host);
+    const conversation = new Conversation(entries, () => recorded++);
     client.on('data', (chunk) => conversation.read(chunk));
     client.pipe(upstream).pipe(client);
     for (const socket of [client, upstream]) {
@@ -102,5 +126,5 @@ export const startStatementRecorder = async ({ host, port }) => {
     sockets.forEach((socket) => socket.destroy());
     return new Promise((resolve) => server.close(resolve));
   };
-  return { port: server.address().port, entries, take, close };
+  return { port: server.address().port, count: () => recorded, take, close };
 };

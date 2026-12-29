@@ -4,10 +4,14 @@ const ISO_TIME = String.raw`\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+
 const HTTP_TIME = String.raw`\b[A-Z][a-z]{2}, \d\d [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d GMT\b`;
 const EPOCH = String.raw`\b1[6-9]\d{8}(?:\d{3})?\b`;
 const TOKEN = String.raw`(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{20,}(?![\w-])`;
+/** Svelte marks what it did not escape with a hash of it, and a campaign with fields for names holds random text then. */
+const HASH = '<!--[a-z0-9]{1,7}-->';
 const CANDIDATES = new RegExp(
-  `(?<jwt>${JWT})|(?<uuid>${UUID})|(?<iso>${ISO_TIME})|(?<http>${HTTP_TIME})|(?<epoch>${EPOCH})|(?<token>${TOKEN})`,
+  `(?<jwt>${JWT})|(?<uuid>${UUID})|(?<iso>${ISO_TIME})|(?<http>${HTTP_TIME})|(?<epoch>${EPOCH})|(?<token>${TOKEN})|(?<hash>${HASH})`,
   'g',
 );
+/** How the ids start that a test gives its rows, and that are the same in both versions. */
+export const SEEDED = '5eed';
 const CLOCK_TOLERANCE_MS = 15_000;
 
 const kindOf = ({ groups }) => Object.keys(groups).find((name) => groups[name] !== undefined);
@@ -68,7 +72,7 @@ export class Correspondence {
     if (first !== undefined) {
       return Math.abs(first - second) <= CLOCK_TOLERANCE_MS && shapeOf(left) === shapeOf(right) ? '<now>' : undefined;
     }
-    return left.length === right.length ? this.#pair(kind, left, right) : undefined;
+    return kind === 'hash' || left.length === right.length ? this.#pair(kind, left, right) : undefined;
   }
 
   /** Both texts with every matching pair replaced by one name, so that what still differs is a difference. */
@@ -100,8 +104,16 @@ export class Correspondence {
   }
 }
 
-/** The order of rows and concurrent requests can depend on random values, so it is the one of the text without them. */
+const timesIn = (text) =>
+  [...text.matchAll(CANDIDATES)].flatMap((match) => timeOf(kindOf(match), match[0]) ?? []).join(' ');
+
+/**
+ * The order of rows and concurrent requests can depend on random values, so it is the one of the text without them, and
+ * of the times in it if that is the same.
+ */
 export const byFixedText = (texts) => {
-  const fixed = (text) => text.replaceAll(CANDIDATES, '');
-  return texts.toSorted((left, right) => fixed(left).localeCompare(fixed(right)));
+  const fixed = (text) => text.replaceAll(CANDIDATES, (value) => (value.startsWith(SEEDED) ? value : ''));
+  return texts.toSorted(
+    (left, right) => fixed(left).localeCompare(fixed(right)) || timesIn(left).localeCompare(timesIn(right)),
+  );
 };

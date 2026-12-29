@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { render } from '../../telemetry/tests/oracle/wire.mjs';
+import { byFixedText } from './correspondence.mjs';
 import { freePort } from './roles.mjs';
 
 const oracle = process.env.ORACLE_ROOT ?? path.resolve(import.meta.dirname, '../../../..');
@@ -111,6 +112,17 @@ export const startMailbox = () => {
 
 const TYPES = { '/logs': 'LogsRequest', '/metrics': 'MetricsRequest' };
 
+/** Queries that run at the same time decide the order of the metrics and of their points. */
+const describeMetrics = (text) =>
+  text
+    .split(/\n(?=metric)/)
+    .map((metric) => {
+      const [head, ...points] = metric.split('\n');
+      return [head, ...points.map((point) => point.replace(/[ }]+$/, '')).toSorted()].join('\n');
+    })
+    .toSorted()
+    .join('\n');
+
 /** Decodes the exported logs and metrics, without the times. */
 export const startTelemetryReceiver = async () => {
   const received = { '/logs': [], '/metrics': [] };
@@ -122,6 +134,16 @@ export const startTelemetryReceiver = async () => {
     OTEL_METRICS: `${server.origin}/metrics`,
     OTEL_TRACING: `${server.origin}/traces`,
     OTEL_LOGGING: `${server.origin}/logs`,
+    OTEL_METRICS_EXPORT_INTERVAL: '200',
   };
-  return { env, logs: received['/logs'], metrics: received['/metrics'], close: server.close };
+  /** The metrics of the second export from now, since the first may have been under way, and the logs until then. */
+  const takeNext = async () => {
+    received['/metrics'].length = 0;
+    while (received['/metrics'].length < 2) {
+      await sleep(20);
+    }
+    const logs = received['/logs'].splice(0).flatMap((text) => text.split('\n'));
+    return { metrics: describeMetrics(received['/metrics'][1]), exportedLogs: byFixedText(logs) };
+  };
+  return { env, takeNext, close: server.close };
 };

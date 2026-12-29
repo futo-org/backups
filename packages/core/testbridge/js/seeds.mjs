@@ -1,7 +1,8 @@
 import { sql } from 'kysely';
+import { SEEDED } from './correspondence.mjs';
 
 export const idOf = (table, index) =>
-  `5eed${String(table).padStart(4, '0')}-0000-4000-8000-${String(index).padStart(12, '0')}`;
+  `${SEEDED}${String(table).padStart(4, '0')}-0000-4000-8000-${String(index).padStart(12, '0')}`;
 
 export const USERS = [1, 2].map((index) => ({
   id: idOf(1, index),

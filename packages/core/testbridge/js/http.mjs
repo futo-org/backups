@@ -6,12 +6,14 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Correspondence, byFixedText } from './correspondence.mjs';
 import { dumpTables, makeRepeatable, openDatabase } from './postgres.mjs';
 import { SIDES, comparableOutput, createPackage, startRole } from './roles.mjs';
-import { startIdentityProvider, startMailbox, startRecorder } from './servers.mjs';
+import { startIdentityProvider, startMailbox, startRecorder, startTelemetryReceiver } from './servers.mjs';
+import { startStatementRecorder } from './statements.mjs';
 
 const SETTLE_MS = 10;
-const SETTLED_ROUNDS = 5;
 const MEASURED = /\b(duration_?\w*"?|responseTime): [\d.]+/gi;
 const LOG_LINE = /^(?=\[)/m;
+
+const EFFECTS = ['requests', 'statements', 'logs', 'errors', 'rows', 'metrics', 'exportedLogs'];
 
 const both = (work) => Promise.all(SIDES.map((_, side) => work(side)));
 
@@ -71,8 +73,13 @@ const describeResponse = (response) =>
     isText(response.body) ? response.body.toString() : response.body.toString('base64'),
   ].join('\n');
 
-export const describeOutgoing = ({ line, headers, body }) =>
-  [line, ...headers.filter((header) => !/^content-length:/i.test(header)), '', body].join('\n');
+/** The Stripe library names its runtime and how long its last request took. */
+const RUNTIME = /("(?:lang_version|platform)":)"[^"]*"|("request_duration_ms":)\d+/g;
+
+export const describeOutgoing = ({ line, headers, body }) => {
+  const described = headers.filter((header) => !/^content-length:/i.test(header));
+  return [line, ...described.map((header) => header.replaceAll(RUNTIME, '$1$2*')), '', body].join('\n');
+};
 
 const describeLogs = (text) =>
   comparableOutput(text)
@@ -88,8 +95,10 @@ const tablesOf = async (db) => {
 /**
  * The same role in both versions, each with its own database, identity provider and mail service. `compare(request)`
  * sends a request to both and compares the answers, the tables, the requests the role sent, the mails and the logs.
- * `except` names the effects that a difference listed in `docs/rust-core.md` changes: requests, logs, errors or rows.
- * `services` maps the origins of other services to what answers for them, as in `startRecorder`, and `clock` stops the
+ * `except` names the effects that a difference listed in `docs/rust-core.md` changes: requests,
+ * statements, logs, errors or rows.
+ * With `hasTelemetry`, the exported metrics and logs are effects too. `files` go into the directory of the package.
+ * `quietMs` is how long nothing may happen before the effects are read. `services` maps the origins of other services to what answers for them, as in `startRecorder`, and `clock` stops the
  * time. A request is an object, or a function of the side (0 and 1) when it carries a value that only that side knows.
  */
 export const openTwins = async (role, options) => {
@@ -107,7 +116,8 @@ export const openTwins = async (role, options) => {
   }
 };
 
-const openBoth = async (role, { env = {}, seed = async () => {}, services = {}, clock } = {}, cleanups) => {
+const openBoth = async (role, options = {}, cleanups) => {
+  const { env = {}, seed = async () => {}, services = {}, files, clock, quietMs = 50, hasTelemetry = false } = options;
   const openEach = async (open, close) => {
     const opened = await both(open);
     cleanups.push(() => Promise.all(opened.map((resource) => close(resource))));
@@ -126,7 +136,7 @@ const openBoth = async (role, { env = {}, seed = async () => {}, services = {}, 
   const hostsOf = (side) =>
     Object.fromEntries(Object.entries(recorders).map(([origin, recorder]) => [origin, recorder[side].origin]));
   const packages = await openEach(
-    () => createPackage(),
+    () => createPackage(files),
     (directory) => directory.remove(),
   );
   const databases = await openEach(
@@ -134,16 +144,21 @@ const openBoth = async (role, { env = {}, seed = async () => {}, services = {}, 
     (database) => database.drop(),
   );
   for (const { db } of databases) {
-    await makeRepeatable(db);
+    await makeRepeatable(db, { hasRandomIds: role === 'worker' });
     await seed(db);
   }
   const tables = await tablesOf(databases[0].db);
+  const statements = await openEach(startStatementRecorder, (recorder) => recorder.close());
+  const receivers = hasTelemetry ? await openEach(startTelemetryReceiver, (receiver) => receiver.close()) : [];
   const start = (side) =>
     startRole(SIDES[side], role, {
       directory: packages[side].directory,
       hosts: Object.keys(services).length > 0 ? hostsOf(side) : undefined,
       clock,
       env: {
+        ...receivers[side]?.env,
+        POSTGRES_HOST: '127.0.0.1',
+        POSTGRES_PORT: String(statements[side].port),
         POSTGRES_DATABASE: databases[side].name,
         OIDC_ISSUER: providers[side].origin,
         OIDC_DEVICE_ISSUER: providers[side].origin,
@@ -169,7 +184,7 @@ const openBoth = async (role, { env = {}, seed = async () => {}, services = {}, 
         .flat()
         .map(({ requests }) => requests.length)
         .join();
-    for (let [last, same] = [size(), 0]; same < SETTLED_ROUNDS; same = size() === last ? same + 1 : 0) {
+    for (let [last, same] = [size(), 0]; same < quietMs / SETTLE_MS; same = size() === last ? same + 1 : 0) {
       last = size();
       await sleep(SETTLE_MS);
     }
@@ -182,9 +197,13 @@ const openBoth = async (role, { env = {}, seed = async () => {}, services = {}, 
   const effectsOf = async (side) => {
     const dump = await dumpTables(databases[side].db, tables);
     const outgoing = outside.flatMap((pair) => pair[side].take()).map((request) => describeOutgoing(request));
+    const logs = describeLogs(takeOutput(side, 'stdout'));
+    const exported = receivers.length > 0 ? await receivers[side].takeNext() : {};
     return {
+      ...exported,
       requests: byFixedText(outgoing),
-      logs: describeLogs(takeOutput(side, 'stdout')),
+      statements: byFixedText(statements[side].take()),
+      logs: role === 'worker' ? byFixedText(logs) : logs,
       errors: comparableOutput(takeOutput(side, 'stderr')),
       rows: Object.entries(dump).map(([table, rows]) =>
         [table, ...byFixedText(rows.map((row) => JSON.stringify(row)))].join('\n'),
@@ -198,15 +217,15 @@ const openBoth = async (role, { env = {}, seed = async () => {}, services = {}, 
   const expectSameEffects = async (except = []) => {
     await settle();
     const [typescript, rust] = await both(effectsOf);
-    for (const effect of ['requests', 'logs', 'errors', 'rows'].filter((name) => !except.includes(name))) {
-      expectSame([typescript[effect]].flat().join('\n\n'), [rust[effect]].flat().join('\n\n'));
+    for (const effect of EFFECTS.filter((name) => !except.includes(name))) {
+      expectSame([typescript[effect] ?? []].flat().join('\n\n'), [rust[effect] ?? []].flat().join('\n\n'));
     }
     return typescript;
   };
 
   await settle();
   roles.forEach((_, side) => ['stdout', 'stderr'].forEach((stream) => takeOutput(side, stream)));
-  for (const recorder of outside.flat()) {
+  for (const recorder of [...outside.flat(), ...statements]) {
     recorder.take();
   }
 
