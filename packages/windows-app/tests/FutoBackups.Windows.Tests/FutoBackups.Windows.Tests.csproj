@@ -9,7 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Velopack" Version="1.2.161" />
-    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>
 
   <ItemGroup>

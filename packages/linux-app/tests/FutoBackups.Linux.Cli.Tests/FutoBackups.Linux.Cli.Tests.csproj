@@ -9,7 +9,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
     <ProjectReference Include="..\..\src\FutoBackups.Linux.Cli\FutoBackups.Linux.Cli.csproj" />
     <Using Include="Xunit" />
     <Compile Include="..\..\..\desktop-core\tests\FutoBackups.Core.Tests\Fakes.cs" Link="CoreFakes.cs" />
