@@ -21,7 +21,9 @@ fn spread(value: JsValue) -> JsObject {
     match value {
         JsValue::Object(object) => object,
         JsValue::Array(values) => indexed(values.into_vec()),
-        JsValue::String(text) => indexed(text.chars().map(|unit| unit.to_string().into()).collect()),
+        JsValue::String(text) => {
+            indexed(text.encode_utf16().map(|unit| String::from_utf16_lossy(&[unit]).into()).collect())
+        }
         _ => JsObject::new(),
     }
 }
