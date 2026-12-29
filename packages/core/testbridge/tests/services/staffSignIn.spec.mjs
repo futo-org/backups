@@ -91,7 +91,11 @@ const issuerAnswers =
         { nonce: 'n' },
         { sub: '' },
       ]);
-      const claims = { ...defaults, ...partial({ email: 'a@futo.org', name: 'Ada' }, 0.5), ...(next() < 0.2 && hostile) };
+      const claims = {
+        ...defaults,
+        ...partial({ email: 'a@futo.org', name: 'Ada' }, 0.5),
+        ...(next() < 0.2 && hostile),
+      };
       const idToken = `${encode({ alg: pick(['RS256', 'RS256', 'RS256', 'none']) })}.${encode(claims)}.AAAA`;
       const granted = { access_token: pick(['at', 'at é', 'a;b=c']), token_type: 'Bearer' };
       return pick([
@@ -146,8 +150,16 @@ const hostileTokens = ({ pick, next }, { cli, code }) => {
     `${encode({ alg: 'none', typ: 'JWT' })}.${payload}.`,
     `${encode({ alg: 'none', typ: 'JWT' })}.${payload}.AAAA`,
     ...[`${cli} `, ` ${cli}`, `${cli}\u2028`, `${header}.${payload}`, 'x', '.', '..'],
-    ...[forge(claims), forge(claims, { alg: 'HS256' }), forge({ ...claims, aud: [pick(['yucca-admin-cli', 'x']), 'y'] })],
-    ...[forge({ ...claims, exp: seconds }), forge({ ...claims, exp: `${seconds + 60}` }), forge({ ...claims, exp: null })],
+    ...[
+      forge(claims),
+      forge(claims, { alg: 'HS256' }),
+      forge({ ...claims, aud: [pick(['yucca-admin-cli', 'x']), 'y'] }),
+    ],
+    ...[
+      forge({ ...claims, exp: seconds }),
+      forge({ ...claims, exp: `${seconds + 60}` }),
+      forge({ ...claims, exp: null }),
+    ],
     ...[forge({ ...claims, nbf: seconds + 1 }), forge({ ...claims, aud: undefined }), forge([claims]), forge('text')],
     cli.slice(0, Math.floor(next() * cli.length)),
   ]);
@@ -185,7 +197,8 @@ const program = async (Service, Oidc, Jwt, seed) => {
   });
   const { state } = login;
   const codeVerifier = login.codeVerifier ?? 'undefined';
-  const attack = next() < 0.35 ? pick(['state', 'cookie', 'no state', 'no verifier', 'issuer', 'repeated', 'path']) : '';
+  const attack =
+    next() < 0.35 ? pick(['state', 'cookie', 'no state', 'no verifier', 'issuer', 'repeated', 'path']) : '';
   const query = new URLSearchParams({ code: 'C +1', state: attack === 'state' ? 'forged' : state });
   if (attack === 'issuer') {
     query.set('iss', 'https://evil.example');
@@ -193,7 +206,8 @@ const program = async (Service, Oidc, Jwt, seed) => {
   if (attack === 'repeated') {
     query.append('state', 'forged');
   }
-  const route = attack === 'path' ? pick(['//evil.example/x', '@evil.example/', '/\\evil', '/a/../b']) : '/api/auth/oidc/callback';
+  const route =
+    attack === 'path' ? pick(['//evil.example/x', '@evil.example/', '/\\evil', '/a/../b']) : '/api/auth/oidc/callback';
   const cookies = {
     'yucca-admin-oidc-state': attack === 'cookie' ? 'forged' : attack === 'no state' ? undefined : state,
     'yucca-admin-oidc-code-verifier': attack === 'no verifier' ? pick([undefined, '']) : codeVerifier,

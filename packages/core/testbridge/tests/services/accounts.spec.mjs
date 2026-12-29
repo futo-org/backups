@@ -78,6 +78,7 @@ describe('admin services of accounts', () => {
                 'Bearer',
                 'Basic x',
                 'Bearer a\nb',
+                'Bearer a\u2029b',
                 ' Bearer x',
                 '',
                 undefined,

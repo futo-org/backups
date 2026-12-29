@@ -512,7 +512,12 @@ describe('worker services', () => {
               userId: `u${index}`,
               email: pick(EMAILS),
               wasActive: next() < 0.8,
-              inactiveSince: pick([null, recent(3), recent(60)]),
+              inactiveSince: pick([
+                null,
+                recent(3),
+                recent(60),
+                ...[-1, 0, 1].map((ms) => new Date(NOW - 7 * DAY + ms)),
+              ]),
             })),
             record: undefined,
           },
@@ -559,7 +564,7 @@ describe('worker services', () => {
             getPaymentFailure: (id) =>
               ({ sub_1: undefined, sub_2: failing(new Error('Stripe is down')) })[id] ?? {
                 amountDue: pick([4200, 0]),
-                currency: pick(['usd', 'jpy']),
+                currency: pick(['usd', 'jpy', 'x']),
                 paymentUrl: pick([null, 'https://pay.example/?a=b&c']),
                 card: pick([null, { brand: 'visa', last4: '4242' }]),
                 reason: pick([null, 'card_declined', '']),

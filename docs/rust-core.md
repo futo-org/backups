@@ -82,5 +82,6 @@ Only these are accepted. Anything else is a bug in the port.
 | A bucket without a name in an RGW answer is called `undefined` instead of being `undefined` | it matches no repository either way |
 | A connection is closed when the body of its answer is ignored | hyper cannot reuse it, undici reads the rest |
 | An entry of the API token cache can expire 1 ms earlier or later | `lru-cache` reuses a clock reading for about 1 ms |
+| An `email` or `name` in the userinfo of a member of staff that is not text is dropped from `GET /auth` | the DTO is typed |
 
 Rows that a statement leaves unordered and the winner of a contended lock can differ from run to run in both versions.

@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 import { sql } from 'kysely';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { headerOf, startCapture } from '../../js/capture.mjs';
 import { stopDate } from '../../js/clock.mjs';
 import { setLogSink } from '../../js/glue.mjs';
@@ -11,6 +12,7 @@ import { randomSource } from '../../js/random.mjs';
 
 const PROGRAMS = Array.from({ length: Number(process.env.SERVICE_PROGRAMS ?? 6) }, (_, index) => index + 1);
 const STEPS = 90;
+const PATIENCE = 10_000;
 const REAL_NOW = Date.now();
 const START = Date.UTC(2026, 2, 10, 9, 30);
 const HOUR = 3_600_000;
@@ -175,9 +177,7 @@ const buildLane = async (isOriginal) => {
   const topology = new Topology();
   topology.load(TOPOLOGY);
   lane.fleet = new Fleet(topology);
-  const { EmailRepository } = await import(
-    `${isOriginal ? '@ts-original' : ''}${common}/email/email.repository.js`
-  );
+  const { EmailRepository } = await import(`${isOriginal ? '@ts-original' : ''}${common}/email/email.repository.js`);
   lane.email = new EmailRepository(logger);
   for (const [key, source] of Object.entries(SERVICES)) {
     const Service = await load(isOriginal, 'services', source);
@@ -193,7 +193,12 @@ const buildLane = async (isOriginal) => {
 };
 
 const seed = async (db) => {
-  const user = (index) => ({ id: id('a', index), sub: `sub-${index}`, name: `N${index}`, email: `user${index}@futo.org` });
+  const user = (index) => ({
+    id: id('a', index),
+    sub: `sub-${index}`,
+    name: `N${index}`,
+    email: `user${index}@futo.org`,
+  });
   await db
     .insertInto('users')
     .values(USERS.map((index) => ({ ...user(index), createdAt: new Date(Date.now() - index * HOUR) })))
@@ -321,7 +326,11 @@ const changes = ({ next, pick }) => {
       };
       const claim = {
         ...{ entitlementId, offerId: OFFER, userId: id('a', index), discordUserId: `${index}`, claimedAt: at(-1) },
-        ...{ emailDueAt: at(-pick([0, 1])), emailTemplate: pick([null, 'thank_you']), emailAttempts: pick([0, 1, 3, 4]) },
+        ...{
+          emailDueAt: at(-pick([0, 1])),
+          emailTemplate: pick([null, 'thank_you']),
+          emailAttempts: pick([0, 1, 3, 4]),
+        },
       };
       return async ({ db }) => {
         await ignored(db.insertInto('billingEntitlements').values(grant));
@@ -358,7 +367,9 @@ const answers = (random) => {
     if (request.method === 'DELETE') {
       return pick([{}, {}, {}, { status: 404 }, { status: 403, body: { Code: 'AccessDenied' } }]);
     }
-    const usage = (index) => ({ 'rgw.main': { num_objects: index, size_actual: index * 1e9 + Math.floor(next() * 1e6) } });
+    const usage = (index) => ({
+      'rgw.main': { num_objects: index, size_actual: index * 1e9 + Math.floor(next() * 1e6) },
+    });
     const buckets = range(REPOSITORY_COUNT + 1).filter(() => next() < 0.5);
     return next() < 0.15
       ? { status: 403, body: { Code: 'AccessDenied' } }
@@ -395,7 +406,8 @@ const run = async (lane, job, mode) => {
       await sql`lock table users, "storageOfferClaims" in access exclusive mode`.execute(transaction);
       first = start();
       await waitUntilBlocked(lane.db, first);
-      const outcome = await start();
+      const outcome = await Promise.race([start(), sleep(PATIENCE, 'still running', { ref: false })]);
+      expect(outcome).toEqual({ returned: undefined });
       expect(capture.requests).toEqual([]);
       return outcome;
     });

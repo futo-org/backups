@@ -60,12 +60,7 @@ fn subscription_state(row: &SubscriptionsInState) -> &'static str {
 }
 
 fn add_to(totals: &mut Totals, key: &str, value: f64) {
-    match totals.get_mut(key) {
-        Some(total) => *total += value,
-        None => {
-            totals.insert(key.to_owned(), value);
-        }
-    }
+    *totals.entry(key.to_owned()).or_insert(0.0) += value;
 }
 
 fn in_currency(currency: &str) -> JsObject {
