@@ -1,5 +1,5 @@
 use component::{Ctx, Model, Rest, Result, Row, ToJs, component};
-use db::{Db, FromRow, Sql, SqlParam};
+use db::{Db, Sql, SqlParam};
 use js_compat::{JsDate, JsValue};
 
 use crate::schema::enums::BackupStatus;
@@ -171,7 +171,7 @@ impl RepositoryScheduleRepository {
              where \"repositorySchedules\".\"repositoryId\" = \"previous\".\"repositoryId\" \
              and \"repositorySchedules\".\"overdueSince\" is not null returning \"previous\".\"overdueNotifiedAt\"";
         let cleared = self.db.query(CLEAR, &[SqlParam::Null, SqlParam::Null, repository_id.into()]).await?;
-        let previous = cleared.first().map(Announcement::from_row).transpose()?;
+        let previous: Option<Announcement> = cleared.take_first()?;
         Ok(previous.is_some_and(|previous| previous.overdue_notified_at.is_some()))
     }
 }

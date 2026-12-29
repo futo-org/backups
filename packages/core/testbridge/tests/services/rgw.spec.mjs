@@ -6,7 +6,7 @@ import http from 'node:http';
 import { RgwRepository } from 'src/repositories/rgw.repository.js';
 import { RgwFleetRepository } from 'src/repositories/rgwFleet.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
-import { stopDate, skipDelays } from '../../js/clock.mjs';
+import { skipDelays, stopDate } from '../../js/clock.mjs';
 
 const RETRIES = 10;
 const json = (value) => ({ status: 200, body: JSON.stringify(value) });

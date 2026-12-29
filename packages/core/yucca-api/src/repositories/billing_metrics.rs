@@ -1,7 +1,8 @@
-use component::{Ctx, Model, Rest, Result, Row, component};
-use db::{Db, FromRow, params};
+use component::{Model, Rest, Result, Row, component};
+use db::{Db, params};
 use js_compat::JsDate;
 
+use crate::repositories::billing_entitlement::count_entitled_users;
 use crate::schema::enums::{BillingInactiveReason, BillingNoticeKind, BillingStatus};
 use crate::utils::rows::RowsExt;
 
@@ -89,23 +90,6 @@ pub(crate) async fn count_customers(db: &Db) -> Result<f64> {
     db.query("select count(*) as \"count\" from \"billingCustomers\"", &[]).await?.count()
 }
 
-pub(crate) async fn count_entitled_users(db: &Db, now: JsDate) -> Result<f64> {
-    const ENTITLED: &str = "select count(distinct \"users\".\"id\") as \"count\" from \"users\" \
-         left join \"billingAccountMembers\" on \"billingAccountMembers\".\"userId\" = \"users\".\"id\" \
-         left join \"billingAccounts\" on \"billingAccounts\".\"id\" = \"billingAccountMembers\".\"billingAccountId\" \
-         inner join \"users\" as \"payers\" \
-         on \"payers\".\"id\" = coalesce(\"billingAccounts\".\"ownerId\", \"users\".\"id\") \
-         inner join \"billingEntitlements\" on (\"billingEntitlements\".\"userId\" = \"payers\".\"id\" \
-         or \"billingEntitlements\".\"domain\" = lower(split_part(\"payers\".\"email\", '@', 2))) \
-         where \"billingEntitlements\".\"createdAt\" <= $1 and \"billingEntitlements\".\"revokedAt\" is null \
-         and (\"billingEntitlements\".\"requiresSubscription\" = $2 or \"payers\".\"id\" in \
-         (select \"billingCustomers\".\"userId\" from \"billingSubscriptions\" inner join \"billingCustomers\" \
-         on \"billingCustomers\".\"id\" = \"billingSubscriptions\".\"billingCustomerId\" \
-         where \"billingSubscriptions\".\"status\" = $3 and \"billingSubscriptions\".\"endedAt\" is null)) \
-         and (\"billingEntitlements\".\"endsAt\" is null or \"billingEntitlements\".\"endsAt\" > $4)";
-    db.query(ENTITLED, &params![now, false, BillingStatus::Active.as_str(), now]).await?.count()
-}
-
 pub(crate) async fn count_notices(db: &Db, since: JsDate) -> Result<Vec<NoticeCount>> {
     let sql = "select \"kind\", count(*) as \"count\" from \"billingNotices\" where \"createdAt\" >= $1 \
          group by \"kind\"";
@@ -119,7 +103,7 @@ pub struct BillingMetricsRepository {
 
 #[component]
 impl BillingMetricsRepository {
-    pub fn new(_ctx: Ctx, db: Db) -> Self {
+    pub fn new(db: Db) -> Self {
         Self { db }
     }
 
@@ -143,7 +127,7 @@ impl BillingMetricsRepository {
              from \"billingSubscriptions\" where \"endedAt\" is null";
         let params = params![BillingStatus::Active.as_str(), now, until, now, until];
         let counts = self.db.query(sql, &params).await?.numbers(&["renewals", "cancellations"]);
-        UpcomingCounts::from_row(counts.first_or_throw()?)
+        counts.take_first_or_throw()
     }
 
     pub async fn count_customers(&self) -> Result<f64> {
@@ -180,7 +164,7 @@ impl BillingMetricsRepository {
              count(*) filter(where \"lastReportError\" is not null) as \"failing\", \
              min(\"createdAt\") as \"oldestCreatedAt\" from \"billingUsageRecords\" where \"reportedAt\" is null";
         let health = self.db.query(sql, &[]).await?.numbers(&["unreported", "failing"]);
-        UsageReportingHealth::from_row(health.first_or_throw()?)
+        health.take_first_or_throw()
     }
 
     pub async fn count_notices_by_kind(&self, since: JsDate) -> Result<Vec<NoticeCount>> {

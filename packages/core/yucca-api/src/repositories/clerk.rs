@@ -1,13 +1,13 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use component::{Ctx, Error, FromJs, HttpRequest, Model, OpenResponse, Result, ToJs, component};
+use component::{Ctx, Error, HttpRequest, Model, OpenResponse, Result, ToJs, component};
 use http_server::schema::{Schema, array, object, string};
 use js_compat::uri::encode_uri_component;
 use js_compat::{JsValue, json_parse, stringify, to_number};
 
 use crate::utils::clerk_import::{ClerkPasswordInput, ClerkUserInput, ClerkUserRef, ClerkUserStore, CreatedClerkUser};
-use crate::utils::js::{from_js_error, from_zod_error};
+use crate::utils::js::{decode_text, from_js_error, parse_with};
 
 const DEFAULT_BASE_URL: &str = "https://api.clerk.com/v1";
 const PAGE_SIZE: usize = 500;
@@ -125,10 +125,6 @@ fn user_path(clerk_id: &str) -> String {
     format!("/users/{}", encode_uri_component(clerk_id))
 }
 
-fn parse_with<T: FromJs>(schema: &Schema, body: JsValue) -> Result<T> {
-    T::from_js(schema.parse(body).map_err(|error| from_zod_error(&error))?)
-}
-
 fn retry_delay(headers: &[(String, String)], attempt: u32) -> Duration {
     let requested = headers.iter().find(|(name, _)| name == "retry-after").map_or(0.0, |(_, value)| to_number(value));
     let seconds = if requested == 0.0 || requested.is_nan() { f64::from(attempt) } else { requested };
@@ -137,8 +133,7 @@ fn retry_delay(headers: &[(String, String)], attempt: u32) -> Duration {
 
 async fn parse(response: OpenResponse, method: &str, path: &str) -> Result<JsValue> {
     let response = response.read().await?;
-    let body = response.body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&response.body);
-    let text = String::from_utf8_lossy(body);
+    let text = decode_text(&response.body);
     if !(200..300).contains(&response.status) {
         let path = path.split('?').next().unwrap_or_default();
         return Err(Error::plain(format!("Clerk {method} {path} failed with {}: {text}", response.status)));

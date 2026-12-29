@@ -1,13 +1,8 @@
-use component::{Result, Row, component};
+use component::{Result, component};
 use db::Db;
-use js_compat::to_number;
 
 use crate::schema::enums::BackupStatus;
-
-#[derive(Row)]
-struct AccountCount {
-    count: String,
-}
+use crate::utils::rows::RowsExt;
 
 #[component]
 pub struct BetaInvitesRepository {
@@ -29,7 +24,6 @@ impl BetaInvitesRepository {
              where \"repositories\".\"userId\" = \"users\".\"id\" \
              and \"repositoryMetricsHistory\".\"backupStatus\" = $3)";
         let params = db::params!["%@futo.org", "%@futo.tech", BackupStatus::Complete.as_str()];
-        let AccountCount { count } = self.db.query(sql, &params).await?.take_first_or_throw()?;
-        Ok(to_number(&count))
+        self.db.query(sql, &params).await?.count()
     }
 }

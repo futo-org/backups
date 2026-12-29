@@ -1,5 +1,5 @@
 use component::{Ctx, Maybe, Model, Result, component};
-use db::{Columns, Db, FromRow, Sql, SqlParam, UpdateResult, params};
+use db::{Columns, Db, Sql, SqlParam, UpdateResult, params};
 use js_compat::JsDate;
 
 use crate::constants::IP_CONFIRMATION_MS;
@@ -63,7 +63,7 @@ impl BillingCustomerRepository {
             )
             .await?;
         let created = self.db.query("select * from \"billingCustomers\" where \"userId\" = $1", &[user_id]).await?;
-        BillingCustomer::from_row(created.first_or_throw()?)
+        created.take_first_or_throw()
     }
 
     pub async fn create_checkout(&self, checkout: NewBillingCheckout) -> Result<()> {
@@ -90,7 +90,7 @@ impl BillingCustomerRepository {
 
     pub async fn get_customer(&self, id: &str) -> Result<BillingCustomer> {
         let found = self.db.query("select * from \"billingCustomers\" where \"id\" = $1", &[id.into()]).await?;
-        BillingCustomer::from_row(found.first_or_throw()?)
+        found.take_first_or_throw()
     }
 
     pub async fn get_customer_by_user(&self, user_id: &str) -> Result<Option<BillingCustomer>> {
@@ -98,7 +98,7 @@ impl BillingCustomerRepository {
     }
 
     async fn find(&self, sql: &str, params: &[SqlParam]) -> Result<Option<BillingCustomer>> {
-        self.db.query(sql, params).await?.first().map(BillingCustomer::from_row).transpose()
+        self.db.query(sql, params).await?.take_first()
     }
 
     pub async fn get_open_checkouts(&self, billing_customer_id: &str) -> Result<Vec<BillingCheckout>> {

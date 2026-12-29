@@ -1,5 +1,5 @@
 use component::{Maybe, Model, Result, component};
-use db::{Db, FromRow, Sql, params};
+use db::{Db, Sql, params};
 use js_compat::{JsDate, JsValue};
 
 use crate::schema::tables::support_log_session::SupportLogSession;
@@ -99,12 +99,12 @@ impl SupportLogSessionRepository {
             columns.set_defined("finishedAt", session.finished_at.defined());
         });
         sql.push(" returning *");
-        SupportLogSession::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn get_by_id(&self, id: &str) -> Result<Option<SupportLogSession>> {
         let session = self.db.query("select * from \"supportLogSessions\" where \"id\" = $1", &[id.into()]).await?;
-        session.first().map(SupportLogSession::from_row).transpose()
+        session.take_first()
     }
 
     pub async fn get_by_user(&self, user_id: &str, limit: Option<f64>) -> Result<Vec<SupportLogSession>> {

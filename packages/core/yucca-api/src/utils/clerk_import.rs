@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use component::{FromJs, JsMap, Maybe, Model, Result, js_function};
+use component::{JsMap, Maybe, Model, Result, js_function};
 use http_server::schema::{Schema, array, boolean, object, string};
 use indexmap::IndexMap;
 use js_compat::{JsValue, trim};
 
-use crate::utils::js::from_zod_error;
+use crate::utils::js::parse_with;
 use crate::utils::sub_remap::SubMapping;
 
 #[derive(Clone, Debug, Model, PartialEq)]
@@ -267,7 +267,7 @@ fn users_of(org: ExportedOrg) -> impl Iterator<Item = ZitadelUser> {
 
 #[js_function]
 pub fn parse_zitadel_export(input: JsValue, org_ids: Option<Vec<String>>) -> Result<Vec<ZitadelUser>> {
-    let Export { orgs } = Export::from_js(export_schema().parse(input).map_err(|error| from_zod_error(&error))?)?;
+    let Export { orgs } = parse_with(&export_schema(), input)?;
     let org_ids = org_ids.unwrap_or_default();
     let selected = orgs.into_iter().filter(|org| org_ids.is_empty() || org_ids.contains(&org.org_id));
     Ok(selected.flat_map(users_of).collect())

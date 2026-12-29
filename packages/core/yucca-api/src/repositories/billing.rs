@@ -1,5 +1,5 @@
-use component::{Ctx, Result, Row, component};
-use db::{Db, FromRow, params};
+use component::{Result, Row, component};
+use db::{Db, params};
 use futures::try_join;
 use js_compat::JsDate;
 
@@ -8,7 +8,7 @@ use crate::dto::admin::billing::{
     UserBillingSubscription, UserBillingUsage,
 };
 use crate::schema::enums::{BillingProviderName, BillingRoute, BillingStatus};
-use crate::utils::database::with_numbers;
+use crate::utils::rows::RowsExt;
 
 #[derive(Row)]
 struct CustomerRow {
@@ -34,16 +34,15 @@ pub struct BillingRepository {
 
 #[component]
 impl BillingRepository {
-    pub fn new(_ctx: Ctx, db: Db) -> Self {
+    pub fn new(db: Db) -> Self {
         Self { db }
     }
 
     pub async fn get_by_user(&self, user_id: &str) -> Result<UserBillingResponse> {
         let sql = "select \"id\", \"provider\", \"providerCustomerId\" from \"billingCustomers\" where \"userId\" = $1";
-        let Some(customer) = self.db.query(sql, &[user_id.into()]).await?.first() else {
+        let Some(customer) = self.db.query(sql, &[user_id.into()]).await?.take_first::<CustomerRow>()? else {
             return Ok(UserBillingResponse { billing: None });
         };
-        let customer = CustomerRow::from_row(customer)?;
         let subscription = self.get_subscription(&customer.id).await?;
         let (usage, statements, status_changes, provider_events) = try_join!(
             self.get_usage(subscription.as_ref()),
@@ -76,7 +75,7 @@ impl BillingRepository {
         let sql = "select \"id\", \"status\", \"route\", \"currentPeriodEnd\", \"cancelAt\", \"endedAt\" \
              from \"billingSubscriptions\" where \"billingCustomerId\" = $1 \
              order by \"endedAt\" IS NULL desc, \"startedAt\" desc";
-        self.db.query(sql, &[customer_id.into()]).await?.first().map(SubscriptionRow::from_row).transpose()
+        self.db.query(sql, &[customer_id.into()]).await?.take_first()
     }
 
     async fn get_usage(&self, subscription: Option<&SubscriptionRow>) -> Result<Vec<UserBillingUsage>> {
@@ -85,8 +84,7 @@ impl BillingRepository {
         };
         let sql = "select \"day\", \"megabyteMonths\", \"reportedAt\", \"reportAttempts\", \"lastReportError\" \
              from \"billingUsageRecords\" where \"billingSubscriptionId\" = $1 order by \"day\" desc limit $2";
-        let rows = self.db.query(sql, &params![&subscription.id, 30]).await?.rows;
-        rows.into_iter().map(|row| UserBillingUsage::from_row(with_numbers(row, &["megabyteMonths"]))).collect()
+        self.db.query(sql, &params![&subscription.id, 30]).await?.numbers(&["megabyteMonths"]).collect()
     }
 
     async fn get_statements(&self, customer_id: &str) -> Result<Vec<UserBillingStatement>> {
@@ -95,8 +93,7 @@ impl BillingRepository {
              inner join \"billingSubscriptions\" \
              on \"billingSubscriptions\".\"id\" = \"billingStatements\".\"billingSubscriptionId\" \
              where \"billingSubscriptions\".\"billingCustomerId\" = $1 order by \"periodEnd\" desc limit $2";
-        let rows = self.db.query(STATEMENTS, &params![customer_id, 12]).await?.rows;
-        rows.into_iter().map(|row| UserBillingStatement::from_row(with_numbers(row, &["total"]))).collect()
+        self.db.query(STATEMENTS, &params![customer_id, 12]).await?.numbers(&["total"]).collect()
     }
 
     async fn get_status_changes(&self, customer_id: &str) -> Result<Vec<UserBillingStatusChange>> {

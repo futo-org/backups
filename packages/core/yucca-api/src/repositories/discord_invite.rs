@@ -1,5 +1,5 @@
 use component::{Ctx, Model, Rest, Result, Row, component};
-use db::{Db, FromRow, Sql};
+use db::{Db, Sql};
 use js_compat::JsDate;
 
 use crate::schema::tables::user_allowlist::UserAllowlist;
@@ -46,7 +46,7 @@ impl DiscordInviteRepository {
 
     pub async fn get_claim(&self, discord_user_id: &str) -> Result<Option<UserAllowlist>> {
         let sql = "select * from \"userAllowlist\" where \"discordUserId\" = $1";
-        self.db.query(sql, &[discord_user_id.into()]).await?.first().map(UserAllowlist::from_row).transpose()
+        self.db.query(sql, &[discord_user_id.into()]).await?.take_first()
     }
 
     pub async fn delete_claim(&self, id: &str, discord_user_id: &str) -> Result<ClaimDeletion> {
@@ -73,7 +73,7 @@ impl DiscordInviteRepository {
 
     pub async fn get_batch(&self, id: &str) -> Result<Option<DiscordInviteBatchCounts>> {
         let batches = self.db.run(&batches_with_counts(Some(id))).await?;
-        batches.first().map(DiscordInviteBatchCounts::from_row).transpose()
+        batches.take_first()
     }
 
     pub async fn cancel_batch(&self, id: &str, revoke_unused: bool) -> Result<f64> {

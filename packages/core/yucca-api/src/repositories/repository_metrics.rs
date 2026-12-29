@@ -1,5 +1,5 @@
 use component::{Maybe, Model, Result, component};
-use db::{Columns, Db, FromRow, Sql};
+use db::{Columns, Db, Sql};
 use js_compat::JsDate;
 
 use crate::schema::enums::BackupStatus;
@@ -46,11 +46,11 @@ impl RepositoryMetricsRepository {
             metrics.fill(columns);
         });
         sql.push(" on conflict (\"id\") do update set ").assign(|columns| metrics.fill(columns)).push(" returning *");
-        RepositoryMetrics::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn get(&self, id: &str) -> Result<Option<RepositoryMetrics>> {
         let sql = "select \"repositoryMetrics\".* from \"repositoryMetrics\" where \"id\" = $1";
-        self.db.query(sql, &[id.into()]).await?.first().map(RepositoryMetrics::from_row).transpose()
+        self.db.query(sql, &[id.into()]).await?.take_first()
     }
 }

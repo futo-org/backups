@@ -1,11 +1,12 @@
 use component::{Ctx, JsMap, Maybe, Model, Rest, Result, Row, component, js_function};
-use db::{Db, FromRow, Sql, params};
+use db::{Db, Sql, params};
 use indexmap::IndexSet;
 use js_compat::JsDate;
 
+use crate::schema::enums::BillingStatus;
 use crate::schema::tables::billing_entitlement::BillingEntitlement;
-use crate::utils::database::number_in;
 use crate::utils::entitlement::EntitlementGrant;
+use crate::utils::rows::RowsExt;
 
 #[derive(Clone, Debug, Model)]
 pub struct NewBillingEntitlement {
@@ -65,8 +66,7 @@ pub async fn count_entitled_users(db: &Db, now: JsDate) -> Result<f64> {
          inner join \"billingCustomers\" on \"billingCustomers\".\"id\" = \"billingSubscriptions\".\"billingCustomerId\" \
          where \"billingSubscriptions\".\"status\" = $3 and \"billingSubscriptions\".\"endedAt\" is null)) \
          and (\"billingEntitlements\".\"endsAt\" is null or \"billingEntitlements\".\"endsAt\" > $4)";
-    let row = db.query(COUNT, &params![now, false, "active", now]).await?.first_or_throw()?;
-    Ok(number_in(&row, "count"))
+    db.query(COUNT, &params![now, false, BillingStatus::Active.as_str(), now]).await?.count()
 }
 
 #[component]
@@ -94,21 +94,21 @@ impl BillingEntitlementRepository {
             columns.set("createdAt", entitlement.created_at);
         });
         sql.push(" returning *");
-        BillingEntitlement::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn revoke(&self, id: &str, revoked_by: &str) -> Result<Option<BillingEntitlement>> {
         let sql = "update \"billingEntitlements\" set \"revokedAt\" = $1, \"revokedBy\" = $2 \
              where \"id\" = $3 and \"revokedAt\" is null returning *";
         let revoked = self.db.query(sql, &params![self.ctx.now(), revoked_by, id]).await?;
-        revoked.first().map(BillingEntitlement::from_row).transpose()
+        revoked.take_first()
     }
 
     pub async fn get(&self, id: &str) -> Result<Option<BillingEntitlementWithEmail>> {
         let sql = "select \"billingEntitlements\".*, \"users\".\"email\" from \"billingEntitlements\" \
              left join \"users\" on \"users\".\"id\" = \"billingEntitlements\".\"userId\" \
              where \"billingEntitlements\".\"id\" = $1";
-        self.db.query(sql, &[id.into()]).await?.first().map(BillingEntitlementWithEmail::from_row).transpose()
+        self.db.query(sql, &[id.into()]).await?.take_first()
     }
 
     pub async fn list(&self) -> Result<Vec<BillingEntitlementWithEmail>> {

@@ -1,7 +1,8 @@
 use component::{Ctx, Maybe, Model, Rest, Result, Row, component};
 use db::{Db, FromRow, Sql, SqlParam};
 use futures::future::join_all;
-use js_compat::{JsDate, to_number};
+use js_compat::JsDate;
+use js_compat::utf16::compare;
 
 use super::discord_link::{lock_link, replace_link};
 use crate::env::Env;
@@ -10,6 +11,7 @@ use crate::schema::tables::discord_link::DiscordLink;
 use crate::schema::tables::discord_link_request::DiscordLinkRequest;
 use crate::schema::tables::discord_ticket::DiscordTicket;
 use crate::schema::tables::user_allowlist::UserAllowlist;
+use crate::utils::rows::RowsExt;
 
 const TICKET_GRANT_PREFIX: &str = "discord-ticket:";
 const TICKET_GRANTS: &str = "discord-ticket:%";
@@ -135,11 +137,6 @@ struct FlagOverride {
     set_by: String,
 }
 
-#[derive(Row)]
-struct Claimed {
-    claimed: String,
-}
-
 impl DiscordInviteBatchStatus {
     fn new(batch: DiscordInviteBatch, remaining: f64) -> Self {
         Self {
@@ -189,7 +186,7 @@ impl DiscordRepository {
             columns.set("expiresAt", request.expires_at);
         });
         sql.push(" returning *");
-        DiscordLinkRequest::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn get_request_by_code(&self, code: &str) -> Result<Option<DiscordLinkRequest>> {
@@ -282,7 +279,7 @@ impl DiscordRepository {
             columns.set("createdByDiscordUserId", batch.created_by_discord_user_id);
         });
         sql.push(" returning *");
-        DiscordInviteBatch::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn set_batch_message(&self, batch_id: &str, message_id: &str) -> Result<bool> {
@@ -382,7 +379,7 @@ impl DiscordRepository {
             .in_transaction(async |trx| {
                 trx.run(&create).await?;
                 let sql = "select * from \"discordTickets\" where \"threadId\" = $1";
-                DiscordTicket::from_row(trx.query(sql, &[thread_id]).await?.first_or_throw()?)
+                trx.query(sql, &[thread_id]).await?.take_first_or_throw()
             })
             .await
     }
@@ -553,7 +550,7 @@ impl DiscordRepository {
 }
 
 async fn find<T: FromRow>(db: &Db, sql: &str, params: &[SqlParam]) -> Result<Option<T>> {
-    db.query(sql, params).await?.first().map(T::from_row).transpose()
+    db.query(sql, params).await?.take_first()
 }
 
 async fn find_reservation(trx: &Db, code: &str) -> Result<Option<InviteReservation>> {
@@ -569,8 +566,7 @@ async fn find_batch(trx: &Db, id: &str) -> Result<Option<DiscordInviteBatch>> {
 
 async fn count_claims(trx: &Db, batch_id: &str) -> Result<f64> {
     let sql = "select count(*) as \"claimed\" from \"userAllowlist\" where \"batchId\" = $1";
-    let counted = Claimed::from_row(trx.query(sql, &[batch_id.into()]).await?.first_or_throw()?)?;
-    Ok(to_number(&counted.claimed))
+    trx.query(sql, &[batch_id.into()]).await?.number("claimed")
 }
 
 async fn delete_requests_of(trx: &Db, allowlist_id: &str) -> Result<()> {
@@ -584,7 +580,7 @@ async fn lock_ticket_grants(trx: &Db, user_id: &str, flag: &str) -> Result<()> {
 
 fn lock_order(requested: Option<&str>, previous: Option<String>) -> Vec<String> {
     let mut ids: Vec<_> = requested.map(str::to_owned).into_iter().chain(previous).collect();
-    ids.sort_by(|left, right| left.encode_utf16().cmp(right.encode_utf16()));
+    ids.sort_by(|left, right| compare(left, right));
     ids.dedup();
     ids
 }
@@ -631,7 +627,7 @@ async fn create_invite(trx: &Db, claimant: &Claimant<'_>) -> Result<UserAllowlis
         claimant.discord_username.into(),
         claimant.batch_id.into(),
     ];
-    UserAllowlist::from_row(trx.query(sql, &params).await?.first_or_throw()?)
+    trx.query(sql, &params).await?.take_first_or_throw()
 }
 
 async fn reserve_invite(
@@ -650,5 +646,5 @@ async fn reserve_invite(
         claimant.discord_username.into(),
         allowlist_id.into(),
     ];
-    DiscordLinkRequest::from_row(trx.query(sql, &params).await?.first_or_throw()?)
+    trx.query(sql, &params).await?.take_first_or_throw()
 }

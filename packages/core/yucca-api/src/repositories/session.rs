@@ -1,5 +1,5 @@
 use component::{Ctx, Maybe, Model, Rest, Result, Row, component};
-use db::{Db, FromRow, Sql};
+use db::{Db, Sql};
 use js_compat::JsDate;
 
 use crate::schema::tables::session::Session;
@@ -69,7 +69,7 @@ impl SessionRepository {
             columns.set_defined("userAgent", session.user_agent.defined());
         });
         sql.push(" returning *");
-        Session::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn get_by_user(&self, user_id: &str) -> Result<Vec<SessionOwner>> {

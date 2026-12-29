@@ -2,6 +2,8 @@ use component::{Ctx, Maybe, Model, Rest, Result, Row, component};
 use db::{Db, Sql};
 use js_compat::{JsDate, to_number};
 
+use crate::utils::rows::RowsExt;
+
 const WITH_USES: &str = "select \"inviteCodes\".*, count(\"inviteCodeRedemptions\".\"id\") as \"uses\" \
      from \"inviteCodes\" left join \"inviteCodeRedemptions\" \
      on \"inviteCodeRedemptions\".\"inviteCodeId\" = \"inviteCodes\".\"id\"";
@@ -67,11 +69,6 @@ struct UsageRow {
 struct ClaimedCode {
     id: String,
     max_uses: Option<f64>,
-}
-
-#[derive(Row)]
-struct Uses {
-    uses: String,
 }
 
 #[component]
@@ -156,8 +153,7 @@ impl InviteCodeRepository {
         };
         if let Some(max_uses) = max_uses {
             let count = "select count(*) as \"uses\" from \"inviteCodeRedemptions\" where \"inviteCodeId\" = $1";
-            let Uses { uses } = self.db.query(count, &[(&id).into()]).await?.take_first_or_throw()?;
-            if to_number(&uses) >= max_uses {
+            if self.db.query(count, &[(&id).into()]).await?.number("uses")? >= max_uses {
                 return Ok(None);
             }
         }

@@ -1,10 +1,10 @@
-use component::{Ctx, Error, FromJs, HttpRequest, HttpResponse, Model, Result, component};
+use component::{Ctx, Error, HttpRequest, Model, Result, component};
 use http_server::schema::{Schema, array, enumeration, number, object, string};
 use js_compat::uri::encode_uri_component;
 use js_compat::{JsObject, stringify};
 
 use crate::env::AdminEnv;
-use crate::utils::js::{Answer, fetch, from_zod_error, is_success, join_url, response_json, response_text};
+use crate::utils::js::{Answer, fetch, is_success, join_url, parse_with, response_json, response_text};
 
 const INVESTIGATIONS: &str = "/internal/investigations/adhoc";
 const NOT_FOUND: u16 = 404;
@@ -56,10 +56,6 @@ fn job_schema() -> Schema {
     ])
 }
 
-fn parse<T: FromJs>(schema: &Schema, response: &HttpResponse) -> Result<T> {
-    T::from_js(schema.parse(response_json(response)?).map_err(|error| from_zod_error(&error))?)
-}
-
 #[component]
 pub struct ColumboRepository {
     ctx: Ctx,
@@ -79,7 +75,7 @@ impl ColumboRepository {
     pub async fn start_investigation(&self, user_id: &str, prompt: &str) -> Result<String> {
         let body = JsObject::new().with("userId", user_id).with("prompt", prompt);
         let response = self.request("POST", INVESTIGATIONS, Some(body), &[]).await?;
-        parse::<Started>(&started_schema(), &response.read().await?).map(|started| started.id)
+        parse_with(&started_schema(), response_json(&response.read().await?)?).map(|Started { id }| id)
     }
 
     #[js(null)]
@@ -89,7 +85,7 @@ impl ColumboRepository {
         if response.head.status == NOT_FOUND {
             return Ok(None);
         }
-        parse(&job_schema(), &response.read().await?).map(Some)
+        parse_with(&job_schema(), response_json(&response.read().await?)?).map(Some)
     }
 
     async fn request(

@@ -1,4 +1,4 @@
-use component::{Ctx, Model, Rest, Result, Row, component};
+use component::{Model, Rest, Result, Row, component};
 use db::{Db, Sql, params};
 use js_compat::JsDate;
 
@@ -38,7 +38,7 @@ pub struct BillingNoticeRepository {
 
 #[component]
 impl BillingNoticeRepository {
-    pub fn new(_ctx: Ctx, db: Db) -> Self {
+    pub fn new(db: Db) -> Self {
         Self { db }
     }
 

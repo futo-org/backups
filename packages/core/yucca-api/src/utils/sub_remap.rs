@@ -1,12 +1,12 @@
 use std::collections::HashSet;
 
 use async_trait::async_trait;
-use component::{Error, FromJs, Model, Result, js_function};
+use component::{Error, Model, Result, js_function};
 use http_server::schema::{Refinement, Schema, array, object, string};
 use indexmap::IndexSet;
 use js_compat::JsValue;
 
-use crate::utils::js::{from_zod_error, text_at};
+use crate::utils::js::{parse_with, text_at};
 
 #[derive(Clone, Debug, Model, PartialEq, Eq)]
 pub struct SubMapping {
@@ -57,7 +57,7 @@ fn sub_mappings_schema() -> Schema {
 
 #[js_function]
 pub fn parse_sub_mappings(input: JsValue) -> Result<Vec<SubMapping>> {
-    Vec::from_js(sub_mappings_schema().parse(input).map_err(|error| from_zod_error(&error))?)
+    parse_with(&sub_mappings_schema(), input)
 }
 
 #[js_function]

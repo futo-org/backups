@@ -1,5 +1,5 @@
 use component::{Ctx, Maybe, Model, Rest, Result, Row, SyncCallback, component};
-use db::{Db, FromRow, Sql, SqlParam};
+use db::{Db, Sql, SqlParam};
 use js_compat::{JsDate, JsValue};
 
 use crate::repositories::repository::RepositoryRepository;
@@ -62,7 +62,7 @@ impl ConnectionRepository {
              values ($1, $2, $3, $4) returning *";
         let NewConnection { user_id, kind, name } = connection;
         let created = self.db.query(sql, &[user_id.into(), kind.into(), (&name).into(), (&name).into()]).await?;
-        Connection::from_row(created.first_or_throw()?)
+        created.take_first_or_throw()
     }
 
     pub async fn get_by_id(&self, id: &str) -> Result<Option<Connection>> {
@@ -70,7 +70,7 @@ impl ConnectionRepository {
     }
 
     async fn find(&self, sql: &str, params: &[SqlParam]) -> Result<Option<Connection>> {
-        self.db.query(sql, params).await?.first().map(Connection::from_row).transpose()
+        self.db.query(sql, params).await?.take_first()
     }
 
     pub async fn get_by_user(&self, user_id: &str) -> Result<Vec<Connection>> {
@@ -122,7 +122,7 @@ impl ConnectionRepository {
         let sql = "insert into \"connections\" (\"userId\", \"type\", \"name\", \"clientName\") \
              values ($1, $2, $3, $4) returning *";
         let created = self.db.query(sql, &[user_id.into(), kind.into(), name.into(), name.into()]).await?;
-        Connection::from_row(created.first_or_throw()?)
+        created.take_first_or_throw()
     }
 
     pub async fn touch_last_seen(&self, id: &str) -> Result<()> {
@@ -135,7 +135,7 @@ impl ConnectionRepository {
             columns.set_defined("name", connection.name.defined());
         });
         sql.filter_eq("id", id).push(" returning *");
-        Connection::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn delete(&self, id: &str) -> Result<()> {

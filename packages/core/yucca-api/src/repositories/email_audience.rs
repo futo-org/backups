@@ -1,4 +1,4 @@
-use component::{Ctx, JsMap, Model, Rest, Result, Row, component};
+use component::{JsMap, Model, Rest, Result, Row, component};
 use db::{Db, Sql};
 
 use crate::utils::chunked::chunked;
@@ -65,7 +65,7 @@ pub struct EmailAudienceRepository {
 
 #[component]
 impl EmailAudienceRepository {
-    pub fn new(_ctx: Ctx, db: Db) -> Self {
+    pub fn new(db: Db) -> Self {
         Self { db }
     }
 

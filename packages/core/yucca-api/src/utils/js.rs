@@ -1,11 +1,11 @@
 use std::borrow::Cow;
 
 use bytes::Bytes;
-use component::{BoxFuture, Ctx, Error, HttpRequest, HttpResponse, OpenResponse, Result};
+use component::{BoxFuture, Ctx, Error, FromJs, HttpRequest, HttpResponse, OpenResponse, Result};
 use js_compat::urls::JsUrl;
 use js_compat::{JsDate, JsError, JsObject, JsValue, json_parse, numbers, stringify_pretty, to_number as parse_number};
 
-use http_server::schema::ZodError;
+use http_server::schema::{Schema, ZodError};
 
 pub fn from_js_error(error: JsError) -> Error {
     Error::new(error.name, error.message)
@@ -14,6 +14,10 @@ pub fn from_js_error(error: JsError) -> Error {
 pub fn from_zod_error(error: &ZodError) -> Error {
     let issues = JsValue::from(error.issues().to_vec());
     Error::new("ZodError", stringify_pretty(&issues).unwrap_or_default())
+}
+
+pub fn parse_with<T: FromJs>(schema: &Schema, value: JsValue) -> Result<T> {
+    T::from_js(schema.parse(value).map_err(|error| from_zod_error(&error))?)
 }
 
 pub fn invalid_date() -> Error {
@@ -69,12 +73,10 @@ pub fn at<'a>(value: &'a JsValue, path: &[&str]) -> Option<&'a JsValue> {
     path.iter().try_fold(value, |value, key| value.get(key))
 }
 
-/// `new URL(input, base)`
 pub fn join_url(base: &str, input: &str) -> Result<JsUrl> {
     JsUrl::join(base, input).map_err(|error| invalid_url(error, input).with_field("base", base))
 }
 
-/// `new URL(input)`
 pub fn parse_url(input: &str) -> Result<JsUrl> {
     JsUrl::parse(input).map_err(|error| invalid_url(error, input))
 }
@@ -90,12 +92,10 @@ pub fn decode_text(bytes: &[u8]) -> Cow<'_, str> {
     String::from_utf8_lossy(bytes.strip_prefix(BYTE_ORDER_MARK).unwrap_or(bytes))
 }
 
-/// `response.text()`
 pub fn response_text(response: &HttpResponse) -> String {
     decode_text(&response.body).into_owned()
 }
 
-/// `response.headers.get(name)`
 pub fn header(response: &HttpResponse, name: &str) -> Option<String> {
     let mut values =
         response.headers.iter().filter(|(known, _)| known.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str());
@@ -115,13 +115,11 @@ impl Answer {
     }
 }
 
-/// `fetch(…)`
 pub async fn fetch(ctx: &Ctx, request: HttpRequest) -> Result<Answer> {
     let OpenResponse { status, status_text, url, headers, body } = ctx.http.open(request).await?;
     Ok(Answer { head: HttpResponse { status, status_text, url, headers, body: Bytes::new() }, body })
 }
 
-/// `response.json()`
 pub fn response_json(response: &HttpResponse) -> Result<JsValue> {
     json_parse(&decode_text(&response.body)).map_err(from_js_error)
 }

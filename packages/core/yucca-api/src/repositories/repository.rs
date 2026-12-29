@@ -1,11 +1,12 @@
 use component::{Ctx, Maybe, Model, Rest, Result, Row, component};
-use db::{Db, FromRow, Sql};
+use db::{Db, Sql};
 use http_server::schema::guid;
 use js_compat::JsValue;
 
 use crate::dto::pagination::SortOrder;
 use crate::repositories::connection::{NewAuditEntry, insert_audit_entries};
 use crate::schema::tables::repository::Repository;
+use crate::utils::database::containing;
 use crate::utils::pagination::{CursorPage, to_cursor_page};
 
 #[derive(Clone, Debug, Default, Model)]
@@ -195,7 +196,7 @@ fn select_page(options: RepositoryListOptions) -> Sql {
         sql.filter_eq("repositories.userId", user_id);
     }
     if let Some(q) = options.q {
-        let pattern = format!("%{}%", escape_like(&q));
+        let pattern = containing(&q);
         sql.filter().push("(\"repositories\".\"name\" ilike ").bind(&pattern);
         sql.push(" or \"users\".\"email\" ilike ").bind(pattern).push(")");
     }
@@ -222,17 +223,6 @@ fn select_page(options: RepositoryListOptions) -> Sql {
     sql
 }
 
-fn escape_like(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len());
-    for character in text.chars() {
-        if matches!(character, '%' | '_' | '\\') {
-            escaped.push('\\');
-        }
-        escaped.push(character);
-    }
-    escaped
-}
-
 #[component]
 pub struct RepositoryRepository {
     ctx: Ctx,
@@ -256,7 +246,7 @@ impl RepositoryRepository {
             columns.set_defined("storageClusterCode", repository.storage_cluster_code.defined());
         });
         sql.push(" returning *");
-        let created = Repository::from_row(self.db.run(&sql).await?.first_or_throw()?)?;
+        let created: Repository = self.db.run(&sql).await?.take_first_or_throw()?;
         self.get(&created.id).await
     }
 
@@ -275,7 +265,7 @@ impl RepositoryRepository {
     pub async fn get(&self, id: &str) -> Result<RepositoryDetails> {
         let mut sql = select_details();
         sql.filter_eq("repositories.id", id);
-        RepositoryDetails::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     /// PostgreSQL refuses a malformed uuid with an error, where a missing repository is wanted.
@@ -285,7 +275,7 @@ impl RepositoryRepository {
         }
         let mut sql = select_details();
         sql.filter_eq("repositories.id", id);
-        self.db.run(&sql).await?.first().map(RepositoryDetails::from_row).transpose()
+        self.db.run(&sql).await?.take_first()
     }
 
     pub async fn get_by_user(&self, user_id: &str) -> Result<Vec<RepositoryDetails>> {
@@ -316,7 +306,7 @@ impl RepositoryRepository {
     pub async fn get_with_owner(&self, id: &str) -> Result<RepositoryWithOwner> {
         let mut sql = select_with_owner();
         sql.filter_eq("repositories.id", id);
-        RepositoryWithOwner::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn update(&self, id: &str, repository: RepositoryUpdate) -> Result<RepositoryDetails> {

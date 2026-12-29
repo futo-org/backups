@@ -1,9 +1,10 @@
-use component::{Ctx, JsSet, Model, Result, component};
-use db::{Db, FromRow, Sql};
+use component::{JsSet, Model, Result, component};
+use db::{Db, Sql};
 use js_compat::utf16::to_lower_case;
 
 use crate::schema::tables::email_suppression::{EmailSuppression, EmailSuppressionReason};
 use crate::utils::chunked::chunked;
+use crate::utils::database::containing;
 use crate::utils::pagination::{CursorPage, to_cursor_page};
 use crate::utils::rows::RowsExt;
 
@@ -14,18 +15,6 @@ pub struct EmailSuppressionQuery {
     pub limit: f64,
     #[model(optional)]
     pub q: Option<String>,
-}
-
-fn containing(text: &str) -> String {
-    let mut pattern = String::from("%");
-    for character in to_lower_case(text).chars() {
-        if matches!(character, '%' | '_' | '\\') {
-            pattern.push('\\');
-        }
-        pattern.push(character);
-    }
-    pattern.push('%');
-    pattern
 }
 
 fn names(reasons: &[EmailSuppressionReason]) -> impl Iterator<Item = &'static str> {
@@ -39,14 +28,14 @@ pub struct EmailSuppressionRepository {
 
 #[component]
 impl EmailSuppressionRepository {
-    pub fn new(_ctx: Ctx, db: Db) -> Self {
+    pub fn new(db: Db) -> Self {
         Self { db }
     }
 
     pub async fn list(&self, query: EmailSuppressionQuery) -> Result<CursorPage<EmailSuppression>> {
         let mut sql = Sql::new("select * from \"emailSuppressions\"");
         if let Some(q) = &query.q {
-            sql.filter().push("\"email\" like ").bind(containing(q));
+            sql.filter().push("\"email\" like ").bind(containing(&to_lower_case(q)));
         }
         if let Some(cursor) = query.cursor {
             sql.filter()
@@ -76,7 +65,7 @@ impl EmailSuppressionRepository {
         let reason = reason.as_str();
         self.db.query(INSERT, &[(&email).into(), reason.into(), source.into(), detail.into()]).await?;
         let suppression = self.db.query(SELECT, &[email.into(), reason.into()]).await?;
-        EmailSuppression::from_row(suppression.first_or_throw()?)
+        suppression.take_first_or_throw()
     }
 
     pub async fn remove(&self, email: &str, reasons: &[EmailSuppressionReason]) -> Result<()> {

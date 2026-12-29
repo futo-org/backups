@@ -1,12 +1,12 @@
 use component::{Callback, Ctx, FromJs, Model, Rest, Result, Row, ToJs, component};
-use db::{Columns, Db, FromRow, Sql, SqlParam, params};
+use db::{Columns, Db, Sql, SqlParam, params};
 use js_compat::{JsDate, JsValue};
 
 use crate::schema::enums::{AuditAction, BillingInactiveReason, BillingProviderName, BillingStatus};
 use crate::schema::tables::billing_provider_event::BillingProviderEvent;
 use crate::schema::tables::billing_subscription::BillingSubscription;
 use crate::types::billing::{BillingSubscriptionState, BillingSubscriptionWithCustomer, StatementPeriod};
-use crate::utils::database::{number_in, with_numbers};
+use crate::utils::rows::RowsExt;
 
 #[derive(Clone, Debug, Model)]
 pub struct NewBillingProviderEvent {
@@ -44,13 +44,13 @@ pub struct NewBillingStatement {
     pub synced_at: JsDate,
 }
 
-#[derive(Clone, Debug, Model)]
+#[derive(Clone, Debug, Model, Row)]
 pub struct OpenSubscriptions {
     pub status: BillingStatus,
     pub count: f64,
 }
 
-#[derive(Clone, Debug, Model)]
+#[derive(Clone, Debug, Model, Row)]
 pub struct SubscriberUsage {
     pub user_id: String,
     pub provider_price_id: String,
@@ -146,7 +146,7 @@ impl BillingSubscriptionRepository {
     pub async fn create_subscription(&self, subscription: BillingSubscriptionState) -> Result<BillingSubscription> {
         let mut sql = Sql::insert_into("billingSubscriptions", |columns| set_state(columns, subscription));
         sql.push(" returning *");
-        BillingSubscription::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn create_status_change(&self, change: NewBillingStatusChange) -> Result<()> {
@@ -164,7 +164,7 @@ impl BillingSubscriptionRepository {
     }
 
     async fn find(&self, sql: &str, params: &[SqlParam]) -> Result<Option<BillingSubscription>> {
-        self.db.query(sql, params).await?.first().map(BillingSubscription::from_row).transpose()
+        self.db.query(sql, params).await?.take_first()
     }
 
     pub async fn get_provider_event(
@@ -174,7 +174,7 @@ impl BillingSubscriptionRepository {
     ) -> Result<Option<BillingProviderEvent>> {
         let sql = "select * from \"billingProviderEvents\" where \"provider\" = $1 and \"providerEventId\" = $2";
         let found = self.db.query(sql, &params![provider.as_str(), provider_event_id]).await?;
-        found.first().map(BillingProviderEvent::from_row).transpose()
+        found.take_first()
     }
 
     pub async fn get_latest_subscription(&self, billing_customer_id: &str) -> Result<Option<BillingSubscription>> {
@@ -203,13 +203,7 @@ impl BillingSubscriptionRepository {
     pub async fn count_open_by_status(&self) -> Result<Vec<OpenSubscriptions>> {
         let sql = "select \"status\", count(*) as \"count\" from \"billingSubscriptions\" \
              where \"endedAt\" is null group by \"status\"";
-        let rows = self.db.query(sql, &[]).await?.rows;
-        rows.into_iter()
-            .map(|mut row| {
-                let count = number_in(&row, "count");
-                Ok(OpenSubscriptions { status: FromJs::from_js(row.take("status").unwrap_or_default())?, count })
-            })
-            .collect()
+        self.db.query(sql, &[]).await?.numbers(&["count"]).collect()
     }
 
     pub async fn get_active_subscriber_usage(&self) -> Result<Vec<SubscriberUsage>> {
@@ -225,18 +219,8 @@ impl BillingSubscriptionRepository {
              where \"billingAccounts\".\"ownerId\" = \"billingCustomers\".\"userId\"))) as \"usage\" on true \
              where \"billingSubscriptions\".\"status\" = $1 and \"billingSubscriptions\".\"endedAt\" is null \
              and \"billingCustomers\".\"userId\" is not null";
-        let rows = self.db.query(USAGE, &[BillingStatus::Active.as_str().into()]).await?.rows;
-        rows.into_iter()
-            .map(|mut row| {
-                let (billable_bytes, stored_bytes) = (number_in(&row, "billableBytes"), number_in(&row, "storedBytes"));
-                Ok(SubscriberUsage {
-                    user_id: FromJs::from_js(row.take("userId").unwrap_or_default())?,
-                    provider_price_id: FromJs::from_js(row.take("providerPriceId").unwrap_or_default())?,
-                    billable_bytes,
-                    stored_bytes,
-                })
-            })
-            .collect()
+        let usage = self.db.query(USAGE, &[BillingStatus::Active.as_str().into()]).await?;
+        usage.numbers(&["billableBytes", "storedBytes"]).collect()
     }
 
     pub async fn get_statements(&self, billing_customer_id: &str) -> Result<Vec<CustomerStatement>> {
@@ -245,9 +229,8 @@ impl BillingSubscriptionRepository {
              inner join \"billingSubscriptions\" \
              on \"billingSubscriptions\".\"id\" = \"billingStatements\".\"billingSubscriptionId\" \
              where \"billingSubscriptions\".\"billingCustomerId\" = $1 order by \"billingStatements\".\"periodStart\" desc";
-        let rows = self.db.query(STATEMENTS, &[billing_customer_id.into()]).await?.rows;
-        let amounts = ["megabyteMonths", "subtotal", "tax", "total"];
-        rows.into_iter().map(|row| CustomerStatement::from_row(with_numbers(row, &amounts))).collect()
+        let statements = self.db.query(STATEMENTS, &[billing_customer_id.into()]).await?;
+        statements.numbers(&["megabyteMonths", "subtotal", "tax", "total"]).collect()
     }
 
     pub async fn get_statement_periods_before(
@@ -299,7 +282,7 @@ impl BillingSubscriptionRepository {
              where \"billingSubscriptions\".\"billingCustomerId\" = $1 \
              and \"billingStatements\".\"providerInvoiceId\" = $2";
         let found = self.db.query(sql, &params![billing_customer_id, provider_invoice_id]).await?;
-        found.first().map(StatementStatus::from_row).transpose()
+        found.take_first()
     }
 
     pub async fn record_staff_action(&self, user_id: &str, detail: JsValue) -> Result<()> {
@@ -316,13 +299,13 @@ impl BillingSubscriptionRepository {
         let sql = "select \"periodStart\", \"periodEnd\" from \"billingStatements\" \
              where \"billingSubscriptionId\" = $1 and \"periodStart\" <= $2 and \"periodEnd\" > $3";
         let found = self.db.query(sql, &params![billing_subscription_id, at, at]).await?;
-        found.first().map(PeriodBounds::from_row).transpose()
+        found.take_first()
     }
 
     pub async fn update_subscription(&self, id: &str, state: BillingSubscriptionState) -> Result<BillingSubscription> {
         let mut sql = Sql::update("billingSubscriptions", |columns| set_state(columns, state));
         sql.filter_eq("id", id).push(" returning *");
-        BillingSubscription::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn save_statement(&self, statement: NewBillingStatement) -> Result<()> {

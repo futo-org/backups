@@ -1,5 +1,5 @@
 use component::{Ctx, Result, component};
-use db::{Db, FromRow};
+use db::Db;
 
 use crate::schema::tables::discord_link::DiscordLink;
 
@@ -29,7 +29,7 @@ pub(super) async fn replace_link(
     let link = "insert into \"discordLinks\" (\"userId\", \"discordUserId\", \"discordUsername\") \
          values ($1, $2, $3) returning *";
     let linked = trx.query(link, &[user_id.into(), discord_user_id.into(), discord_username.into()]).await?;
-    DiscordLink::from_row(linked.first_or_throw()?)
+    linked.take_first_or_throw()
 }
 
 #[component]
@@ -40,7 +40,7 @@ impl DiscordLinkRepository {
 
     pub async fn get_by_user_id(&self, user_id: &str) -> Result<Option<DiscordLink>> {
         let sql = "select * from \"discordLinks\" where \"userId\" = $1";
-        self.db.query(sql, &[user_id.into()]).await?.first().map(DiscordLink::from_row).transpose()
+        self.db.query(sql, &[user_id.into()]).await?.take_first()
     }
 
     pub async fn link(&self, user_id: &str, discord_user_id: &str, discord_username: &str) -> Result<DiscordLink> {

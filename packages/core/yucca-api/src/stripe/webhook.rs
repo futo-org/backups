@@ -7,15 +7,14 @@ use js_compat::{JsDate, JsValue, json_parse, trim};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
-use crate::utils::js::from_js_error;
+use crate::utils::js::{decode_text, from_js_error};
 
 const TOLERANCE_SECONDS: f64 = 300.0;
 const MAX_METADATA_LENGTH: usize = 100;
 const DOCS: &str = "https://docs.stripe.com/webhooks/signature";
 
-/// `stripe.webhooks.constructEvent`
 pub fn construct_event(body: &[u8], header: &str, secret: &str, now: JsDate) -> Result<JsValue> {
-    let payload = String::from_utf8_lossy(body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(body));
+    let payload = decode_text(body);
     if header.is_empty() {
         return Err(Error::plain("No stripe-signature header value was provided."));
     }

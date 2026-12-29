@@ -1,8 +1,9 @@
 use component::{Ctx, Maybe, Model, Rest, Result, Row, component};
 use db::{Db, Sql, SqlParam};
-use js_compat::{JsDate, to_number};
+use js_compat::JsDate;
 
 use crate::repositories::user::{TestingGroupScope, UserFeatureOverride, feature_columns};
+use crate::utils::rows::RowsExt;
 
 macro_rules! columns {
     () => {
@@ -67,11 +68,6 @@ pub struct ApiTokenUser {
 pub struct RotatedApiToken {
     pub token: ApiTokenSummary,
     pub previous_token_hash: String,
-}
-
-#[derive(Row)]
-struct TokenCount {
-    count: String,
 }
 
 #[derive(Row)]
@@ -150,8 +146,7 @@ async fn create_within_limit(transaction: &Db, token: NewApiToken, limit: f64) -
     transaction.query("select \"id\" from \"users\" where \"id\" = $1 for update", &user_id).await?;
 
     let count = "select count(*) as \"count\" from \"apiTokens\" where \"userId\" = $1";
-    let TokenCount { count } = transaction.query(count, &user_id).await?.take_first_or_throw()?;
-    if to_number(&count) >= limit {
+    if transaction.query(count, &user_id).await?.count()? >= limit {
         return Ok(None);
     }
 

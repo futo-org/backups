@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use component::{Callback, Ctx, FromJs, Maybe, Model, Rest, Result, Row, component};
-use db::{Db, FromRow, Sql, SqlParam};
+use db::{Db, Sql, SqlParam};
 use js_compat::JsDate;
 
 use crate::dto::pagination::SortOrder;
@@ -11,7 +11,9 @@ use crate::repositories::invite_code::InviteCodeRepository;
 use crate::repositories::repository::RepositoryRepository;
 use crate::repositories::user_allowlist::UserAllowlistRepository;
 use crate::schema::tables::user::User;
+use crate::utils::database::containing;
 use crate::utils::pagination::{CursorPage, to_cursor_page};
+use crate::utils::rows::RowsExt;
 use crate::utils::sub_remap::{SubRemapPlan, SubStore};
 
 pub use backups_shared::features::TestingGroupScope;
@@ -274,8 +276,7 @@ impl UserRepository {
     }
 
     pub async fn get_all_subs(&self) -> Result<Vec<String>> {
-        let rows = self.db.query("select \"sub\" from \"users\" for update", &[]).await?;
-        rows.rows.into_iter().map(|row| Ok(UserSub::from_row(row)?.sub)).collect()
+        self.db.query("select \"sub\" from \"users\" for update", &[]).await?.values("sub")
     }
 
     pub async fn update_sub(&self, from: &str, to: &str) -> Result<()> {
@@ -349,22 +350,6 @@ impl SubStore for UserRepository {
     }
 }
 
-#[derive(Row)]
-struct UserSub {
-    sub: String,
-}
-
-fn escape_like(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len());
-    for character in text.chars() {
-        if matches!(character, '%' | '_' | '\\') {
-            escaped.push('\\');
-        }
-        escaped.push(character);
-    }
-    escaped
-}
-
 fn list_users(cursor: Option<String>, limit: f64, q: Option<String>, sort: UserSortField, order: SortOrder) -> Sql {
     let (sort, direction) = (sort.as_str(), order.as_str());
     let mut sql = Sql::new("select * from \"users\"");
@@ -379,7 +364,7 @@ fn list_users(cursor: Option<String>, limit: f64, q: Option<String>, sort: UserS
             .push(")");
     }
     if let Some(q) = q {
-        let pattern = format!("%{}%", escape_like(&q));
+        let pattern = containing(&q);
         sql.filter().push("(\"email\" ilike ").bind(&pattern).push(" or \"name\" ilike ").bind(&pattern);
         sql.push(" or \"sub\" = ").bind(q).push(")");
     }

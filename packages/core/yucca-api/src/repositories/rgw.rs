@@ -8,7 +8,7 @@ use js_compat::urls::{JsUrl as Url, UrlSearchParams};
 use js_compat::{JsDate, JsValue, json_parse, number_to_string};
 use sha2::{Digest, Sha256};
 
-use crate::utils::js::{at, from_js_error, to_number};
+use crate::utils::js::{at, decode_text, from_js_error, to_number};
 
 const BUCKET_PATH: &str = "/admin/bucket";
 const REGION: &str = "rgw";
@@ -142,7 +142,7 @@ impl RgwRepository {
     async fn admin_request(&self, path: &str, query: &[(&str, &str)]) -> Result<JsValue> {
         let response = self.send("GET", path, query).await?;
         let response = ensure_ok(response, path).await?;
-        json_parse(&text(&response.body.await?)).map_err(from_js_error)
+        json_parse(&decode_text(&response.body.await?)).map_err(from_js_error)
     }
 
     async fn send(&self, method: &'static str, path: &str, query: &[(&str, &str)]) -> Result<OpenResponse> {
@@ -235,15 +235,10 @@ fn canonical_query(url: &Url) -> String {
     pairs.iter().map(|(key, value)| format!("{key}={value}")).collect::<Vec<_>>().join("&")
 }
 
-fn text(body: &[u8]) -> String {
-    const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
-    String::from_utf8_lossy(body.strip_prefix(BYTE_ORDER_MARK).unwrap_or(body)).into_owned()
-}
-
 async fn ensure_ok(response: OpenResponse, path: &str) -> Result<OpenResponse> {
     if (200..300).contains(&response.status) {
         return Ok(response);
     }
     let OpenResponse { status, status_text: reason, body, .. } = response;
-    Err(Error::plain(format!("RGW admin {path} failed: {status} {reason} — {}", text(&body.await?))))
+    Err(Error::plain(format!("RGW admin {path} failed: {status} {reason} — {}", decode_text(&body.await?))))
 }

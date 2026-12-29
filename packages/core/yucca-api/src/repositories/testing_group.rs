@@ -1,9 +1,10 @@
 use component::{Ctx, Maybe, Model, Rest, Result, Row, component};
 use db::{Columns, Db, Sql, SqlParam};
-use js_compat::{JsDate, to_number};
+use js_compat::JsDate;
 
 use crate::schema::tables::testing_group::TestingGroup;
 use crate::schema::tables::testing_group_invite_link::TestingGroupInviteLink;
+use crate::utils::rows::RowsExt;
 
 macro_rules! usable_link {
     () => {
@@ -108,11 +109,6 @@ pub enum TestingGroupJoinResult {
 }
 
 #[derive(Row)]
-struct MemberCount {
-    count: String,
-}
-
-#[derive(Row)]
 struct MemberId {
     user_id: String,
 }
@@ -198,8 +194,7 @@ impl TestingGroupRepository {
 
     pub async fn count_members(&self, testing_group_id: &str) -> Result<f64> {
         let sql = "select count(*) as \"count\" from \"testingGroupMembers\" where \"testingGroupId\" = $1::uuid";
-        let MemberCount { count } = self.db.query(sql, &[testing_group_id.into()]).await?.take_first_or_throw()?;
-        Ok(to_number(&count))
+        self.db.query(sql, &[testing_group_id.into()]).await?.count()
     }
 
     pub async fn add_members(

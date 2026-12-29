@@ -150,7 +150,12 @@ describe('ClerkRepository', () => {
   it('reads the body of the last refusal only', async () => {
     for (const refusals of [1, 4, 5]) {
       const answers = [...Array.from({ length: refusals }, () => damagedLimit), json(user('user_1'))];
-      const { outcome } = await compare({ secretKey: 'sk_test', method: 'updatePassword', parameters: ['user_1', PASSWORD], answers });
+      const { outcome } = await compare({
+        secretKey: 'sk_test',
+        method: 'updatePassword',
+        parameters: ['user_1', PASSWORD],
+        answers,
+      });
       expect(outcome.error).toEqual(refusals < 5 ? undefined : ['TypeError', 'TypeError', 'terminated']);
     }
   });

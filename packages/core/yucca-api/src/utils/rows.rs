@@ -1,6 +1,6 @@
 use component::model::column;
 use component::{FromJs, Result};
-use db::Rows;
+use db::{Row, Rows};
 use js_compat::JsValue;
 
 use crate::utils::js;
@@ -13,7 +13,15 @@ pub trait RowsExt: Sized {
 
     fn values<T: FromJs>(self, name: &'static str) -> Result<Vec<T>>;
 
-    fn count(self) -> Result<f64>;
+    fn number(self, name: &str) -> Result<f64>;
+
+    fn count(self) -> Result<f64> {
+        self.number("count")
+    }
+}
+
+pub fn number_in(row: &Row, name: &str) -> f64 {
+    js::to_number(row.get(name).unwrap_or(&JsValue::Undefined))
 }
 
 fn cells<'a>(rows: &'a mut Rows, names: &'a [&str]) -> impl Iterator<Item = &'a mut JsValue> {
@@ -42,8 +50,7 @@ impl RowsExt for Rows {
         self.rows.into_iter().map(|mut row| column(row.take(name), name, "Rows")).collect()
     }
 
-    fn count(self) -> Result<f64> {
-        let mut row = self.first_or_throw()?;
-        column(row.take("count"), "count", "Rows").map(|count: JsValue| js::to_number(&count))
+    fn number(self, name: &str) -> Result<f64> {
+        self.first_or_throw().map(|row| number_in(&row, name))
     }
 }

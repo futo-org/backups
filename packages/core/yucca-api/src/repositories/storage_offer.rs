@@ -1,12 +1,12 @@
 use backups_shared::storage_grant::{StorageTerms, is_storage_upgrade};
 use component::{Ctx, Error, Model, Rest, Result, Row, ToJs, component, js_function};
-use db::{Columns, Db, FromRow, Sql, SqlParam, params};
+use db::{Columns, Db, Sql, SqlParam, params};
 use indexmap::IndexSet;
 use js_compat::{JsDate, JsObject, JsValue};
 
 use crate::dto::storage_offer::{StorageOfferCreate, StorageOfferMember, StorageOfferUpdate};
 use crate::schema::tables::storage_offer::{StorageOffer, StorageOfferEdit};
-use crate::utils::database::number_in;
+use crate::utils::rows::RowsExt;
 
 const GRANTS_CHANGED: &str = "Eligible grants changed. Review the offer again.";
 
@@ -135,7 +135,7 @@ impl StorageOfferRepository {
             columns.set("createdBy", created_by);
         });
         sql.push(" returning *");
-        StorageOffer::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn update(
@@ -157,8 +157,8 @@ impl StorageOfferRepository {
         expected: Expected,
     ) -> Result<StorageOfferWithClaimCount> {
         let found = db.query("select * from \"storageOffers\" where \"id\" = $1 for update", &[id.into()]).await?;
-        let current = found.first().ok_or_else(|| Error::not_found("Storage offer not found"))?;
-        let current = StorageOffer::from_row(current)?;
+        let current: Option<StorageOffer> = found.take_first()?;
+        let current = current.ok_or_else(|| Error::not_found("Storage offer not found"))?;
         if revision(&current) != expected.revision {
             return Err(Error::conflict("Offer changed. Reload and review the latest terms."));
         }
@@ -167,7 +167,7 @@ impl StorageOfferRepository {
             return Err(Error::bad_request("No changes to save"));
         }
         let count = "select count(*) as \"count\" from \"storageOfferClaims\" where \"offerId\" = $1";
-        let claim_count = number_in(&db.query(count, &[id.into()]).await?.first_or_throw()?, "count");
+        let claim_count = db.query(count, &[id.into()]).await?.count()?;
         if claim_count != expected.claim_count {
             return Err(Error::conflict("Claim count changed. Review the offer again."));
         }
@@ -238,7 +238,7 @@ impl StorageOfferRepository {
         let sql = "update \"storageOffers\" set \"closedAt\" = $1, \"closedBy\" = $2 \
              where \"id\" = $3 and \"closedAt\" is null returning \"id\"";
         let closed = self.db.query(sql, &params![self.ctx.now(), closed_by, id]).await?;
-        closed.first().map(ClosedStorageOffer::from_row).transpose()
+        closed.take_first()
     }
 
     pub async fn claims(&self, id: &str) -> Result<Vec<StorageOfferClaimDetail>> {
@@ -271,7 +271,7 @@ impl StorageOfferRepository {
              inner join \"users\" on \"users\".\"id\" = \"grant\".\"userId\" where \"claim\".\"id\" = $2 \
              and \"grant\".\"revokedAt\" is null and (\"grant\".\"endsAt\" is null or \"grant\".\"endsAt\" > $3)";
         let found = self.db.query(RECIPIENT, &params![1, id, now]).await?;
-        found.first().map(StorageOfferEmailRecipient::from_row).transpose()
+        found.take_first()
     }
 
     pub async fn record_email_attempt(&self, id: &str, #[js(null)] next_attempt: Option<JsDate>) -> Result<()> {
@@ -464,7 +464,7 @@ fn is_eligible(offer: &StorageOffer, member: &StorageOfferMember) -> bool {
 }
 
 async fn find_offer(db: &Db, sql: &str, id: &str) -> Result<Option<StorageOffer>> {
-    db.query(sql, &[id.into()]).await?.first().map(StorageOffer::from_row).transpose()
+    db.query(sql, &[id.into()]).await?.take_first()
 }
 
 async fn find_linked_user(db: &Db, discord_user_id: &str, locking: bool) -> Result<Option<LinkedUser>> {
@@ -476,7 +476,7 @@ async fn find_linked_user(db: &Db, discord_user_id: &str, locking: bool) -> Resu
     if locking {
         sql.push(" for share");
     }
-    db.run(&sql).await?.first().map(LinkedUser::from_row).transpose()
+    db.run(&sql).await?.take_first()
 }
 
 async fn find_claim(
@@ -500,7 +500,7 @@ async fn find_claim(
             sql.filter_eq("discordUserId", discord_user_id);
         }
     }
-    db.run(&sql).await?.first().map(ClaimRow::from_row).transpose()
+    db.run(&sql).await?.take_first()
 }
 
 async fn grant_offer(db: &Db, offer: &StorageOffer, user: &LinkedUser, created_at: JsDate) -> Result<String> {

@@ -1,8 +1,9 @@
-use component::{Ctx, JsMap, Model, Rest, Result, Row, component};
+use component::{JsMap, Model, Rest, Result, Row, component};
 use db::{Db, FromRow, Rows, Sql, params};
 use js_compat::{JsDate, JsValue};
 
-use crate::repositories::billing_metrics::{NoticeCount, count_customers, count_entitled_users, count_notices};
+use crate::repositories::billing_entitlement::count_entitled_users;
+use crate::repositories::billing_metrics::{NoticeCount, count_customers, count_notices};
 use crate::schema::enums::{
     BillingInactiveReason, BillingNoticeKind, BillingProviderName, BillingRoute, BillingStatus,
 };
@@ -228,7 +229,7 @@ pub struct BillingDashboardRepository {
 
 #[component]
 impl BillingDashboardRepository {
-    pub fn new(_ctx: Ctx, db: Db) -> Self {
+    pub fn new(db: Db) -> Self {
         Self { db }
     }
 
@@ -245,7 +246,7 @@ impl BillingDashboardRepository {
         let params = params![NEW, ACTIVE, ACTIVE, INACTIVE, INACTIVE, PAYMENT_FAILED, ended_since];
         let counts = self.db.query(COUNTS, &params).await?;
         let names = ["new", "active", "pastDue", "inactive", "paused", "cancelling", "endedRecently"];
-        SubscriptionCounts::from_row(counts.numbers(&names).first_or_throw()?)
+        counts.numbers(&names).take_first_or_throw()
     }
 
     pub async fn count_customers(&self) -> Result<f64> {
@@ -320,7 +321,7 @@ impl BillingDashboardRepository {
              count(*) filter(where \"reportAttempts\" > $2) as \"failing\", min(\"day\") as \"oldestDay\" \
              from \"billingUsageRecords\" where \"reportedAt\" is null";
         let summary = self.db.query(sql, &params![stale_before, 0]).await?;
-        UnreportedUsageSummary::from_row(summary.numbers(&["records", "stale", "failing"]).first_or_throw()?)
+        summary.numbers(&["records", "stale", "failing"]).take_first_or_throw()
     }
 
     pub async fn get_unreported_usage(

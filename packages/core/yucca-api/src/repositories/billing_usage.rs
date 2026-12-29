@@ -1,4 +1,4 @@
-use component::{Ctx, FromJs, JsMap, JsSet, Maybe, Model, Rest, Result, Row, ToJs, component};
+use component::{FromJs, JsMap, JsSet, Maybe, Model, Rest, Result, Row, ToJs, component};
 use db::{Db, FromRow, Rows, Sql, SqlParam, params};
 use futures::try_join;
 use js_compat::{JsDate, JsValue, Zone, parse_date};
@@ -102,7 +102,7 @@ pub struct BillingUsageRepository {
 
 #[component]
 impl BillingUsageRepository {
-    pub fn new(_ctx: Ctx, db: Db) -> Self {
+    pub fn new(db: Db) -> Self {
         Self { db }
     }
 

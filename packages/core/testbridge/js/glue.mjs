@@ -539,9 +539,6 @@ export const component = (name, original) => {
     throw new Error(`The original module does not export ${name}`);
   }
   recordMissing(Class, Original);
-  if (Object.hasOwn(Class.prototype, 'db')) {
-    Object.setPrototypeOf(Class.prototype, Original.prototype);
-  }
   inheritMetadata(Class, Original);
   return Class;
 };

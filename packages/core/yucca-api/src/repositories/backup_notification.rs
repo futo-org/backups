@@ -1,5 +1,5 @@
 use component::{Ctx, Maybe, Model, Rest, Result, Row, component};
-use db::{Columns, Db, FromRow, Sql};
+use db::{Columns, Db, Sql};
 
 use crate::schema::enums::BackupNotificationFrequency;
 
@@ -81,7 +81,7 @@ impl BackupNotificationRepository {
     pub async fn get_defaults(&self, user_id: &str) -> Result<Option<BackupNotificationPreferences>> {
         let sql = "select \"onSuccess\", \"onWarning\", \"onFailure\", \"frequency\", \"onOverdue\", \
              \"overdueGraceHours\" from \"backupNotificationPreferences\" where \"userId\" = $1";
-        self.db.query(sql, &[user_id.into()]).await?.first().map(BackupNotificationPreferences::from_row).transpose()
+        self.db.query(sql, &[user_id.into()]).await?.take_first()
     }
 
     pub async fn save_defaults(&self, user_id: &str, preferences: BackupNotificationPreferencesUpdate) -> Result<()> {
@@ -147,6 +147,6 @@ impl BackupNotificationRepository {
              left join \"backupNotificationPreferences\" as \"defaults\" \
              on \"defaults\".\"userId\" = \"users\".\"id\" where \"repositories\".\"id\" = $1";
         let recipient = self.db.query(RECIPIENT, &[repository_id.into()]).await?;
-        recipient.first().map(BackupNotificationRecipient::from_row).transpose()
+        recipient.take_first()
     }
 }

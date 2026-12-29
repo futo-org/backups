@@ -1,12 +1,12 @@
 use component::{Callback, Ctx, Error, FromJs, JsMap, JsSet, Model, Rest, Result, Row, ToJs, component};
-use db::{Db, FromRow, Sql, SqlParam, params};
+use db::{Db, Sql, SqlParam, params};
 use indexmap::IndexSet;
-use js_compat::utf16::to_lower_case;
+use js_compat::utf16::{compare, to_lower_case};
 use js_compat::{JsDate, JsValue};
 
 use crate::repositories::connection::{NewAuditEntry, insert_audit_entries};
 use crate::schema::tables::billing_account_invite::BillingAccountInvite;
-use crate::utils::database::number_in;
+use crate::utils::rows::{RowsExt, number_in};
 
 const PENDING_WAITS: &str = "from \"billingAccountMemberHistory\" where \"userId\" = ";
 
@@ -113,7 +113,7 @@ impl BillingAccountRepository {
         if is_locking(options) {
             sql.push(" for update");
         }
-        self.db.run(&sql).await?.first().map(Membership::from_row).transpose()
+        self.db.run(&sql).await?.take_first()
     }
 
     pub async fn lock_user(&self, user_id: &str) -> Result<()> {
@@ -147,7 +147,7 @@ impl BillingAccountRepository {
 
     pub async fn lock_accounts(&self, ids: &[String]) -> Result<()> {
         let mut unique: Vec<&String> = ids.iter().collect::<IndexSet<_>>().into_iter().collect();
-        unique.sort_by(|left, right| left.encode_utf16().cmp(right.encode_utf16()));
+        unique.sort_by(|left, right| compare(left, right));
         let mut sql = Sql::new("select \"id\" from \"billingAccounts\"");
         sql.filter_in("id", unique).push(" order by \"id\" for update");
         self.db.run(&sql).await.map(|_| ())
@@ -171,8 +171,7 @@ impl BillingAccountRepository {
              (select \"billingAccountMembers\".\"userId\" from \"billingAccountMembers\" \
              inner join \"billingAccounts\" on \"billingAccounts\".\"id\" = \"billingAccountMembers\".\"billingAccountId\" \
              where \"billingAccounts\".\"ownerId\" = $2))";
-        let row = self.db.query(COUNT, &[owner_id.into(), owner_id.into()]).await?.first_or_throw()?;
-        Ok(number_in(&row, "count"))
+        self.db.query(COUNT, &[owner_id.into(), owner_id.into()]).await?.count()
     }
 
     pub async fn sum_billable_bytes(&self, owner_id: &str) -> Result<f64> {
@@ -186,8 +185,7 @@ impl BillingAccountRepository {
              inner join \"connectionMetrics\" on \"connectionMetrics\".\"connectionId\" = \"connections\".\"id\"",
         );
         sql.filter_in("connections.userId", user_ids);
-        let row = self.db.run(&sql).await?.first_or_throw()?;
-        Ok(number_in(&row, "bytes"))
+        self.db.run(&sql).await?.number("bytes")
     }
 
     pub async fn sum_billable_bytes_by_owner(&self, owner_ids: &[String]) -> Result<JsMap<String, f64>> {
@@ -231,14 +229,13 @@ impl BillingAccountRepository {
         const MEMBERS: &str = "select \"billingAccountMembers\".\"userId\" from \"billingAccountMembers\" \
              inner join \"billingAccounts\" on \"billingAccounts\".\"id\" = \"billingAccountMembers\".\"billingAccountId\" \
              where \"billingAccounts\".\"ownerId\" != \"billingAccountMembers\".\"userId\"";
-        let rows = self.db.query(MEMBERS, &[]).await?.rows;
-        rows.into_iter().map(|mut row| text(&mut row, "userId")).collect::<Result<_>>().map(JsSet)
+        let ids: Vec<String> = self.db.query(MEMBERS, &[]).await?.values("userId")?;
+        Ok(JsSet(ids.into_iter().collect()))
     }
 
     pub async fn count_members(&self, billing_account_id: &str) -> Result<f64> {
         let sql = "select count(*) as \"count\" from \"billingAccountMembers\" where \"billingAccountId\" = $1";
-        let row = self.db.query(sql, &[billing_account_id.into()]).await?.first_or_throw()?;
-        Ok(number_in(&row, "count"))
+        self.db.query(sql, &[billing_account_id.into()]).await?.count()
     }
 
     pub async fn move_member(&self, user_id: &str, billing_account_id: &str) -> Result<()> {
@@ -272,8 +269,7 @@ impl BillingAccountRepository {
     pub async fn get_owners_left_since(&self, user_id: &str, since: JsDate) -> Result<Vec<String>> {
         let sql = "select \"ownerId\" from \"billingAccountMemberHistory\" \
              where \"userId\" = $1 and \"ownerId\" != $2 and \"leftAt\" >= $3";
-        let rows = self.db.query(sql, &params![user_id, user_id, since]).await?.rows;
-        rows.into_iter().map(|mut row| text(&mut row, "ownerId")).collect()
+        self.db.query(sql, &params![user_id, user_id, since]).await?.values("ownerId")
     }
 
     #[js(null)]
@@ -285,8 +281,8 @@ impl BillingAccountRepository {
              and \"billingAccountMemberHistory\".\"leftAt\" is not null \
              and \"billingAccountMemberHistory\".\"waitLiftedAt\" is null \
              order by \"billingAccountMemberHistory\".\"leftAt\" desc limit $3";
-        let stay = self.db.query(LAST_LEFT, &params![user_id, user_id, 1]).await?.first();
-        Ok(stay.map(Departure::from_row).transpose()?.and_then(|stay| stay.left_at))
+        let stay: Option<Departure> = self.db.query(LAST_LEFT, &params![user_id, user_id, 1]).await?.take_first()?;
+        Ok(stay.and_then(|stay| stay.left_at))
     }
 
     pub async fn get_or_create_owned_account(&self, owner_id: &str) -> Result<String> {
@@ -306,7 +302,7 @@ impl BillingAccountRepository {
              values ($1, $2, $3, $4) returning *";
         let NewBillingAccountInvite { billing_account_id, email, token_hash, expires_at } = invite;
         let created = self.db.query(sql, &params![billing_account_id, email, token_hash, expires_at]).await?;
-        BillingAccountInvite::from_row(created.first_or_throw()?)
+        created.take_first_or_throw()
     }
 
     pub async fn get_pending_invites(&self, billing_account_id: &str) -> Result<Vec<BillingAccountInvite>> {
@@ -336,7 +332,7 @@ impl BillingAccountRepository {
         if is_locking(options) {
             sql.push(" for update of \"billingAccountInvites\"");
         }
-        self.db.run(&sql).await?.first().map(PendingInvite::from_row).transpose()
+        self.db.run(&sql).await?.take_first()
     }
 
     pub async fn revoke_pending_invites(&self, billing_account_id: &str, filter: InviteFilter) -> Result<bool> {
@@ -369,7 +365,7 @@ impl BillingAccountRepository {
     pub async fn get_latest_waiting_departure(&self, user_id: &str, left_since: JsDate) -> Result<Option<Departure>> {
         let mut sql = Sql::new("select \"leftAt\" ");
         push_pending_waits(&mut sql, user_id, left_since).push(" order by \"leftAt\" desc");
-        self.db.run(&sql).await?.first().map(Departure::from_row).transpose()
+        self.db.run(&sql).await?.take_first()
     }
 
     pub async fn lift_rejoin_wait(&self, user_id: &str, left_since: JsDate, audit: NewAuditEntry) -> Result<bool> {

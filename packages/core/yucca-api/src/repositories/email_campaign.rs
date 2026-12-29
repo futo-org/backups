@@ -1,5 +1,5 @@
 use component::{Ctx, Maybe, Model, Rest, Result, Row, ToJs, component};
-use db::{Columns, Db, FromRow, Sql, SqlParam, params};
+use db::{Columns, Db, Sql, SqlParam, params};
 use js_compat::{JsDate, JsObject};
 
 use crate::repositories::email_audience::Recipient;
@@ -337,7 +337,7 @@ impl EmailCampaignRepository {
     pub async fn get(&self, id: &str) -> Result<Option<EmailCampaignWithCounts>> {
         let mut sql = select_with_counts();
         sql.filter_eq("emailCampaigns.id", id).push(" group by \"emailCampaigns\".\"id\"");
-        self.db.run(&sql).await?.first().map(EmailCampaignWithCounts::from_row).transpose()
+        self.db.run(&sql).await?.take_first()
     }
 
     pub async fn list(&self, query: EmailCampaignQuery) -> Result<CursorPage<EmailCampaignWithCounts>> {
@@ -427,7 +427,7 @@ impl EmailCampaignRepository {
     async fn unfinished_batch(&self, trx: &Db, campaign_id: &str) -> Result<Option<RecipientBatch>> {
         let mut sql = select_pending(campaign_id);
         sql.filter().push("\"batchKey\" is not null order by \"email\" asc").limit(1);
-        let unfinished = trx.run(&sql).await?.first().map(PendingRecipient::from_row).transpose()?;
+        let unfinished: Option<PendingRecipient> = trx.run(&sql).await?.take_first()?;
         let Some(key) = unfinished.and_then(|recipient| recipient.batch_key).filter(|key| !key.is_empty()) else {
             return Ok(None);
         };

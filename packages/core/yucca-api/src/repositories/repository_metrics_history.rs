@@ -1,5 +1,5 @@
 use component::{Ctx, Maybe, Model, Result, Row, component};
-use db::{Db, FromRow, Sql};
+use db::{Db, Sql};
 use js_compat::{JsDate, parse_date};
 
 use crate::schema::enums::BackupStatus;
@@ -61,7 +61,7 @@ impl RepositoryMetricsHistoryRepository {
     pub async fn create(&self, entry: NewRepositoryMetricsHistory) -> Result<RepositoryMetricsHistory> {
         let mut sql = insert(entry);
         sql.push(" returning *");
-        RepositoryMetricsHistory::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn record_outcome(&self, entry: NewRepositoryMetricsHistory) -> Result<Option<BackupStatus>> {
@@ -75,7 +75,7 @@ impl RepositoryMetricsHistoryRepository {
                 let [complete, warn, failed] = [BackupStatus::Complete, BackupStatus::Warn, BackupStatus::Failed]
                     .map(|status| status.as_str().into());
                 let previous = transaction.query(PREVIOUS, &[id(), complete, warn, failed, 1.into()]).await?;
-                let previous = previous.first().map(Outcome::from_row).transpose()?;
+                let previous: Option<Outcome> = previous.take_first()?;
                 transaction.run(&insert(entry)).await?;
                 Ok(previous.and_then(|outcome| outcome.backup_status))
             })

@@ -1,5 +1,5 @@
 use component::{Ctx, Maybe, Model, Result, component};
-use db::{Columns, Db, FromRow, Sql, SqlParam, params};
+use db::{Columns, Db, Sql, SqlParam, params};
 use js_compat::JsDate;
 
 use crate::schema::tables::announcement::Announcement;
@@ -71,13 +71,13 @@ impl AnnouncementRepository {
 
     pub async fn get(&self, id: &str) -> Result<Option<Announcement>> {
         let sql = "select * from \"announcements\" where \"id\" = $1::uuid";
-        self.db.query(sql, &[id.into()]).await?.first().map(Announcement::from_row).transpose()
+        self.db.query(sql, &[id.into()]).await?.take_first()
     }
 
     pub async fn create(&self, announcement: AnnouncementFields) -> Result<Announcement> {
         let mut sql = Sql::insert_into("announcements", |columns| announcement.assign(columns));
         sql.push(" returning *");
-        Announcement::from_row(self.db.run(&sql).await?.first_or_throw()?)
+        self.db.run(&sql).await?.take_first_or_throw()
     }
 
     pub async fn update(&self, id: &str, announcement: AnnouncementFields) -> Result<Option<Announcement>> {
@@ -87,7 +87,7 @@ impl AnnouncementRepository {
             columns.set("updatedAt", now);
         });
         sql.filter_eq("id", id).push("::uuid returning *");
-        self.db.run(&sql).await?.first().map(Announcement::from_row).transpose()
+        self.db.run(&sql).await?.take_first()
     }
 
     pub async fn delete(&self, id: &str) -> Result<bool> {

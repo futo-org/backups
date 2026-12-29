@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::cmp::Ordering;
 
 pub fn is_js_space(character: char) -> bool {
     matches!(
@@ -27,6 +28,11 @@ pub fn trim_start(text: &str) -> &str {
 
 pub fn trim_end(text: &str) -> &str {
     text.trim_end_matches(is_js_space)
+}
+
+/// The order of `Array.prototype.sort` and `<`, by code unit.
+pub fn compare(left: &str, right: &str) -> Ordering {
+    left.encode_utf16().cmp(right.encode_utf16())
 }
 
 pub fn len(text: &str) -> usize {
