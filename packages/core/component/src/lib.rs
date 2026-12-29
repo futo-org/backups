@@ -3,6 +3,7 @@ extern crate self as component;
 #[cfg(feature = "bridge")]
 pub mod bridge;
 mod callback;
+mod cron;
 mod ctx;
 mod error;
 mod handle;
@@ -12,6 +13,7 @@ mod values;
 
 pub use callback::{AsyncIter, BoxFuture, Callback, Promise, SyncCallback, Yielder};
 pub use component_macros::{Model, Row, component, js_function};
+pub use cron::{CronJob, CronReporter};
 pub use ctx::{
     ChildProcess, Clock, Ctx, EnvSource, Fields, HttpClient, HttpRequest, HttpResponse, Interval, Level, LogSink,
     MetricKind, Metrics, OpenResponse, Os, ProcessCommand, ProcessEvent, Processes, Random, Stdio, Tasks,

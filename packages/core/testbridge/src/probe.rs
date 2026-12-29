@@ -4,14 +4,14 @@ use std::time::Duration;
 use bytes::Bytes;
 use component::bridge::{ClassInfo, Member, Registered, decode_error};
 use component::{
-    AbortSignal, AsyncIter, Callback, Ctx, Error, Foreign, HttpRequest, JsMap, JsSet, JsUrl, Level, Maybe, Model,
-    ProcessCommand, ProcessEvent, Rest, Result, Row, SyncCallback, component, js_function,
+    AbortSignal, AsyncIter, Callback, CronJob, CronReporter, Ctx, Error, Foreign, HttpRequest, JsMap, JsSet, JsUrl,
+    Level, Maybe, Model, ProcessCommand, ProcessEvent, Rest, Result, Row, SyncCallback, component, js_function,
 };
 use db::{Db, FromRow};
 use js_compat::{JsDate, JsObject, JsValue};
 
 pub const CLASSES: &[ClassInfo] = &[ProbeCollaborator::INFO, ProbeRepository::INFO, ProbeService::INFO];
-pub const MODULES: &[(&str, &[Member])] = &[("probe", &[slug::MEMBER, slug_later::MEMBER])];
+pub const MODULES: &[(&str, &[Member])] = &[("probe", &[slug::MEMBER, slug_later::MEMBER, start_cron::MEMBER])];
 
 #[derive(Clone, Debug, Model)]
 pub struct Item {
@@ -469,4 +469,28 @@ pub fn slug(text: &str) -> String {
 pub async fn slug_later(ctx: &Ctx, text: &str, delay: u32) -> String {
     ctx.clock.sleep(Duration::from_millis(delay.into())).await;
     slug(text)
+}
+
+struct CronLog(SyncCallback<(String,), ()>);
+
+impl CronReporter for CronLog {
+    fn failed(&self, error: &Error) {
+        let _ = self.0.call((format!("failed: {}", error.message()),));
+    }
+
+    fn missed(&self, message: &str) {
+        let _ = self.0.call((message.into(),));
+    }
+}
+
+#[js_function]
+pub fn start_cron(
+    ctx: &Ctx,
+    cron_time: String,
+    time_zone: Maybe<String>,
+    on_tick: Callback<(), ()>,
+    log: SyncCallback<(String,), ()>,
+    stop: AbortSignal,
+) -> Result<()> {
+    CronJob { cron_time, time_zone, on_tick }.start(ctx, Arc::new(CronLog(log)), stop)
 }

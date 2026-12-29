@@ -11,6 +11,7 @@ const cronPath = fromApi.resolve('cron');
 const { CronTime } = fromApi('cron');
 const cronLuxon = createRequire(cronPath)('luxon');
 const luxon = fromApi('luxon');
+const cookie = fromApi('cookie');
 const bodyParser = fromExpress('body-parser');
 const encodeUrl = createRequire(fromExpress.resolve('send'))('encodeurl');
 
@@ -195,6 +196,7 @@ export const oracle = {
   },
   cronNext: (source, zone, start, now) =>
     withNow([cronLuxon], now, () => cronTime(source, zone).getNextDateFrom(date(start), zone).toJSDate().toISOString()),
+  cookies: (header) => show(Object.entries(cookie.parse(header)).sort(([a], [b]) => (a < b ? -1 : 1))),
 };
 
 export const record = async (name, ...input) => {

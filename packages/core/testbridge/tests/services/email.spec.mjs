@@ -3,7 +3,18 @@ import { inspect } from 'node:util';
 import { env } from 'src/env.js';
 import { EmailService } from 'src/services/email.service.js';
 import { stopDate } from '../../js/clock.mjs';
-import { authOf, compareServices, DATES, EMAILS, IDS, logger, NUMBERS, TEXTS, unreliable } from './harness.mjs';
+import {
+  authOf,
+  compareServices,
+  DATES,
+  EMAILS,
+  IDS,
+  logger,
+  NUMBERS,
+  TEXTS,
+  unreliable,
+  withoutHash,
+} from './harness.mjs';
 
 const NOW = Date.UTC(2026, 1, 28, 23, 59, 59, 999);
 const YEAR = 366 * 24 * 60 * 60 * 1000;
@@ -21,18 +32,6 @@ const MARKDOWN = [
 // compared by `dispatch`, which waits for it.
 const STARTS_WORK = new Set(['createCampaign', 'sendDraft', 'retryCampaign', 'runDueCampaigns']);
 const BACKGROUND = /^email\.|^logger\.|^campaigns\.(get|renew|nextBatch|recordOutcomes|complete|release) /;
-
-// Svelte writes a hash of the content before it, and the original puts random tokens into that content. The hash
-// before the doctype is one of the styles.
-const withoutHash = (seen) => {
-  if (Array.isArray(seen)) {
-    return seen.map((item) => withoutHash(item));
-  }
-  if (seen?.constructor === Object) {
-    return Object.fromEntries(Object.entries(seen).map(([key, item]) => [key, withoutHash(item)]));
-  }
-  return typeof seen === 'string' ? seen.replace(/(<!DOCTYPE .*?<!--)[0-9a-z]{1,7}(?=-->)/s, '$1hash') : seen;
-};
 
 const byOrigin = (log) => {
   const foreground = [];

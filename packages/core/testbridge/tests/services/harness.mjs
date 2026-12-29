@@ -5,14 +5,24 @@ import { randomSource } from '../../js/random.mjs';
 
 const ROUNDS = Number(process.env.SERVICE_ROUNDS ?? 500);
 const QUIET_TURNS = 12;
+const FAULT_SEEDS = 60;
+// How many milliseconds a call takes. Where the clock stands still, scenarios meet the exact limits.
+const PACES = [0, 1, 1000];
 const TIMEOUT = 300_000;
+// The original has decorators in place of `cronJobs`. cron.spec.mjs compares the two.
+const NOT_COMPARED = new Set(['constructor', 'cronJobs']);
 
-export const failing = (error) => ({ failing: error });
+// Symbols, because rows have fields of the same names.
+const FAILING = Symbol('failing');
+const IMMEDIATE = Symbol('immediate');
+const GETTER = Symbol('getter');
+
+export const failing = (error) => ({ [FAILING]: error });
 
 /** An answer that JavaScript gets without a promise, as from a logger. */
-export const immediate = (value) => ({ immediate: value });
+export const immediate = (value) => ({ [IMMEDIATE]: value });
 
-export const getter = (value) => ({ getter: value });
+export const getter = (value) => ({ [GETTER]: value });
 
 export const inTurn = (answers) => {
   const remaining = [...answers];
@@ -38,8 +48,8 @@ const isMarked = (answer, mark) => answer?.constructor === Object && Object.hasO
 
 const answerOf = (answer, parameters, mocks) => {
   const given = typeof answer === 'function' ? answer.apply(mocks, parameters) : answer;
-  if (isMarked(given, 'failing')) {
-    throw given.failing;
+  if (isMarked(given, FAILING)) {
+    throw given[FAILING];
   }
   return copy(given);
 };
@@ -52,22 +62,23 @@ const turns = async (count) => {
 
 // The start and the end of a call are both recorded, so that calls made one after the other cannot pass for
 // concurrent ones.
-const recorded = (dependency, name, answer, { log, delays, mocks, tick }) => {
+const recorded = (dependency, name, answer, { log, delays, mocks, tick, faults }) => {
   const path = `${dependency}.${name}`;
   const start = (parameters) => {
     log.push(`${path} ←`, portrait(parameters));
     tick();
   };
-  if (isMarked(answer, 'immediate')) {
+  if (isMarked(answer, IMMEDIATE)) {
     return (...parameters) => {
       start(parameters);
-      return answerOf(answer.immediate, parameters, mocks);
+      return answerOf(answer[IMMEDIATE], parameters, mocks);
     };
   }
   return async (...parameters) => {
     start(parameters);
     await turns(delays?.[name] ?? 0);
     log.push(`${path} →`);
+    faults.pass(path);
     return answerOf(answer, parameters, mocks);
   };
 };
@@ -75,11 +86,11 @@ const recorded = (dependency, name, answer, { log, delays, mocks, tick }) => {
 const mocked = (dependency, answers, recorder) => {
   const mock = {};
   for (const [name, answer] of Object.entries(answers)) {
-    if (isMarked(answer, 'getter')) {
+    if (isMarked(answer, GETTER)) {
       Object.defineProperty(mock, name, {
         get: () => {
           recorder.log.push(`${dependency}.${name}`);
-          return answer.getter;
+          return answer[GETTER];
         },
       });
     } else {
@@ -102,50 +113,85 @@ const untilQuiet = async (log) => {
   }
 };
 
-const observe = async (
-  Service,
-  method,
-  { dependencies, others, delays, prepare, parameters },
-  { normalize, startsAt, pace },
-) => {
-  const log = [];
-  prepare?.();
+/** Counts the calls of a scenario and makes the one named `failingCall` fail, as `users.get 2` does the second. */
+const faultsAt = (failingCall) => {
+  const counts = new Map();
+  const passed = new Set();
+  const pass = (path) => {
+    counts.set(path, (counts.get(path) ?? 0) + 1);
+    const call = `${path} ${counts.get(path)}`;
+    passed.add(call);
+    if (call === failingCall) {
+      throw new Error(`${call} failed`);
+    }
+  };
+  return { pass, passed };
+};
+
+const clockFrom = (startsAt, pace) => {
   let now = startsAt;
-  const tick = () => {
+  return () => {
     if (startsAt !== undefined) {
       jest.setSystemTime(now);
       now += pace;
     }
   };
+};
+
+const observe = async (Service, method, scenario, { normalize, startsAt, pace, faults = faultsAt() }) => {
+  const log = [];
+  const note = (...entries) => log.push(...entries.map((entry) => portrait(entry)));
+  const { dependencies, others, delays, prepare, parameters, times = 1 } = scenario(note);
+  prepare?.();
+  const tick = clockFrom(startsAt, pace);
   tick();
   const mocks = {};
   for (const [name, answers] of Object.entries({ ...dependencies, ...others })) {
-    mocks[name] = mocked(name, answers, { log, delays, mocks, tick });
+    mocks[name] = mocked(name, answers, { log, delays, mocks, tick, faults });
   }
   const services = Object.keys(dependencies).map((name) => mocks[name]);
   const given = typeof parameters === 'function' ? parameters(mocks) : parameters;
-  const outcome = await settle(() => new Service(...services)[method](...given));
+  const outcome = await settle(async () => {
+    const service = new Service(...services);
+    for (let call = 1; call < times; call++) {
+      await service[method](...given);
+    }
+    return service[method](...given);
+  });
   await untilQuiet(log);
   return normalize({ outcome, log }, method);
 };
 
 /**
- * Calls both classes with the same random mocks and arguments. An answer that is a function sees every mock as `this`,
- * also the `others`, which the constructor does not take. `parameters` can be a function of the mocks. `reached` lists
- * the messages and methods that the scenarios have to produce at least once, so that a comparison of nothing but early
- * failures does not pass. `constants` lists the methods that always give the same result, and `serialized` those whose answer
- * gets the order of its keys from a DTO. With `startsAt`, the clock
- * starts there and every call takes a millisecond in half of the scenarios, so that reading it on the other side of a
- * call shows. It stands still in the others, which meet the exact limits.
+ * Calls both classes with the same random mocks and arguments.
+ *
+ * A scenario gives the `dependencies` of the constructor, `others` that it does not take, and the `parameters`, or a
+ * function of the mocks that returns them. An answer that is a function sees every mock as `this`. `times` calls the
+ * method again on the same instance, and `note` writes into the log what an answer sees.
+ *
+ * `reached` lists the messages that the scenarios have to produce at least once, so that a comparison of nothing but
+ * early failures does not pass. The result of a method has to vary, or only its calls if it is in `alwaysReturns`, or
+ * nothing if it is in `constants`. `serialized` lists the methods whose answer gets the order of its keys from a DTO.
+ * `unawaited` lists the calls of dependencies that nothing waits for: they handle their own errors, and one that failed
+ * would end the process of the original. With `startsAt` the clock starts there and calls take time, so that reading it on the other side of a call shows.
  */
 export const compareServices = (
   name,
   Original,
   Ported,
   scenario,
-  { reached = [], constants = [], serialized = [], normalize = (seen) => seen, startsAt } = {},
+  {
+    reached = {},
+    normalize = (seen) => seen,
+    alwaysFails = [],
+    alwaysReturns = [],
+    constants = [],
+    serialized = [],
+    unawaited = [],
+    startsAt,
+  } = {},
 ) => {
-  const methods = Object.getOwnPropertyNames(Ported.prototype).filter((method) => method !== 'constructor');
+  const methods = Object.getOwnPropertyNames(Ported.prototype).filter((method) => !NOT_COMPARED.has(method));
 
   describe(name, () => {
     it('is another class than the original', () => {
@@ -155,12 +201,13 @@ export const compareServices = (
     it.each(methods)(
       `%s matches the original for ${ROUNDS} random scenarios`,
       async (method) => {
-        const [seen, outcomes] = [new Set(), new Set()];
+        const [seen, outcomes, calls] = [new Set(), new Set(), new Set()];
         for (let seed = 0; seed < ROUNDS; seed++) {
-          const options = { normalize, startsAt, pace: seed % 2 };
+          const seeded = (note) => scenario(randomSource(seed), method, note);
+          const options = { normalize, startsAt, pace: PACES[seed % PACES.length] };
           const [expected, actual] = [
-            await observe(Original, method, scenario(randomSource(seed), method), options),
-            await observe(Ported, method, scenario(randomSource(seed), method), options),
+            await observe(Original, method, seeded, options),
+            await observe(Ported, method, seeded, options),
           ];
           try {
             expect(actual.log).toEqual(expected.log);
@@ -172,13 +219,40 @@ export const compareServices = (
             error.message = `seed ${seed}: ${error.message}`;
             throw error;
           }
-          seen.add(expected.outcome.thrown?.message ?? 'returned');
+          seen.add('returned' in expected.outcome ? 'returned' : expected.outcome.thrown.message);
           outcomes.add(JSON.stringify(expected.outcome));
+          calls.add(JSON.stringify(expected.log));
+        }
+        if (alwaysFails.includes(method)) {
+          expect([...seen]).toEqual(reached[method]);
+          return;
         }
         for (const message of ['returned', ...(reached[method] ?? [])]) {
           expect([...seen]).toContainEqual(typeof message === 'string' ? message : expect.stringMatching(message));
         }
-        expect(outcomes.size > 1).toBe(!constants.includes(method));
+        const varies = outcomes.size > 1 || (alwaysReturns.includes(method) && calls.size > 1);
+        expect(varies).toBe(!constants.includes(method));
+      },
+      TIMEOUT,
+    );
+
+    it.each(methods)(
+      '%s matches the original wherever a single call fails',
+      async (method) => {
+        for (let seed = 0; seed < FAULT_SEEDS; seed++) {
+          const seeded = (note) => scenario(randomSource(seed), method, note);
+          const observed = (Service, faults) =>
+            observe(Service, method, seeded, { normalize, startsAt, pace: PACES[seed % PACES.length], faults });
+          const { pass, passed } = faultsAt();
+          const { outcome } = await observed(Original, { pass });
+          // Which of two parallel calls fails first depends on the number of microtasks before them.
+          const calls = outcome.thrown ? [] : [...passed].filter((call) => !unawaited.includes(call.split(' ')[0]));
+          for (const call of calls) {
+            const expected = await observed(Original, faultsAt(call));
+            const actual = await observed(Ported, faultsAt(call));
+            expect([seed, call, actual]).toEqual([seed, call, expected]);
+          }
+        }
       },
       TIMEOUT,
     );
@@ -254,11 +328,23 @@ export const unreliable = ({ next, pick }, dependencies, chance = 0.06) => {
       Object.fromEntries(
         Object.entries(answers).map(([name, answer]) => {
           delays[name] = Math.floor(next() * 4);
-          const isSynchronous = isMarked(answer, 'immediate') || isMarked(answer, 'getter');
+          const isSynchronous = isMarked(answer, IMMEDIATE) || isMarked(answer, GETTER);
           return [name, !isSynchronous && next() < chance ? failing(pick(FAILURES)()) : answer];
         }),
       ),
     ]),
   );
   return { dependencies: failures, delays };
+};
+
+// Svelte writes a hash of the content before it, and the original puts random tokens into that content. The hash
+// before the doctype is one of the styles.
+export const withoutHash = (seen) => {
+  if (Array.isArray(seen)) {
+    return seen.map((item) => withoutHash(item));
+  }
+  if (seen?.constructor === Object) {
+    return Object.fromEntries(Object.entries(seen).map(([key, item]) => [key, withoutHash(item)]));
+  }
+  return typeof seen === 'string' ? seen.replace(/(<!DOCTYPE .*?<!--)[0-9a-z]{1,7}(?=-->)/s, '$1hash') : seen;
 };

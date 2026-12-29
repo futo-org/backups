@@ -14,7 +14,7 @@ use js_compat::cron::{CronError, CronTime};
 use js_compat::luxon::{DateTime, Units, duration_to_human};
 use js_compat::qs::{QsCharset, parse_urlencoded_body};
 use js_compat::urls::{JsUrl, UrlSearchParams};
-use js_compat::{Civil, JsDate, JsError, JsValue, Zone, base64, countries, intl, numbers, uri, utf16};
+use js_compat::{Civil, JsDate, JsError, JsValue, Zone, base64, cookie, countries, intl, numbers, uri, utf16};
 
 fn show(value: &JsValue) -> String {
     match value {
@@ -184,6 +184,12 @@ fn evaluate(function: &str, input: &[&str]) -> Result<String, String> {
             url.to_string()
         }
         "localZone" => optional(js_compat::local_zone_name(text)),
+        "cookies" => {
+            let mut cookies: Vec<_> = cookie::parse(text).into_iter().collect();
+            cookies.sort_unstable();
+            let pairs = cookies.into_iter().map(|(name, value)| JsValue::from(vec![name, value])).collect();
+            show(&JsValue::Array(pairs))
+        }
         "searchParams" => {
             let params = UrlSearchParams::parse(text);
             let pairs = params.iter().map(|(key, value)| JsValue::from(vec![key, value])).collect();

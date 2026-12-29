@@ -1,6 +1,7 @@
 mod array;
 pub mod base64;
 pub mod collation;
+pub mod cookie;
 pub mod countries;
 pub mod cron;
 mod date;

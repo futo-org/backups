@@ -344,12 +344,16 @@ impl ToJs for JsUrl {
 }
 
 impl JsUrl {
+    /// Specs stand a promise or an object with a `href` in for a URL.
     #[cfg(feature = "bridge")]
     fn from_other(value: JsValue) -> Result<Self> {
         let promise = untag(&value, "$promise").and_then(JsValue::as_object);
         match promise.and_then(|promise| promise.origin().reference()) {
             Some(reference) => Ok(Self(format!("\u{E000}ref:{reference}"))),
-            None => String::from_js(value).map(Self),
+            None => match value.get("href") {
+                Some(href) => Self::from_js(href.clone()),
+                None => String::from_js(value).map(Self),
+            },
         }
     }
 
@@ -361,7 +365,7 @@ impl JsUrl {
 
 impl FromJs for JsUrl {
     fn from_js(value: JsValue) -> Result<Self> {
-        match untag(&value, "$url").or_else(|| value.get("href")) {
+        match untag(&value, "$url") {
             Some(JsValue::String(href)) => Ok(Self(href.clone())),
             _ => Self::from_other(value),
         }

@@ -353,4 +353,5 @@ export const generators = {
     const source = random.chance(0.6) ? cronSource(random) : `${random.pick([0, 1, 15, 29, 30, 31, 45, 59])} ${random.int(0, 4)} * * *`;
     return [source, zone, start, start + random.int(-400, 400) * 86_400_000];
   },
+  cookies: (random) => [word(random, 14, [...'ab=;; \t"%é,', '; ', '=', 'a=1', '%20', '%F0%9F%98%80', '%zz', '__proto__', '\u00A0'])],
 };

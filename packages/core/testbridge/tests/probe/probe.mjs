@@ -2,6 +2,7 @@ import { BadGatewayException, HttpException, Logger, NotFoundException } from '@
 import { sql } from 'kysely';
 import { spawn } from 'node:child_process';
 import { Observable } from 'rxjs';
+import { startCron as startCronPackage } from './cron.mjs';
 import { env } from './env.mjs';
 
 const sleep = (delay) => new Promise((resolve) => setTimeout(resolve, delay));
@@ -326,3 +327,5 @@ export const slugLater = async (text, delay) => {
   await sleep(delay);
   return slug(text);
 };
+
+export const startCron = (...parameters) => startCronPackage(...parameters);

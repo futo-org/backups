@@ -865,6 +865,7 @@ describe('user-facing services', () => {
       normalize: (seen, method) =>
         method === 'submitStructuredLog' ? { ...seen, outcome: { ...seen.outcome, log: seen.log } } : seen,
       startsAt: NOW,
+      unawaited: ['notifications.notifyBackupEnd'],
       reached: {
         submitBackupStart: ['No repository with id 1'],
         submitBackupEnd: ['No repository with id 1'],

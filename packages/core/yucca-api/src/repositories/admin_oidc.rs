@@ -1,4 +1,4 @@
-use component::{Ctx, JsUrl, Result, component};
+use component::{Ctx, Foreign, JsUrl, Result, component};
 use js_compat::JsObject;
 
 use super::oidc::{AuthorizationRedirect, ClientSlot, allows_http, assert_pkce, authorize, crossing};
@@ -56,10 +56,10 @@ impl AdminOidcRepository {
         }
     }
 
-    pub fn logout(&self) -> Result<Option<JsUrl>> {
+    pub fn logout(&self) -> Result<Option<Foreign<JsUrl>>> {
         let env = AdminEnv::new(&self.ctx);
         let (id, redirect_uri) = (env.oidc_admin_client_id(), env.oidc_admin_logout_redirect_uri());
         let url = self.client.get()?.configuration().end_session_url(&id, &redirect_uri)?;
-        Ok(url.as_ref().map(crossing))
+        Ok(url.as_ref().map(crossing).map(Into::into))
     }
 }
