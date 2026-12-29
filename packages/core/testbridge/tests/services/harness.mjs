@@ -173,7 +173,8 @@ const observe = async (Service, method, scenario, { normalize, startsAt, pace, f
  * early failures does not pass. The result of a method has to vary, or only its calls if it is in `alwaysReturns`, or
  * nothing if it is in `constants`. `serialized` lists the methods whose answer gets the order of its keys from a DTO.
  * `unawaited` lists the calls of dependencies that nothing waits for: they handle their own errors, and one that failed
- * would end the process of the original. With `startsAt` the clock starts there and calls take time, so that reading it on the other side of a call shows.
+ * would end the process of the original. With `startsAt` the clock starts there and calls take time, so that reading
+ * it on the other side of a call shows.
  */
 export const compareServices = (
   name,
