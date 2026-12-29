@@ -24,7 +24,6 @@ const readParameters = (bytes, start) => {
   });
 };
 
-/** Follows what a client sends over one connection. A transaction is one entry, as is a statement outside of one. */
 class Conversation {
   #pending = Buffer.alloc(0);
   #hasStarted = false;
@@ -104,7 +103,6 @@ class Conversation {
   }
 }
 
-/** Stands between a role and PostgreSQL and records the statements with their parameters. */
 export const startStatementRecorder = async () => {
   const { POSTGRES_HOST: host, POSTGRES_PORT: port } = process.env;
   const entries = [];

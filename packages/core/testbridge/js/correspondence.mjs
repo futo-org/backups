@@ -44,7 +44,6 @@ export class Correspondence {
   #seen = [new Set(), new Set()];
   #count = 0;
 
-  /** Text that is known to differ, such as the address of a server. */
   constructor(names = {}) {
     this.names = names;
   }
@@ -75,7 +74,6 @@ export class Correspondence {
     return kind === 'hash' || left.length === right.length ? this.#pair(kind, left, right) : undefined;
   }
 
-  /** Both texts with every matching pair replaced by one name, so that what still differs is a difference. */
   align(left, right) {
     const texts = [left, right].map((text, side) =>
       Object.entries(this.names).reduce((named, [name, values]) => named.replaceAll(values[side], `<${name}>`), text),

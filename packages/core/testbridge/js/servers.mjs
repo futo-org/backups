@@ -20,7 +20,6 @@ const readBody = async (message) => {
 
 const pairsOf = (raw) => raw.flatMap((name, index) => (index % 2 ? [] : [`${name}: ${raw[index + 1]}`]));
 
-/** Records what one side sends. `answer(request, body, response)` replies. */
 export const startRecorder = async (answer) => {
   const requests = [];
   const server = http.createServer(async (request, response) => {
@@ -58,7 +57,6 @@ const answers = async (origin) => {
   }
 };
 
-/** The identity provider of the development stack, behind a recorder that is its issuer. */
 export const startIdentityProvider = async () => {
   const port = await freePort();
   const recorder = await startRecorder(forwardTo(port));
@@ -123,7 +121,6 @@ const describeMetrics = (text) =>
     .toSorted()
     .join('\n');
 
-/** Decodes the exported logs and metrics, without the times. */
 export const startTelemetryReceiver = async () => {
   const received = { '/logs': [], '/metrics': [] };
   const server = await startRecorder(async (request, body, response) => {

@@ -137,7 +137,6 @@ const seedBilling = async (db, at) => {
   });
 };
 
-/** Something to do for every job of the worker, relative to the time at which it starts. */
 export const seedWorker = (now) => async (db) => {
   const at = (offset) => new Date(now + offset);
   await seedStorage(db, at);

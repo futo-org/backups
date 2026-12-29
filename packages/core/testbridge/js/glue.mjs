@@ -554,7 +554,6 @@ export const moduleFunction = (moduleName, functionName) => {
   return holder[functionName];
 };
 
-/** Serves the routes of a role in Rust with the given components, by the names of their classes. */
 export const serve = (role, components, keepsRawBody) => {
   const encoded = Object.entries(components).map(([name, value]) => [name, encodeShallow(value)]);
   const { port, routes } = receive(

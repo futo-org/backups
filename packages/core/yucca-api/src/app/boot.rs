@@ -27,7 +27,6 @@ pub struct Machine {
 }
 
 impl Machine {
-    /// For a command, which has no telemetry.
     pub fn plain_ctx(self, env: Arc<dyn EnvSource>) -> Ctx {
         let console = Arc::new(NestLogger::new(&*self.env, Arc::new(StdOutput)));
         Ctx { env, ..(self.ctx)(console, Arc::new(MetricRegistry::default())) }

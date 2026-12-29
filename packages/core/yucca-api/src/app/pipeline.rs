@@ -19,7 +19,6 @@ const SDK_VERSION: HeaderName = HeaderName::from_static("x-sdk-version");
 const HOST_APP: HeaderName = HeaderName::from_static("x-host-app");
 const HOST_VERSION: HeaderName = HeaderName::from_static("x-host-version");
 
-/// The guards, the logging interceptor and the exception filter that every route of a role shares.
 pub struct RolePipeline<P> {
     ctx: Ctx,
     otel: OtelEnv,

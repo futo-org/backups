@@ -29,7 +29,6 @@ const matches = (layer, path) => {
   }
 };
 
-/** The route that Express picks, as `METHOD pattern`, or undefined when it has none. */
 const findRoute = (app, { method, url }) => {
   const [path] = url.split('?', 1);
   const methods = method === 'HEAD' ? ['HEAD', 'GET'] : [method];

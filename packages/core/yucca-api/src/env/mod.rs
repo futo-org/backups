@@ -80,7 +80,6 @@ impl ParsedEnv {
         Ok(shared)
     }
 
-    /// Only the settings of `env.ts`, for a command.
     pub fn load_shared(process: Arc<dyn EnvSource>) -> Result<Self> {
         Ok(Self { settings: read(&[env_schema()], &*process)?, process })
     }

@@ -73,7 +73,6 @@ fn describe(route: &Route<Access>) -> JsValue {
     format!("{} {}", route.method, route.pattern.source()).into()
 }
 
-/// Serves the routes of a role with the components of a Nest application, and says which routes those are.
 pub fn start(role: &str, providers: JsValue, keeps_raw_body: bool) -> Result<(Server, JsObject)> {
     let app = match role {
         "api" => application::<ApiProviders>(providers)?,

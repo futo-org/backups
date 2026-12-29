@@ -27,14 +27,12 @@ export const SESSIONS = [
 
 export const insert = (db, table, rows) => db.insertInto(table).values(rows).execute();
 
-/** Two users: the first has two browsers, a device and a session from before sessions had a kind. */
 export const seedAccounts = async (db) => {
   await insert(db, 'users', USERS);
   await insert(db, 'connections', CONNECTIONS);
   await insert(db, 'sessions', SESSIONS);
 };
 
-/** Makes the statements that name the column fail until the returned function is called. */
 export const breakColumn = async (databases, table, column) => {
   const rename = async (from, to) => {
     for (const { db } of databases) {

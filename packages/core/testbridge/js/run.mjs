@@ -54,7 +54,6 @@ const build = (cwd, program, ...parameters) => {
   }
 };
 
-/** A suite of roles runs whole processes of both versions beside each other, and has no use for the addon. */
 const buildRoles = () => {
   build(workspace, 'cargo', 'build', '--quiet', '-p', 'yucca-api', '--bins', '--examples');
   build(oracle, 'pnpm', '--silent', '--filter', 'yucca-api', '--filter', 'mock-oidc-provider', 'build');

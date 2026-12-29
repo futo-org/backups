@@ -53,10 +53,6 @@ const runOn = async (side, name, { args, input, env, files = {}, reads = [], ser
   }
 };
 
-/**
- * Runs a command in both versions, each in its own package directory and with its own database if there is a `seed`, and
- * returns what they did: exit code, output, the files in `reads`, the rows of `tables` and the requests to `services`.
- */
 export const runBoth = (name, options) => Promise.all(SIDES.map((side) => runOn(side, name, options)));
 
 const ROUTE = /\[(?:RoutesResolver|RouterExplorer)\]/;
@@ -70,7 +66,6 @@ const compareRoutes = (typescript, rust) => {
   }
 };
 
-/** Also for a role that does not start. `except` names effects that differ from one run of a version to the next. */
 export const compareCommand = async (name, options) => {
   const [{ names, ...typescript }, { names: others, ...rust }] = await runBoth(name, options);
   compareRoutes(typescript, rust);

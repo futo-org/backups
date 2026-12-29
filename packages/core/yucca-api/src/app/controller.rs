@@ -14,9 +14,7 @@ use crate::enums::ApiTokenScope;
 pub enum Authentication {
     #[default]
     None,
-    /// `@AuthRoute({ optional: true })`
     Optional,
-    /// `@AuthRoute()`
     Required,
 }
 
@@ -28,11 +26,9 @@ pub struct Access {
     pub internal: bool,
 }
 
-/// A controller class. It is made for every request, which costs a few reference counts.
 pub trait Controller: Sized + Send + 'static {
     type Providers: Providers;
 
-    /// The name of the class. Logs and metrics call a route `Class.method`.
     const NAME: &'static str;
     const PATH: &'static str;
     /// `@ApiTags`; without it the documentation shows the name of the class.
@@ -129,7 +125,6 @@ impl<C> Endpoint<C> {
         self
     }
 
-    /// The parameters and responses that swagger reads from the method.
     pub fn document(mut self, describe: impl FnOnce(Operation) -> Operation + 'static) -> Self {
         self.describe = Some(Box::new(describe));
         self
@@ -188,7 +183,6 @@ fn map_route<C: Controller>(controller: &str, endpoint: Endpoint<C>) -> MappedRo
     }
 }
 
-/// What the documentation has to say about the routes, which do not need it to answer.
 pub fn take_operations<P>(controllers: &mut [MappedController<P>]) -> Vec<Operation> {
     let routes = controllers.iter_mut().flat_map(|controller| &mut controller.routes);
     routes.filter_map(|route| route.operation.take()).collect()

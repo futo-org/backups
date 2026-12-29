@@ -92,15 +92,6 @@ const tablesOf = async (db) => {
   return rows.map(({ name }) => name);
 };
 
-/**
- * The same role in both versions, each with its own database, identity provider and mail service. `compare(request)`
- * sends a request to both and compares the answers, the tables, the requests the role sent, the mails and the logs.
- * `except` names the effects that a difference listed in `docs/rust-core.md` changes: requests,
- * statements, logs, errors or rows.
- * With `hasTelemetry`, the exported metrics and logs are effects too. `files` go into the directory of the package.
- * `quietMs` is how long nothing may happen before the effects are read. `services` maps the origins of other services to what answers for them, as in `startRecorder`, and `clock` stops the
- * time. A request is an object, or a function of the side (0 and 1) when it carries a value that only that side knows.
- */
 export const openTwins = async (role, options) => {
   const cleanups = [];
   const close = async () => {

@@ -50,7 +50,6 @@ impl From<&DecompressError> for Corrupt {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum InflateError {
-    /// How much had been inflated when it became too much.
     TooLarge(usize),
     Corrupt(Corrupt),
 }

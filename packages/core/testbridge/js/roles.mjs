@@ -153,7 +153,6 @@ const describeFailedQueries = (text) =>
 
 const SOURCE_FRAME = /^(node:|file:\/\/|\/)[^\n]*:\d+\n[^\n]*\n *\^+\n\n/m;
 
-/** What both versions print: no JavaScript stack frames, process ids or times. */
 export const comparableOutput = (text) => {
   const frames = /(?:\n +(?:at |\.\.\. \d+ lines matching cause stack trace)[^\n]*)+/g;
   const withoutFrames = text

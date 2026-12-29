@@ -33,7 +33,6 @@ impl QsError {
         }
     }
 
-    /// The type `body-parser` gives the error.
     pub fn kind(self) -> &'static str {
         match self {
             Self::TooManyParameters => "parameters.too.many",

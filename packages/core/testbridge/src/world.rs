@@ -55,7 +55,6 @@ impl Shared {
     }
 }
 
-/// Starts tasks in a world from any thread.
 pub struct Injector(Arc<Shared>);
 
 impl Injector {
