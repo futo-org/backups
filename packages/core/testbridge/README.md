@@ -14,7 +14,7 @@ node packages/core/testbridge/js/run.mjs                                     # t
 node packages/core/testbridge/js/run.mjs --suite integration test/session    # needs postgres and mock-oidc
 node packages/core/testbridge/js/run.mjs --suite sql                         # statements, TypeScript against Rust
 node packages/core/testbridge/js/run.mjs --suite services                    # random mocks and captured requests, TypeScript against Rust
-node packages/core/testbridge/js/run.mjs --suite postgres                    # random programs on two real databases, needs postgres
+node packages/core/testbridge/js/run.mjs --suite postgres                    # results, errors and tables in two real databases, needs postgres
 node packages/core/testbridge/js/run.mjs --suite base                        # settings, utils, enums and rows, TypeScript against Rust
 node packages/core/testbridge/js/run.mjs --package packages/yucca-sdk/orchestration-api
 node packages/core/testbridge/js/run.mjs --package packages/core/testbridge/tests/probe --features probe
@@ -65,16 +65,14 @@ After the run, each spec file lists what was `redirected`, what JavaScript `call
 3. Add `"src/….ts": "ClassName"` to `redirects` in `js/manifest.json` (an array for several).
 4. Run its spec, then break the Rust on purpose and check that the spec fails.
 5. For a repository, add a spec with a case per method to `tests/sql/`. The original specs do not notice a
-   wrong `order by`; this suite does. Add its calls to a random program in `tests/postgres/`, which also compares
-   constraint errors and stored rows. For a service, add a scenario to `tests/services/`. `js/randomRows.mjs`
-   answers statements with random rows, and `js/capture.mjs` records what a class sends to an external server.
+   wrong `order by`; this suite does. Add its calls to `tests/postgres/`, which also compares constraint errors,
+   stored rows and statements that escape their transaction. For a service, add a scenario to `tests/services/`.
+   `js/randomRows.mjs` answers statements with random rows, and `js/capture.mjs` records what a class sends to an
+   external server.
 
 Under the bridge SQL and `fetch` normally run in JavaScript. To cover what production uses instead, give a repository
 the name of a database in place of the Kysely instance: it then connects with the Rust client. While the environment
 has `TESTBRIDGE_NATIVE_HTTP`, requests go through `host::NativeHttp`.
-
-A repository that exposes its connection as `#[js(get)] pub fn db(&self) -> Db` can be registered before it is
-complete: its other methods run the TypeScript on that connection, and the report still calls them `missing`.
 
 Method options, `#[js(…)]`: `name = "…"`, `skip`, `static`, `get`, `set`, `observable` (an
 `AsyncIter` becomes an Observable), `null` (a `None` result is `null`, not `undefined`). On a

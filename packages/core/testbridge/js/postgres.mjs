@@ -10,7 +10,7 @@ const migrationFolder = path.join(oracleRoot, 'yucca-api/src/schema/migrations')
 
 const quietly = (database) => new Kysely({ ...getKyselyConfig({ database, onnotice: () => {} }), log: () => {} });
 
-const migrate = async (db) => {
+export const migrate = async (db) => {
   const { error } = await new Migrator({
     db,
     migrationTableName: 'kysely_migrations',

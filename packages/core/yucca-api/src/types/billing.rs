@@ -93,16 +93,16 @@ pub struct SubscriptionStatusChange {
 }
 
 subscription_and! {
-    #[derive(Clone, Debug, Model)]
+    #[derive(Clone, Debug, Model, Row)]
     BillingSubscriptionToRecord {
         user_id: Option<String>,
         provider_customer_id: String,
-        last_recorded_day: Option<String>,
         status_changes: Vec<SubscriptionStatusChange>,
+        last_recorded_day: Option<String>,
     }
 }
 
-#[derive(Clone, Debug, Model)]
+#[derive(Clone, Debug, Model, Row)]
 pub struct RepositoryReading {
     pub repository_id: String,
     pub connection_id: String,
@@ -118,7 +118,7 @@ usage_record_and! {
 }
 
 usage_record_and! {
-    #[derive(Clone, Debug, Model)]
+    #[derive(Clone, Debug, Model, Row)]
     UnreportedUsage {
         provider_customer_id: String,
         current_period_start: JsDate,

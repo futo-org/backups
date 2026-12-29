@@ -17,6 +17,7 @@ pub mod pagination;
 pub mod redirect;
 pub mod repository;
 pub mod request;
+pub mod rows;
 pub mod settings;
 pub mod stripe;
 pub mod sub_remap;
