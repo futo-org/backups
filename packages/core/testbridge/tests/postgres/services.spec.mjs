@@ -10,7 +10,7 @@ import { dumpTables, makeRepeatable, openDatabase } from '../../js/postgres.mjs'
 import { randomSource } from '../../js/random.mjs';
 
 const STEPS = 700;
-const PROGRAMS = Array.from({ length: Number(process.env.SERVICE_PROGRAMS ?? 6) }, (_, index) => index + 1);
+const PROGRAMS = Array.from({ length: Number(process.env.SERVICE_PROGRAMS ?? 8) }, (_, index) => index + 1);
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const REAL_NOW = Date.now();
@@ -21,20 +21,30 @@ const REPOSITORIES = {
   announcements: ['announcement', 'AnnouncementRepository'],
   audience: ['emailAudience', 'EmailAudienceRepository'],
   accounts: ['billingAccount', 'BillingAccountRepository'],
+  backedUp: ['betaInvites', 'BetaInvitesRepository'],
+  billingMetrics: ['billingMetrics', 'BillingMetricsRepository'],
   campaigns: ['emailCampaign', 'EmailCampaignRepository'],
+  connectionMetrics: ['connectionMetrics', 'ConnectionMetricsRepository'],
+  connections: ['connection', 'ConnectionRepository'],
   customers: ['billingCustomer', 'BillingCustomerRepository'],
+  dashboard: ['billingDashboard', 'BillingDashboardRepository'],
   database: ['database', 'DatabaseRepository'],
+  discordLinks: ['discordLink', 'DiscordLinkRepository'],
   entitlements: ['billingEntitlement', 'BillingEntitlementRepository'],
   featureFlags: ['featureFlag', 'FeatureFlagRepository'],
   groups: ['testingGroup', 'TestingGroupRepository'],
   inviteCodes: ['inviteCode', 'InviteCodeRepository'],
   invites: ['discordInvite', 'DiscordInviteRepository'],
+  meter: ['meter', 'MeterRepository'],
+  notices: ['billingNotice', 'BillingNoticeRepository'],
   offers: ['storageOffer', 'StorageOfferRepository'],
   repositories: ['repository', 'RepositoryRepository'],
+  schedules: ['repositorySchedule', 'RepositoryScheduleRepository'],
   sessions: ['session', 'SessionRepository'],
   settings: ['settings', 'SettingsRepository'],
   subscriptions: ['billingSubscription', 'BillingSubscriptionRepository'],
   suppressions: ['emailSuppression', 'EmailSuppressionRepository'],
+  tickets: ['ticket', 'TicketRepository'],
   usage: ['billingUsage', 'BillingUsageRepository'],
   users: ['user', 'UserRepository'],
 };
@@ -70,6 +80,74 @@ const SERVICES = {
     ['$billing', 'users', 'groups', 'email', 'suppressions', 'logger'],
   ],
   offers: ['storageOffer', 'StorageOfferService', ['offers', 'accounts', '$billing', 'logger']],
+  testingGroups: [
+    'admin/testingGroup',
+    'TestingGroupService',
+    ['groups', 'suppressions', 'email', 'logger', 'wideContext'],
+  ],
+  billingAdmin: [
+    'admin/billingAdmin',
+    'BillingAdminService',
+    ['$billing', 'customers', 'subscriptions', 'provider', '$billingSubscriptions'],
+  ],
+  billingEntitlements: [
+    'admin/billingEntitlement',
+    'BillingEntitlementService',
+    ['$billing', '$grantEmails', 'entitlements', 'users', 'logger'],
+  ],
+  billingDashboard: ['admin/billingDashboard', 'BillingDashboardService', ['dashboard', '$billing', 'provider']],
+  staffUsers: [
+    'admin/user',
+    'UserService',
+    ['users', 'sessions', 'discordLinks', 'accounts', '$billingAdmin', 'clerk'],
+  ],
+  staffRepositories: [
+    'admin/repository',
+    'RepositoryService',
+    ['repositories', 'users', 'connections', 'resticJwt', 'topology'],
+  ],
+  accountDeletion: [
+    'worker/accountDeletion',
+    'AccountDeletionService',
+    ['logger', 'database', 'users', 'repositories', 'fleet'],
+  ],
+  backupOverdue: [
+    'worker/backupOverdue',
+    'BackupOverdueService',
+    ['schedules', 'suppressions', 'database', 'email', 'logger'],
+  ],
+  betaInvites: ['worker/betaInvites', 'BetaInvitesService', ['logger', 'backedUp', 'metricService']],
+  billingGauges: [
+    'worker/billingMetrics',
+    'BillingMetricsService',
+    ['logger', 'subscriptions', 'entitlements', 'provider', 'billingMetrics', '$billing', 'metricService'],
+  ],
+  billingNotices: [
+    'worker/billingNotice',
+    'BillingNoticeService',
+    [
+      ...['notices', 'audience', 'accounts', '$billing', 'subscriptions', 'provider', 'suppressions', 'database'],
+      ...['email', 'logger'],
+    ],
+  ],
+  usageJob: [
+    'worker/billingUsageJob',
+    'BillingUsageJobService',
+    ['$billingUsage', 'provider', 'database', 'customers'],
+  ],
+  emailScheduler: ['worker/emailScheduler', 'EmailSchedulerService', ['$email']],
+  inviteGauges: [
+    'worker/inviteMetrics',
+    'InviteMetricsService',
+    ['logger', 'allowlist', 'inviteCodes', 'metricService'],
+  ],
+  storageGauges: [
+    'worker/metrics',
+    'MetricsService',
+    ['logger', 'fleet', 'meter', 'repositories', 'connectionMetrics', 'metricService'],
+  ],
+  offerEmails: ['worker/storageOfferEmail', 'StorageOfferEmailService', ['database', 'offers', '$grantEmails']],
+  ticketCleanup: ['worker/ticketCleanup', 'TicketCleanupService', ['tickets']],
 };
 
 const load = async (isOriginal) => {
@@ -104,8 +182,10 @@ const SUBSCRIPTIONS = ['sub_0', 'sub_1', 'sub_2', 'sub_3', 'sub_4'];
 const INVOICES = Array.from({ length: 10 }, (_, index) => `in_${index}`);
 const AUTH = { sub: 'staff-sub', email: 'staff@futo.org' };
 
-const seedRows = async (db) => {
-  await db
+const jsonb = (value) => sql`${JSON.stringify(value)}::text::jsonb`;
+
+const seedUsers = (db) =>
+  db
     .insertInto('users')
     .values(
       USERS.map((id, index) => ({
@@ -113,7 +193,11 @@ const seedRows = async (db) => {
         ...{ email: EMAILS[index], disabled: index === 5, createdAt: new Date(START - index * HOUR) },
       })),
     )
+    .onConflict((conflict) => conflict.doNothing())
     .execute();
+
+const seedRows = async (db) => {
+  await seedUsers(db);
   await db
     .insertInto('connections')
     .values(
@@ -247,6 +331,7 @@ const readSecrets = async ({ db, batchKeys, secrets }) => {
   const { rows } = await sql`
     select "inviteCode" as secret, 'allowlist ' || id as name from "userAllowlist"
     union all select code, 'invite ' || id from "inviteCodes"
+    union all select token, 'link ' || id from "testingGroupInviteLinks"
     union all select "leaseOwner", 'lease ' || id from "emailCampaigns" where "leaseOwner" is not null`.execute(db);
   for (const { secret, name } of rows) {
     secrets.set(secret, name);
@@ -312,6 +397,26 @@ const buildLane = async (isOriginal, isNative) => {
         return { ...event, occurredAt: new Date(event.occurredAt) };
       },
       reportUsage: answering(nothing),
+      getCustomerDashboardUrl: (id) => `https://provider.example/customers/${id}`,
+      getRecentInvoices: answering((id) =>
+        [...state.invoices.values()].filter(({ providerSubscriptionId }) => providerSubscriptionId === id),
+      ),
+      cancelNowAndInvoice: answering((id) => {
+        const subscription = state.subscriptions.get(id);
+        const ended = { status: 'inactive', inactiveReason: 'cancelled', endedAt: new Date(Date.now()) };
+        state.subscriptions.set(id, { ...subscription, ...ended });
+      }),
+      closeCheckout: answering(nothing),
+      resendStatement: answering(nothing),
+      getPaymentFailure: answering((id) =>
+        id === 'sub_0'
+          ? undefined
+          : {
+              ...{ amountDue: 4200, currency: 'usd', paymentUrl: 'https://pay.example' },
+              ...{ card: { brand: 'visa', last4: '4242' }, reason: 'card_declined' },
+              needsAuthentication: id === 'sub_1',
+            },
+      ),
     }),
   };
   const bot = {
@@ -340,11 +445,54 @@ const buildLane = async (isOriginal, isNative) => {
       });
     },
   });
-  const topology = { hasSite: (code) => code === 'eu', hasCluster: (code) => code === 'eu-1' };
+  const cluster = { code: 'eu-1', display_name: 'One', active: true };
+  const site = {
+    ...{ code: 'eu', display_name: 'Europe', description: '', rest_url: 'https://rest.example/base' },
+    ...{ default_cluster: 'eu-1', clusters: [cluster] },
+  };
+  const topology = {
+    ...{ hasSite: (code) => code === 'eu', hasCluster: (code) => code === 'eu-1' },
+    ...{ getSite: () => site, getActiveCluster: () => cluster },
+  };
   const wideContext = recorded('wideContext', { assignContext: nothing });
-  const dependencies = { bot, email, logger, provider, topology, wideContext };
+  const clerk = recorded('clerk', { isConfigured: () => state.enabled, deleteUser: answering(nothing) });
+  const resticJwt = recorded('resticJwt', {
+    isConfigured: () => state.enabled,
+    sign: () => 'header.payload.signature',
+  });
+  const rgw = {
+    async *getBucketStats() {
+      const { rows } = await sql`select id from repositories order by id`.execute(db);
+      const buckets = [...rows.slice(0, 6), { id: 'unknown' }, ...rows.slice(6)];
+      for (const [index, { id }] of buckets.entries()) {
+        if (state.fails && index === 4) {
+          throw new Error('RGW is unreachable');
+        }
+        yield { bucket: id, bytes: (index + 1) * 1e9 + (Date.now() % 1e9), objects: index * 10 };
+      }
+    },
+    ...recorded('rgw', {
+      purgeBucket: async () => {
+        if (state.fails) {
+          throw new Error('RGW is unreachable');
+        }
+      },
+    }),
+  };
+  const fleet = {
+    clusters: () => [
+      { siteCode: 'local-dev', clusterCode: 'local-dev', rgw },
+      { siteCode: 'eu', clusterCode: 'eu-1', rgw },
+    ],
+  };
+  const metricService = {
+    getGauge: (gauge) => ({ record: recorded('gauge', { [gauge]: nothing })[gauge] }),
+  };
+  const dependencies = { bot, clerk, email, fleet, logger, metricService, provider, resticJwt, topology, wideContext };
 
   const classes = await load(isOriginal);
+  // The advisory locks of a lane live in its own database, where the other lanes cannot hold them.
+  env.POSTGRES_DATABASE = name;
   for (const [key, Repository] of Object.entries(classes.repositories)) {
     dependencies[key] = new Repository(isNative ? name : db, ...(key === 'database' ? [logger] : []));
   }
@@ -362,8 +510,10 @@ const buildLane = async (isOriginal, isNative) => {
     services,
     state,
     isOriginal,
-    drop,
-    locks: dependencies.database.locks,
+    drop: async () => {
+      await dependencies.database.shutdown();
+      await drop();
+    },
   };
 };
 
@@ -378,9 +528,23 @@ const readKnown = async (db) => {
       o."requiresSubscription", o."keepMinimum", o.name, (select count(*)::int from "storageOfferClaims" c
         join "billingEntitlements" g on g.id = c."entitlementId" where c."offerId" = o.id and g."revokedAt" is null)
         as grants from "storageOffers" o order by o."createdAt", o.id`.execute(db);
+  const repositories = await sql`select id from repositories order by id`.execute(db);
+  const deletedUsers = await sql`select id from users where "deletionRequestedAt" is not null order by id`.execute(db);
+  const members = await sql`select "testingGroupId" as "groupId", "userId" from "testingGroupMembers"
+    order by 1, 2`.execute(db);
+  const statements = await sql`select s."providerInvoiceId" as "invoiceId", c."userId" from "billingStatements" s
+    join "billingSubscriptions" b on b.id = s."billingSubscriptionId"
+    join "billingCustomers" c on c.id = b."billingCustomerId" order by 1`.execute(db);
   const drafts = await sql`select id from "emailCampaigns" where stage = 'draft' order by id`.execute(db);
   return {
     announcements: await ids('announcements'),
+    entitlements: await ids('billingEntitlements'),
+    groups: await ids('testingGroups'),
+    members: members.rows,
+    deletedUsers: deletedUsers.rows.map(({ id }) => id),
+    statements: statements.rows,
+    links: await ids('testingGroupInviteLinks'),
+    repositories: repositories.rows.map(({ id }) => id),
     campaigns: await ids('emailCampaigns'),
     drafts: drafts.rows.map(({ id }) => id),
     inviteCodes: await ids('inviteCodes'),
@@ -436,7 +600,7 @@ const stateSteps = (random) => {
       return async (lane) => void lane.state.invoices.set(id, invoice);
     },
     'state.provider': () => {
-      const change = { fails: chance(0.15), enabled: chance(0.9) };
+      const change = { fails: chance(0.15), enabled: chance(0.7) };
       return async (lane) => void Object.assign(lane.state, change);
     },
     'state.dueCampaigns': () => (lane) =>
@@ -479,6 +643,60 @@ const stateSteps = (random) => {
           .values(row)
           .onConflict((conflict) => conflict.doNothing())
           .execute();
+    },
+    'state.users': () => (lane) => seedUsers(lane.db),
+    'state.schedule': (known) => {
+      const repositoryId = pick(known.repositories);
+      const cron = pick(['0 2 * * *', '*/15 * * * *', '30 9 * * 2']);
+      const schedule = {
+        ...{ schedules: jsonb([{ cron, timezone: pick(['UTC', 'Europe/Paris']) }]), paused: chance(0.1) },
+        ...{ graceSeconds: pick([0, 600]), updatedAt: at(-pick([1, 3, 9])) },
+      };
+      const metrics = {
+        ...{ sizeBytes: 5, lastStarted: pick([null, at(-1), at(-5)]), lastBackup: pick([null, at(-1), at(-2)]) },
+        ...{ lastBackupStatus: pick([null, 'complete', 'failed', 'incomplete', 'cancelled']), lastBackupDuration: 3 },
+        lastSuccessfulBackup: pick([null, at(-2), at(-4)]),
+      };
+      return async ({ db }) => {
+        if (repositoryId) {
+          await db
+            .insertInto('repositorySchedules')
+            .values({ repositoryId, ...schedule })
+            .onConflict((conflict) => conflict.column('repositoryId').doUpdateSet(schedule))
+            .execute();
+          await db
+            .insertInto('repositoryMetrics')
+            .values({ id: repositoryId, ...metrics })
+            .onConflict((conflict) => conflict.column('id').doUpdateSet(metrics))
+            .execute();
+        }
+      };
+    },
+    'state.ticket': (known) => {
+      const row = {
+        ...{ token: `t${random.next()}`, oidcState: `s${random.next()}`, oidcCodeVerifier: 'v', userId: pick(USERS) },
+        ...{ repositoryId: pick(known.repositories), action: 'repository.delete', expiresAt: at(pick([-9, -1, 1])) },
+      };
+      return (lane) => lane.db.insertInto('tickets').values(row).execute();
+    },
+    'state.checkout': () => {
+      const index = pick([0, 1, 2]);
+      const checkout = {
+        ...{ provider: 'stripe', providerCheckoutId: `cs_${random.next()}`, route: 'self_managed', expiresAt: at(1) },
+      };
+      return async ({ db }) => {
+        const customer = await db
+          .selectFrom('billingCustomers')
+          .select('id')
+          .where('providerCustomerId', '=', `cus_${index}`)
+          .executeTakeFirst();
+        if (customer) {
+          await db
+            .insertInto('billingCheckouts')
+            .values({ billingCustomerId: customer.id, ...checkout })
+            .execute();
+        }
+      };
     },
     'state.grant': () => {
       const isForUser = chance(0.8);
@@ -534,6 +752,23 @@ const serviceSteps = (random) => {
   const subscriptionId = () => pick([...SUBSCRIPTIONS, 'sub_x']);
   const invoiceId = () => pick([...INVOICES, 'in_x']);
   const today = () => new Date(Date.now());
+  const staffRequest = () => ({
+    userId: pick([USERS[0], USERS[3], USERS[4], user()]),
+    staffSub: 'staff',
+    reason: 'asked',
+  });
+  const groupName = () => `group ${Math.floor(random.next() * 20)}`;
+  const groupChange = () =>
+    present({
+      ...{
+        description: maybe(() => pick([null, ' text '])),
+        flags: maybe(() => list(2, () => pick(FLAGS.slice(0, 3)))),
+      },
+      discordTesterRole: maybe(() => chance(0.5)),
+    });
+  const entitlementTerms = () => ({
+    ...{ requiresSubscription: chance(0.4), keepMinimum: false, endsAt: pick([null, null, at(5), at(-1)]) },
+  });
 
   return {
     'allowlist.list': () => [page()],
@@ -707,15 +942,134 @@ const serviceSteps = (random) => {
     'billingSubscriptions.keep': () => [user()],
     'billingSubscriptions.backfillPaidAt': () => (chance(0.5) ? [] : [2]),
     'billingUsage.runJobs': () => [today()],
+    'testingGroups.list': () => [],
+    'testingGroups.get': (known) => [orUnknown(known.groups)],
+    'testingGroups.create': () => [AUTH, { name: groupName(), stage: pick([null, 'beta']), ...groupChange() }],
+    'testingGroups.update': (known) => [
+      AUTH,
+      orUnknown(known.groups),
+      present({ ...groupChange(), name: maybe(groupName), stage: maybe(() => pick([null, 'alpha', 'beta'])) }),
+    ],
+    'testingGroups.delete': (known) => [AUTH, orUnknown(known.groups)],
+    'testingGroups.addMembers': (known) => [
+      AUTH,
+      orUnknown(known.groups),
+      { userIds: list(4, user), notify: chance(0.7) },
+    ],
+    'testingGroups.removeMember': (known) => {
+      const member = chance(0.8) ? pick(known.members) : undefined;
+      return [AUTH, member?.groupId ?? orUnknown(known.groups), member?.userId ?? user()];
+    },
+    'testingGroups.createInviteLink': (known) => [
+      AUTH,
+      orUnknown(known.groups),
+      present({ label: maybe(() => ' link '), maxUses: pick([null, 3]), expiresAt: pick([null, at(3)]) }),
+    ],
+    'testingGroups.revokeInviteLink': (known) => [pick(known.groups) ?? NOBODY, orUnknown(known.links)],
+    'billingAdmin.getProviderUrl': () => [staffRequest()],
+    'billingAdmin.resync': () => [staffRequest()],
+    'billingAdmin.cancel': () => [{ ...staffRequest(), immediately: chance(0.3) }],
+    'billingAdmin.closeForAccountDeletion': () => [staffRequest()],
+    'billingAdmin.reactivate': () => [staffRequest()],
+    'billingAdmin.resendStatement': (known) => {
+      const statement = chance(0.8) ? pick(known.statements) : undefined;
+      return [{ ...staffRequest(), invoiceId: invoiceId(), ...statement }];
+    },
+    'billingEntitlements.getUserEntitlements': () => [user()],
+    'billingEntitlements.listEntitlements': () => [],
+    'billingEntitlements.addUserEntitlement': () => [
+      AUTH,
+      user(),
+      {
+        ...{ ...entitlementTerms(), reason: 'because' },
+        ...present({
+          freeGigabytes: maybe(() => pick([5, 500])),
+          emailTemplate: maybe(() => pick(['generic', 'thank_you'])),
+        }),
+      },
+    ],
+    'billingEntitlements.addDomainEntitlement': () => [
+      AUTH,
+      { domain: pick(['futo.org', 'example.com', 'c.io']), ...entitlementTerms(), reason: 'because' },
+    ],
+    'billingEntitlements.revokeEntitlement': (known) => [AUTH, orUnknown(known.entitlements)],
+    'billingDashboard.getOverview': () => (chance(0.7) ? [] : [at(-pick([1, 5]))]),
+    'billingDashboard.getPaymentFailureDetails': () => [],
+    'staffUsers.list': () => [
+      present({
+        ...{ ...page(), q: maybe(() => pick(['user', 'ADA', '%', '']), 0.4) },
+        ...{ sort: maybe(() => pick(['createdAt', 'email'])), order: maybe(() => pick(['asc', 'desc'])) },
+      }),
+    ],
+    'staffUsers.get': () => [user()],
+    'staffUsers.getFamily': () => [user()],
+    'staffUsers.liftFamilyWait': () => [AUTH, user(), { reason: 'asked' }],
+    'staffUsers.linkDiscord': () => [
+      user(),
+      present({ discordUserId: pick([...DISCORD_USERS, '7']), discordUsername: maybe(() => 'someone') }),
+    ],
+    'staffUsers.unlinkDiscord': () => [user()],
+    'staffUsers.update': (known) => [
+      pick([...known.deletedUsers, user()]),
+      present({ disabled: maybe(() => chance(0.3), 0.9) }),
+    ],
+    'staffUsers.delete': () => [pick([USERS[6], USERS[7], user()])],
+    'staffUsers.deleteAccount': () => [AUTH, user(), { reason: 'asked', deleteFromAuthProvider: chance(0.5) }],
+    'staffRepositories.list': () => [
+      present({
+        ...{ ...page(), sort: maybe(() => pick(['name', 'size', 'lastBackup'])) },
+        ...{
+          order: maybe(() => pick(['asc', 'desc'])),
+          userId: maybe(user, 0.2),
+          q: maybe(() => pick(['r', '']), 0.3),
+        },
+        ...{ connectionType: maybe(() => 'restic', 0.2), siteCode: maybe(() => pick(['eu', '']), 0.2) },
+        ...{ worm: maybe(() => pick(['true', 'false']), 0.2) },
+      }),
+    ],
+    'staffRepositories.get': (known) => [orUnknown(known.repositories)],
+    'staffRepositories.create': () => [
+      present({
+        ...{ name: 'made by staff', userId: maybe(user), connectionType: maybe(() => pick(['restic', 'immich'])) },
+        worm: maybe(() => chance(0.5)),
+      }),
+    ],
+    'staffRepositories.url': (known) => [orUnknown(known.repositories)],
+    'staffRepositories.update': (known) => [
+      orUnknown(known.repositories),
+      present({ name: maybe(() => 'renamed', 0.8), worm: maybe(() => chance(0.5)) }),
+    ],
+    'accountDeletion.run': () => [],
+    'accountDeletion.deleteDue': () => [at(pick([0, 2]))],
+    'backupOverdue.checkSchedules': () => [],
+    'backupOverdue.markOverdue': () => [at(pick([0, 1, 3]))],
+    'betaInvites.sync': () => [],
+    'billingGauges.sync': () => [],
+    'billingGauges.syncOpenPeriods': () => [],
+    'billingNotices.sendNotices': () => [],
+    'billingNotices.notify': () => [today()],
+    'usageJob.runDailyJobs': () => [],
+    'usageJob.clearStaleConfirmedIps': () => [],
+    'emailScheduler.sendDueCampaigns': () => [],
+    'inviteGauges.sync': () => [],
+    'storageGauges.sync': () => [],
+    'offerEmails.sendDue': () => [],
+    'ticketCleanup.deleteExpired': () => [],
   };
 };
 
-const SELDOM = new Set(['sessions.deleteForUser', 'offers.close', 'state.provider', 'settings.delete']);
+const SELDOM = new Set([
+  ...['sessions.deleteForUser', 'offers.close', 'settings.delete', 'staffUsers.deleteAccount'],
+  ...['accountDeletion.deleteDue', 'testingGroups.delete', 'staffUsers.delete'],
+]);
 const OFTEN = [
   ...['email.createCampaign', 'email.createCampaign', 'email.saveDraft', 'offers.create', 'offers.claim'],
   ...['offers.claim', 'offers.claim', 'offers.update', 'offers.update', 'billingUsage.runJobs', 'billing.getStatus'],
   ...['billingSubscriptions.syncSubscription', 'billingSubscriptions.syncStatement', 'state.subscription'],
   ...['state.subscription', 'state.invoice', 'state.invoice', 'state.grant', 'state.claimInvite'],
+  ...['billingSubscriptions.cancel', 'billingSubscriptions.keep', 'billingAdmin.resendStatement'],
+  ...['testingGroups.addMembers', 'testingGroups.removeMember', 'state.checkout'],
+  'billingAdmin.closeForAccountDeletion',
 ];
 
 // The answer shows how far the sending in the background has come, which the next steps and the tables show too.
@@ -749,7 +1103,11 @@ const settle = async (work) => {
 };
 
 // Several due campaigns are sent at the same time, and the usage of one day is read without an order.
-const UNORDERED = new Set(['email.runDueCampaigns', 'billingUsage.runJobs']);
+// The parts of a sync run in parallel, and so do the reads of an overview.
+const UNORDERED = new Set([
+  ...['email.runDueCampaigns', 'emailScheduler.sendDueCampaigns', 'billingUsage.runJobs', 'usageJob.runDailyJobs'],
+  ...['billingGauges.sync', 'inviteGauges.sync', 'billingDashboard.getPaymentFailureDetails'],
+]);
 
 const runStep = async (lane, call, parameters) => {
   const [service, method] = call.split('.');
@@ -758,15 +1116,23 @@ const runStep = async (lane, call, parameters) => {
     const value = await lane.services[service][method](...parameters);
     return RACING.has(call) ? withoutProgress(value) : portrait(value);
   });
-  if (service === 'email') {
+  if (service === 'email' || service === 'emailScheduler') {
     await untilSent(lane);
   }
   const { log, ...shown } = repeatable({ outcome, log: lane.log }, await readSecrets(lane));
   if (UNORDERED.has(call)) {
-    const keyOf = ([, parameters]) => JSON.stringify(parameters.at(-1));
+    const keyOf = ([name, parameters]) => JSON.stringify([parameters.at(-1) ?? null, name, parameters]);
     log.sort((left, right) => (keyOf(left) < keyOf(right) ? -1 : 1));
   }
   return { ...shown, log, order: SERIALIZED.has(call) ? undefined : JSON.stringify(shown.outcome) };
+};
+
+const FOREIGN_KEY_VIOLATION = '23503';
+
+const ignoreDeletedUser = (error) => {
+  if (error.code !== FOREIGN_KEY_VIOLATION) {
+    throw error;
+  }
 };
 
 const tablesOf = async (db) => {
@@ -801,7 +1167,6 @@ describe('services on their repositories and PostgreSQL', () => {
     jest.useRealTimers();
     Object.assign(env, initial);
     await Promise.all(lanes.map(({ drop }) => drop()));
-    await lanes[0]?.locks.destroy();
   });
 
   it.each(PROGRAMS)(
@@ -842,7 +1207,7 @@ describe('services on their repositories and PostgreSQL', () => {
         const known = await readKnown(lanes[0].db);
         if (call in changes) {
           const change = changes[call](known);
-          await Promise.all(lanes.map((lane) => change(lane)));
+          await Promise.all(lanes.map((lane) => change(lane).catch(ignoreDeletedUser)));
         } else {
           const parameters = [];
           for (const parameter of calls[call](known, count)) {
@@ -877,14 +1242,18 @@ describe('services on their repositories and PostgreSQL', () => {
   it('gave every method work that succeeds', () => {
     const missing = Object.keys(serviceSteps(chooser(randomSource(1)))).filter((call) => !succeeded.has(call));
     expect(missing).toEqual([]);
-    expect([...failed]).toEqual(
-      expect.arrayContaining([
-        'Eligible grants changed. Review the offer again.',
-        'Offer changed. Reload and review the latest terms.',
-        'Only drafts can be edited',
-        'Subscribe on the billing page to start backing up.',
-        'There is no scheduled cancellation to undo',
-      ]),
-    );
+    const expected = [
+      'Cannot delete a user that still owns repositories',
+      'Eligible grants changed. Review the offer again.',
+      'Offer changed. Reload and review the latest terms.',
+      'Only drafts can be edited',
+      'Subscribe on the billing page to start backing up.',
+      'There is no scheduled cancellation to undo',
+      'This account is being deleted',
+      'This user has no eligible subscription',
+      'This user has open billing that cannot be closed from here',
+      'This user is not waiting to join a family',
+    ];
+    expect(expected.filter((message) => !failed.has(message))).toEqual([]);
   });
 });
