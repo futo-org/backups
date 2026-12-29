@@ -11,6 +11,7 @@ mod request;
 mod tls;
 
 use std::future::pending;
+use std::net::IpAddr;
 use std::path::Path;
 use std::time::Duration;
 
@@ -46,6 +47,11 @@ const BAD_PORTS: [u16; 82] = [
 pub struct NativeHttp {
     pool: Pool,
     tls: TlsConnector,
+    is_loopback_only: bool,
+}
+
+fn is_loopback(host: &str) -> bool {
+    host == "localhost" || host.parse::<IpAddr>().is_ok_and(|address| address.is_loopback())
 }
 
 impl Default for NativeHttp {
@@ -70,7 +76,12 @@ impl NativeHttp {
 
     /// Accepts servers vouched for by a certificate of the file, as well as those that have one of a public authority.
     pub fn trusting(certificates: Option<&Path>) -> Self {
-        Self { pool: Pool::default(), tls: tls::connector(certificates) }
+        Self { pool: Pool::default(), tls: tls::connector(certificates), is_loopback_only: false }
+    }
+
+    /// Refuses other machines before it connects or looks up a name, also when a redirect leads there. For tests.
+    pub fn loopback_only(self) -> Self {
+        Self { is_loopback_only: true, ..self }
     }
 
     async fn fetch(&self, mut fetch: Fetch, follows: bool) -> Result<OpenResponse> {
@@ -157,6 +168,9 @@ impl NativeHttp {
 
     async fn open(&self, origin: &str, url: &JsUrl) -> Result<Free> {
         let host = url.hostname().trim_start_matches('[').trim_end_matches(']');
+        if self.is_loopback_only && !is_loopback(host) {
+            return Err(Error::plain(format!("{host} is not on this machine, and tests may not reach another one")));
+        }
         let is_secure = url.protocol() == "https:";
         let port = url.port().parse().unwrap_or(if is_secure { 443 } else { 80 });
         let mut attempted = Vec::new();

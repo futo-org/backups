@@ -112,7 +112,7 @@ impl HttpClient for JsHttp {
     }
 
     async fn open(&self, request: HttpRequest) -> Result<OpenResponse> {
-        static NATIVE: LazyLock<NativeHttp> = LazyLock::new(NativeHttp::new);
+        static NATIVE: LazyLock<NativeHttp> = LazyLock::new(|| NativeHttp::new().loopback_only());
         if JsEnv.get(NATIVE_HTTP).as_str().is_some() {
             return NATIVE.open(request).await;
         }
