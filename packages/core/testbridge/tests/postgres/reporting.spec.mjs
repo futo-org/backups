@@ -6,6 +6,7 @@ import { BillingUsageRepository as OriginalUsage } from '@oracle/repositories/bi
 import { EmailAudienceRepository as OriginalAudience } from '@oracle/repositories/emailAudience.repository.ts';
 import { EmailCampaignRepository as OriginalCampaigns } from '@oracle/repositories/emailCampaign.repository.ts';
 import { EmailSuppressionRepository as OriginalSuppressions } from '@oracle/repositories/emailSuppression.repository.ts';
+import { StorageCreditRepository as OriginalCredits } from '@oracle/repositories/storageCredit.repository.ts';
 import { sql } from 'kysely';
 import { AnnouncementRepository } from 'src/repositories/announcement.repository.js';
 import { BillingDashboardRepository } from 'src/repositories/billingDashboard.repository.js';
@@ -15,6 +16,7 @@ import { BillingUsageRepository } from 'src/repositories/billingUsage.repository
 import { EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
 import { EmailCampaignRepository } from 'src/repositories/emailCampaign.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
+import { StorageCreditRepository } from 'src/repositories/storageCredit.repository.js';
 import { compareInDatabase, seededUuid } from '../../js/database.mjs';
 import { randomSource } from '../../js/random.mjs';
 
@@ -39,6 +41,8 @@ const campaign = (index) => seededUuid(11, index);
 const recipient = (index) => seededUuid(12, index);
 const suppression = (index) => seededUuid(13, index);
 const account = (index) => seededUuid(14, index);
+const credit = (index) => seededUuid(15, index);
+const creditDay = (index) => seededUuid(16, index);
 const nobody = seededUuid(99, 1);
 
 const audience = {
@@ -313,6 +317,86 @@ const seedStorage = async (db, { pick, next }) => {
     .execute();
 };
 
+const CREDIT_HOLDERS = 25;
+
+const seedCredits = async (db, { pick, next }) => {
+  await db
+    .insertInto('storageOffers')
+    .values(
+      range(3).map((index) => ({
+        id: offer(10 + index),
+        name: `Credits ${index}`,
+        roleIds: ['role'],
+        discordUserIds: [],
+        freeGigabytes: 500,
+        requiresSubscription: false,
+        keepMinimum: false,
+        isCredit: true,
+        creditExpiresAt: pick([null, day(30)]),
+        createdBy: 'admin',
+      })),
+    )
+    .execute();
+  await db
+    .insertInto('storageCredits')
+    .values(
+      range(80).map((index) => ({
+        id: credit(index),
+        userId: user(index % CREDIT_HOLDERS),
+        source: index < 20 ? 'offer' : pick(['staff', 'staff', 'purchase']),
+        reference: `reference ${index}`,
+        megabyteMonths: index === 21 ? '9007199254740993' : pick([1000, 500_000, 3_000_000]),
+        reason: 'gift',
+        createdBy: 'admin',
+        createdAt: day(-pick([1, 10, 10, -3])),
+        endsAt: pick([null, null, day(-1), day(2), day(30)]),
+        revokedAt: index % 13 === 5 ? day(-1) : null,
+      })),
+    )
+    .execute();
+  await db
+    .insertInto('storageOfferClaims')
+    .values(
+      range(20).map((index) => ({
+        creditId: credit(index),
+        offerId: offer(10 + (index % 2)),
+        userId: user(index),
+        discordUserId: `discord-${index}`,
+        claimedAt: day(-1),
+      })),
+    )
+    .execute();
+  const days = range(60).map((index) => {
+    const holder = index % (CREDIT_HOLDERS - 5);
+    return {
+      id: creditDay(index),
+      userId: user(holder),
+      day: day(-Math.floor(index / 20) * 2 - (holder % 3)),
+      userIds: [user(holder), user(50)],
+      usageRecordId: index % 7 === 3 ? usageRecord(index) : null,
+      periodStart: day(-10),
+      periodEnd: day(pick([-1, 1, 18, 18])),
+      anchorDay: pick([5, 31]),
+      byteDays: pick(['0', '9007199254740993', '14000000000000']),
+      required: pick([0, 500_000]),
+      funded: pick([0, 500_000, 500_000, 900_000]),
+    };
+  });
+  await db.insertInto('storageCreditDays').values(days).execute();
+  await db
+    .insertInto('storageCreditDebits')
+    .values(
+      range(80).flatMap((index) =>
+        days
+          .filter(({ userId }) => userId === user(index % CREDIT_HOLDERS) && next() < 0.4)
+          .map(({ id }) => ({ creditId: credit(index), dayId: id, megabyteMonths: pick([1, 300, 250_000]) })),
+      ),
+    )
+    .execute();
+  await sql`update "billingUsageRecords" set "creditFunded" = ("megabyteMonths" / 2)::bigint
+    where "megabyteMonths" % 3 = 0`.execute(db);
+};
+
 const seedMail = async (db, { pick }, startedAt) => {
   const fromStart = (hours) => new Date(startedAt + hours * HOUR);
   await db
@@ -435,6 +519,7 @@ const seed = async (db, startedAt) => {
   await seedSubscriptions(db, random);
   await seedStorage(db, random);
   await seedMail(db, random, startedAt);
+  await seedCredits(db, random);
 };
 
 const calls =
@@ -474,6 +559,9 @@ const dashboard = {
         ['getStoppedSubscriptions', day(-400)],
         ['getFamilyPayers', everyone],
         ['getFamilyPayers', []],
+        ['getCreditHolderIds', everyone],
+        ['getCreditHolderIds', [user(1), user(1), user(CREDIT_HOLDERS + 1), nobody]],
+        ['getCreditHolderIds', []],
         ['getLatestSubscriptions', everyone],
         ['getLatestSubscriptions', [nobody]],
         ['getLatestNotices', everyone],
@@ -486,6 +574,7 @@ const dashboard = {
         ['getOutstandingStatements', -1],
         ['getCarryCandidates', 1, -1],
         ['getFamilyPayers', ['nonsense']],
+        ['getCreditHolderIds', ['nonsense']],
         ['getSubscriptionCounts', new Date(Number.NaN)],
       ),
     },
@@ -495,7 +584,7 @@ const dashboard = {
 const emptyBilling = async (db) => {
   await sql`truncate "billingStatusChanges", "billingStatements", "billingUsageRecords", "billingNotices",
     "billingSubscriptions", "billingCustomers", "billingEntitlements", "storageOffers", "storageOfferClaims",
-    "storageOfferGrantHistory", "repositoryMeter" cascade`.execute(db);
+    "storageOfferGrantHistory", "repositoryMeter", "storageCredits", "storageCreditDays" cascade`.execute(db);
 };
 
 const onEmptyTables =
@@ -535,6 +624,9 @@ const metrics = {
         ['freeStorage', NOW, 5_000_000_000],
         ['freeStorage', NOW, 0],
         ['freeStorage', new Date(0), 1],
+        ['storageCredits', NOW],
+        ['storageCredits', day(2)],
+        ['storageCredits', new Date(0)],
         ['sumOutstandingStatements'],
         ['sumRecentStatements', day(-20), day(-3)],
         ['getUsageReportingHealth'],
@@ -550,6 +642,7 @@ const metrics = {
         ['countCustomers'],
         ['countEntitledUsers', NOW],
         ['freeStorage', NOW, 5],
+        ['storageCredits', NOW],
         ['sumOutstandingStatements'],
         ['getUsageReportingHealth'],
         ['getOpenSubscriptions'],
@@ -582,7 +675,7 @@ const usage = {
           ['getFamilyUserIdsDuring', user(index), day(-5), day(-10)],
           ['getFamilyUserIdsDuring', user(index), day(0), day(1)],
         ]),
-        ['getBilledUserIds', dayName(-3)],
+        ...range(7).map((index) => ['getBilledUserIds', dayName(-index)]),
         ['getBilledUserIds', '2020-01-01'],
         ['getStorageClusterCodes', everyone],
         ['getStorageClusterCodes', []],
@@ -590,6 +683,7 @@ const usage = {
         ['getRepositoryReadings', everyone, day(-2), day(-1), day(-30)],
         ['getRepositoryReadings', everyone, day(0), day(1), day(-60)],
         ['getRepositoryReadings', [], day(0), day(1), day(-60)],
+        ...range(12).map((index) => ['getUsageRecords', subscription(index), dayName(-15), dayName(1)]),
         ['getUsageRecords', subscription(3), dayName(-9), dayName(0)],
         ['getUsageRecords', subscription(3), dayName(0), dayName(-9)],
         ['getUnreportedUsage'],
@@ -637,6 +731,95 @@ const notices = {
         ['record', user(1), 'reminder', 'billing', day(3)],
         ['record', nobody, 'reminder', 'billing', NOW],
         ['record', 'nonsense', 'reminder', 'billing', NOW],
+      ),
+    },
+  },
+};
+
+const newCredit = {
+  userId: user(1),
+  source: 'staff',
+  reference: 'request 1',
+  megabyteMonths: 500_000,
+  reason: "it's a gift",
+  createdBy: 'admin',
+  createdAt: day(-1),
+  endsAt: null,
+};
+
+const meter = { userId: user(2), day: day(1), userIds: [user(2), user(50)], excessBytes: 9e12 };
+const nextRecord = {
+  billingSubscriptionId: subscription(3),
+  day: day(3),
+  userIds: [user(3)],
+  billableBytes: 9e12,
+  entitled: false,
+  megabyteMonths: 4_000_000,
+  unitAmountDecimal: '0.0005',
+  currency: 'usd',
+};
+const nextPeriod = { periodStart: day(-10), periodEnd: day(18), anchorDay: 5 };
+
+const credits = {
+  Original: OriginalCredits,
+  Ported: StorageCreditRepository,
+  scenarios: {
+    'reads the same': {
+      scenario: calls(
+        ['payers'],
+        ...range(CREDIT_HOLDERS + 1).flatMap((index) => [
+          ['balances', user(index), NOW],
+          ['balances', user(index), day(-3)],
+          ['balances', user(index), day(4)],
+          ['balances', user(index), NOW, () => Promise.resolve(3e12)],
+          ['balances', user(index), NOW, () => Promise.resolve(0)],
+        ]),
+        ['balances', 'nonsense', NOW],
+      ),
+    },
+    'reads empty tables the same': {
+      scenario: onEmptyTables(['payers'], ['balances', user(1), NOW]),
+    },
+    'writes the same': {
+      tables: ['storageCredits'],
+      scenario: calls(
+        ['issue', newCredit],
+        ['issue', newCredit],
+        ['issue', { ...newCredit, megabyteMonths: 500_001 }],
+        ['issue', { ...newCredit, endsAt: day(9) }],
+        ['issue', { ...newCredit, source: 'purchase', endsAt: day(9) }],
+        ['issue', { ...newCredit, source: 'purchase', endsAt: day(9) }],
+        ['issue', { ...newCredit, reference: 'request 2', megabyteMonths: 0 }],
+        ['issue', { ...newCredit, reference: 'request 3', userId: nobody }],
+        ...range(60).map((index) => ['revoke', user(index % CREDIT_HOLDERS), credit(index), 'admin']),
+        ['revoke', user(1), nobody, 'admin'],
+        ['revoke', user(1), 'nonsense', 'admin'],
+      ),
+    },
+    'records days the same': {
+      tables: ['storageCreditDays', 'storageCreditDebits', 'billingUsageRecords'],
+      scenario: calls(
+        ...range(CREDIT_HOLDERS).flatMap((index) => [
+          ['record', { ...meter, userId: user(index) }],
+          ['record', { ...meter, userId: user(index), day: day(2), excessBytes: index * 5e12 }],
+        ]),
+        ['record', meter],
+        ['record', { ...meter, day: day(18), excessBytes: 0 }],
+        ['record', { ...meter, day: day(20) }],
+        ['record', { ...meter, userId: nobody }],
+        ['record', { ...meter, day: day(25), userIds: ['nonsense'] }],
+        ['record', { ...meter, userId: user(3), day: day(3) }, { period: nextPeriod, record: nextRecord }],
+        ['record', { ...meter, userId: user(3), day: day(3) }, { period: nextPeriod, record: nextRecord }],
+        [
+          'record',
+          { ...meter, userId: user(4), day: day(3) },
+          { period: nextPeriod, record: { ...nextRecord, billingSubscriptionId: subscription(4) } },
+        ],
+        [
+          'record',
+          { ...meter, userId: user(5), day: day(4) },
+          { period: nextPeriod, record: { ...nextRecord, billingSubscriptionId: nobody } },
+        ],
       ),
     },
   },
@@ -928,5 +1111,5 @@ const suppressions = {
 compareInDatabase({
   name: 'reporting repositories',
   seed,
-  repositories: [dashboard, metrics, usage, notices, audiences, announcements, campaigns, suppressions],
+  repositories: [dashboard, metrics, usage, credits, notices, audiences, announcements, campaigns, suppressions],
 });

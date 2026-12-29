@@ -15,19 +15,21 @@ const TEMPLATES = [null, 'generic', 'thank_you', ''];
 const offers = (random) => {
   const { next, pick, list } = random;
   const { at, integer, maybe, recent } = billingRows(random);
+  const soon = () => pick([null, null, new Date(NOW), new Date(NOW + 1000), new Date(NOW + 2000), at(3), at(-3)]);
   const terms = () => ({
     name: pick(TEXTS),
     roleIds: list(2, () => '123456789012345678'),
     discordUserIds: list(2, () => '223456789012345678'),
+    ...pick([{}, { isCredit: next() < 0.8, creditExpiresAt: soon() }, { isCredit: true }]),
     freeGigabytes: pick([0, 0.5, 5, 1500, 1_000_000]),
     requiresSubscription: next() < 0.5,
     keepMinimum: next() < 0.5,
-    endsAt: pick([null, null, new Date(NOW), new Date(NOW + 1000), new Date(NOW + 2000), at(3), at(-3)]),
+    endsAt: soon(),
     emailTemplate: pick(TEMPLATES),
   });
-  const offer = () => ({
+  const offer = ({ isCredit = false, creditExpiresAt = null, ...allowance } = terms()) => ({
     id: 'offer',
-    ...terms(),
+    ...allowance,
     createdBy: 'staff',
     createdAt: recent(10),
     closedAt: pick([null, null, null, recent(2)]),
@@ -43,11 +45,14 @@ const offers = (random) => {
         ],
       },
     ]),
+    isCredit,
+    creditExpiresAt,
     ...pick([{}, { extra: pick([1, null, 'x']) }]),
   });
   const count = () => pick([{}, { claimCount: pick(['3', 0, 7, null, undefined, '', 'abc', '1e2']) }]);
   const claim = () => ({
     entitlementId: pick([null, 'e1']),
+    creditId: pick([null, 'k1']),
     userId: pick([null, '', ...USERS]),
     email: pick([null, ...EMAILS]),
     discordUserId: '123456789012345678',
@@ -81,7 +86,8 @@ const offers = (random) => {
               offer: offer(),
               user: { id: pick(USERS), email: pick(EMAILS), disabled: next() < 0.2 },
             },
-      claim: () => (next() < 0.3 ? refused() : { status: 'claimed', entitlementId: 'e1' }),
+      claim: () =>
+        next() < 0.3 ? refused() : { status: 'claimed', ...pick([{ entitlementId: 'e1' }, { creditId: 'k1' }]) },
     },
     accounts: {
       sumStoredBytesByOwner: (ids) =>
@@ -120,7 +126,8 @@ compareServices({
     'Storage offer not found',
     'This offer is no longer open',
     'Storage offer offer closed by staff',
-    'claimed as entitlement e1',
+    'claimed as reward e1',
+    'claimed as reward k1',
     'Claim count changed.',
     'returned',
   ],
@@ -153,6 +160,7 @@ const emails = (random, { note }) => {
     keepMinimum: next() < 0.5,
     endsAt: pick([null, at(3)]),
     reason: 'gift',
+    ...pick([{}, { isCredit: true }, { isCredit: false }]),
   };
 
   const dependencies = {

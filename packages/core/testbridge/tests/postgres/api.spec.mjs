@@ -11,7 +11,7 @@ import { dumpTables, makeRepeatable, openDatabase } from '../../js/postgres.mjs'
 import { randomSource } from '../../js/random.mjs';
 
 const STEPS = 700;
-const PROGRAMS = Array.from({ length: Number(process.env.SERVICE_PROGRAMS ?? 8) }, (_, index) => index + 1);
+const PROGRAMS = Array.from({ length: Number(process.env.SERVICE_PROGRAMS ?? 12) }, (_, index) => index + 1);
 const RACE_ROUNDS = Number(process.env.RACE_ROUNDS ?? 3);
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -23,6 +23,7 @@ const REPOSITORIES = {
   announcements: ['announcement', 'AnnouncementRepository'],
   apiTokens: ['apiToken', 'ApiTokenRepository'],
   connections: ['connection', 'ConnectionRepository'],
+  credits: ['storageCredit', 'StorageCreditRepository'],
   customers: ['billingCustomer', 'BillingCustomerRepository'],
   database: ['database', 'DatabaseRepository'],
   discord: ['discord', 'DiscordRepository'],
@@ -57,7 +58,7 @@ const SERVICES = {
   billing: [
     'billing',
     'BillingService',
-    ['accounts', 'customers', 'subscriptions', 'usage', 'provider', 'users', 'entitlements', 'logger'],
+    ['accounts', 'customers', 'subscriptions', 'usage', 'provider', 'users', 'entitlements', 'credits', 'logger'],
   ],
   billingSubscriptions: [
     'billingSubscription',
@@ -174,6 +175,14 @@ const seedRows = async (db) => {
     { scope: 'site:us', value: { a: [1, null] } },
     { scope: 'cluster:eu-1', value: { b: 'x' } },
   ]);
+  await insert(
+    'storageCredits',
+    [0, 2, 3].map((index) => ({
+      ...{ userId: USERS[index], source: 'purchase', reference: `credit ${index}`, reason: 'r', createdBy: 'staff' },
+      ...{ megabyteMonths: index === 2 ? 1000 : 600_000, createdAt: new Date(START - DAY) },
+      endsAt: index === 3 ? new Date(START + DAY / 24) : null,
+    })),
+  );
 };
 
 const providerState = () => ({

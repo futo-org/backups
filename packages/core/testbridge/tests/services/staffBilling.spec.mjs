@@ -37,7 +37,9 @@ const withSentFields = ({ outcome, log }) => ({
     const [user, entitlement, ...rest] = entry;
     return [
       pickFields(user, ['id', 'email', 'disabled']),
-      pickFields(entitlement, ['id', 'freeGigabytes', 'requiresSubscription', 'keepMinimum', 'endsAt']),
+      pickFields(entitlement, [
+        ...['id', 'freeGigabytes', 'requiresSubscription', 'keepMinimum', 'endsAt', 'isCredit'],
+      ]),
       ...rest,
     ];
   }),
@@ -50,6 +52,8 @@ const BRANCHES = {
     'dashboard.getFamilyPayers',
     'billing.getCurrentEntitlements',
     'dashboard.getLatestSubscriptions',
+    'dashboard.getCreditHolderIds',
+    'billing.hasCreditAccess',
     'dashboard.getLatestNotices',
   ],
 };
@@ -149,6 +153,7 @@ describe('admin services of billing', () => {
     BillingEntitlementService,
     (random, method) => {
       const { pick, list, next, partial } = random;
+      const { creditBalance } = billingRows(random);
       const entitlement = () => ({
         id: pick(IDS),
         userId: pick([null, ...IDS]),
@@ -193,6 +198,26 @@ describe('admin services of billing', () => {
           get: next() < 0.8 ? withEmail() : undefined,
           revoke: next() < 0.8 ? entitlement() : undefined,
         },
+        credits: {
+          balances: next() < 0.6 ? creditBalance() : undefined,
+          issue: {
+            credit: {
+              id: pick(IDS),
+              userId: pick(IDS),
+              source: 'staff',
+              reference: pick(IDS),
+              megabyteMonths: '500000',
+              reason: pick(TEXTS),
+              createdBy: pick(TEXTS),
+              createdAt: pick(DATES),
+              endsAt: pick([null, ...DATES]),
+              revokedAt: null,
+              revokedBy: null,
+            },
+            created: next() < 0.7,
+          },
+          revoke: next() < 0.7 ? { id: pick(IDS) } : undefined,
+        },
         users: {
           getById:
             next() < 0.85
@@ -234,6 +259,18 @@ describe('admin services of billing', () => {
         ],
         addDomainEntitlement: [auth, { domain: pick(['futo.org', '']), endsAt, reason: pick(TEXTS), ...options() }],
         revokeEntitlement: [auth, pick(IDS)],
+        issueStorageCredits: [
+          auth,
+          pick(IDS),
+          {
+            requestId: pick(IDS),
+            gigabyteMonths: pick([0, 0.1, 1, 500, 9_007_199]),
+            endsAt,
+            reason: pick(TEXTS),
+            ...partial({ emailTemplate: pick([undefined, 'generic', 'thank_you']) }, 0.4),
+          },
+        ],
+        revokeStorageCredits: [auth, pick(IDS), pick(IDS)],
       };
       return { dependencies, delays, parameters: parameters[method] };
     },
@@ -245,6 +282,8 @@ describe('admin services of billing', () => {
         addUserEntitlement: ['User not found', 'Choose an end date in the future'],
         addDomainEntitlement: ['Choose an end date in the future'],
         revokeEntitlement: ['Entitlement not found', 'This entitlement is already revoked'],
+        issueStorageCredits: ['User not found', 'Choose an end date in the future'],
+        revokeStorageCredits: ['These credits cannot be withdrawn. Refresh the balance.'],
       },
     },
   );
@@ -277,6 +316,8 @@ describe('admin services of billing', () => {
       const page = (limit, make) => ({ total: pick(NUMBERS), items: list(limit, make) });
       const count = () => integer(5);
       const carryPages = next() < 0.15 ? [100, integer(3)] : next() < 0.1 ? [100, 100, 100, 0] : [integer(5)];
+      const holders = new Set([...USERS, 'eve', ''].filter(() => next() < 0.6));
+      const covered = new Set([...USERS, 'eve'].filter(() => next() < 0.6));
       const isMany = next() < 0.1;
       const allowance = () =>
         pick([
@@ -305,6 +346,7 @@ describe('admin services of billing', () => {
               megabyteMonths: megabyteMonths(),
               days: integer(3),
               entitledDays: integer(3),
+              ...partial({ funded: pick([0, 125_952, 500_000]) }, 0.2),
             })),
             getStatementTotals: list(4, () => ({
               currency: pick(['usd', 'eur', 'gbp', 'é']),
@@ -353,6 +395,7 @@ describe('admin services of billing', () => {
             getLatestSubscriptions: new Map(
               [...USERS, 'eve'].flatMap((user) => (next() < 0.5 ? [[user, subscription()]] : [])),
             ),
+            getCreditHolderIds: (ids) => ids.filter((id) => holders.has(id)),
             getLatestNotices: new Map(
               USERS.flatMap((user) => (next() < 0.5 ? [[user, { kind: 'reminder', createdAt: recent(9) }]] : [])),
             ),
@@ -376,6 +419,7 @@ describe('admin services of billing', () => {
                 unitAmountDecimal: ['0.0005', undefined, ''][Number(id.slice(1)) % 5] ?? '0.0007',
               };
             },
+            hasCreditAccess: (id) => covered.has(id),
             getCurrentEntitlements: (ids) =>
               new Map(
                 ids.flatMap((id, index) =>

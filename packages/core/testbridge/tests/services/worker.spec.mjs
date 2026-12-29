@@ -44,6 +44,8 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const CURRENCIES = ['usd', 'eur', 'jpy', 'kwd', 'USD'];
 const NOTICES = [
+  'credits_low',
+  'credits_exhausted',
   'allowance_exceeded',
   'enabled',
   'reminder',
@@ -325,6 +327,8 @@ describe('worker services', () => {
     billing_usage_unreported_days: 'usage',
     billing_usage_unreported_oldest_age_seconds: 'usage',
     billing_usage_report_failures: 'usage',
+    'metrics.storageCredits': 'credits',
+    billing_storage_credit_megabyte_months: 'credits',
     'metrics.countNoticesByKind': 'notices',
     billing_notices_recorded_24h: 'notices',
     billing_notices_recorded_30d: 'notices',
@@ -339,6 +343,7 @@ describe('worker services', () => {
     'Failed to count billing customers; skipping': 'customers',
     'Failed to sum billing statements; skipping': 'statements',
     'Failed to read usage reporting health; skipping': 'usage',
+    'Failed to measure storage credits; skipping': 'credits',
     'Failed to count billing notices; skipping': 'notices',
     'Failed to estimate open billing periods; skipping': 'periods',
   };
@@ -412,6 +417,13 @@ describe('worker services', () => {
             failing: count(),
             oldestCreatedAt: pick([null, recent(4), new Date(NOW + DAY), new Date(NOW - 1500)]),
           }),
+          storageCredits: () =>
+            list(3, (index) => ({
+              id: pick([`${index}`, 'direct']),
+              issued: bytes(),
+              spent: bytes(),
+              available: bytes(),
+            })),
           countNoticesByKind: () => list(4, () => ({ kind: pick(NOTICES), count: count() })),
           freeStorage: () =>
             list(4, () => ({
@@ -465,12 +477,18 @@ describe('worker services', () => {
     BillingNoticeService,
     (random, method) => {
       const { pick, list, next, partial } = random;
-      const { at, bytes, integer, recent, settings, subscription } = billingRows(random);
+      const { at, bytes, creditBalance, integer, recent, settings, subscription, wallet } = billingRows(random);
       const users = list(5, (index) => ({
         email: pick(EMAILS),
         name: pick(TEXTS),
         userId: next() < 0.92 ? `u${index}` : null,
       }));
+      const balances = new Map(users.map(({ userId }) => [userId, next() < 0.8 ? creditBalance() : undefined]));
+      const lots = ({ periodEnd, history } = creditBalance()) => [
+        'k0',
+        'k1',
+        periodEnd?.toISOString() ?? history[0].id,
+      ];
       const startsAt = pick([null, at(-2), at(-2), new Date(NOW), at(1), at(3), at(7), at(14), at(29), at(60)]);
       const day = startsAt?.toISOString().slice(0, 10);
       const sentOf = (kinds) =>
@@ -482,7 +500,12 @@ describe('worker services', () => {
                     userId: userId ?? 'x',
                     kind,
                     reference:
-                      { reminder: `${day}:${pick([1, 7, 14, 30])}`, allowance_exceeded: '5:permanent' }[kind] ?? 's1',
+                      {
+                        reminder: `${day}:${pick([1, 7, 14, 30])}`,
+                        allowance_exceeded: '5:permanent',
+                        credits_low: pick(lots(balances.get(userId))),
+                        credits_exhausted: 'k0',
+                      }[kind] ?? 's1',
                     createdAt: at(-pick([0, 1, 10, 40])),
                   },
                 ]
@@ -499,6 +522,9 @@ describe('worker services', () => {
       const { dependencies, delays } = unreliable(
         random,
         {
+          credits: {
+            payers: new Map(users.flatMap(({ userId }) => (userId && next() < 0.6 ? [[userId, wallet()]] : []))),
+          },
           notices: {
             getNotices: sentOf,
             getSubscriptionsToNotify: list(5, (index) => ({
@@ -529,6 +555,8 @@ describe('worker services', () => {
             countBackups: () => integer(3),
           },
           billing: {
+            getCreditBalance: (id) => balances.get(id),
+            hasCreditAccess: () => next() < 0.5,
             getCurrentEntitlements: (ids) =>
               new Map(
                 ids.flatMap((id) =>
@@ -594,6 +622,12 @@ describe('worker services', () => {
     StorageOfferEmailService,
     (random) => {
       const { pick, list, next } = random;
+      const allowance = () => ({
+        freeGigabytes: pick([null, 0, 5]),
+        requiresSubscription: next() < 0.5,
+        keepMinimum: next() < 0.5,
+      });
+      const credit = { megabyteMonths: '5000', requiresSubscription: false, keepMinimum: false, isCredit: true };
       const { dependencies, delays } = unreliable(random, {
         database: lockOf(next),
         offers: {
@@ -606,9 +640,7 @@ describe('worker services', () => {
                   disabled: next() < 0.2,
                   emailTemplate: pick([null, 'general', 'beta']),
                   id: pick(IDS),
-                  freeGigabytes: pick([null, 0, 5]),
-                  requiresSubscription: next() < 0.5,
-                  keepMinimum: next() < 0.5,
+                  ...pick([allowance(), { ...credit, freeGigabytes: pick([0.5, 5]) }]),
                   endsAt: pick([null, ...DATES]),
                 }
               : undefined,
@@ -620,10 +652,19 @@ describe('worker services', () => {
     },
     {
       startsAt: NOW,
-      // An absent template and null both mean no email.
+      // An absent template and null both mean no email. The original passes a column of the credit that nothing reads.
       normalize: ({ outcome, log }) => ({
         outcome,
-        log: log.map((entry) => (Array.isArray(entry) && entry.at(-1) === null ? entry.slice(0, -1) : entry)),
+        log: log.map((entry) => {
+          if (!Array.isArray(entry)) {
+            return entry;
+          }
+          const sent = entry.at(-1) === null ? entry.slice(0, -1) : entry;
+          return sent.map((value) => {
+            const { megabyteMonths: _, ...grant } = value ?? {};
+            return value?.isCredit ? grant : value;
+          });
+        }),
       }),
       reached: { sendDue: ['broken'] },
     },

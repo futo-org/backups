@@ -4,6 +4,7 @@ import { RepositoryRepository as OriginalRepositories } from '@oracle/repositori
 import { RepositoryMetricsRepository as OriginalMetrics } from '@oracle/repositories/repositoryMetrics.repository.ts';
 import { RepositoryMetricsHistoryRepository as OriginalHistory } from '@oracle/repositories/repositoryMetricsHistory.repository.ts';
 import { RepositoryScheduleRepository as OriginalSchedules } from '@oracle/repositories/repositorySchedule.repository.ts';
+import { StorageCreditRepository as OriginalCredits } from '@oracle/repositories/storageCredit.repository.ts';
 import { SupportLogSessionRepository as OriginalSupportLogs } from '@oracle/repositories/supportLogSession.repository.ts';
 import { sql } from 'kysely';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
@@ -12,6 +13,7 @@ import { RepositoryRepository } from 'src/repositories/repository.repository.js'
 import { RepositoryMetricsRepository } from 'src/repositories/repositoryMetrics.repository.js';
 import { RepositoryMetricsHistoryRepository } from 'src/repositories/repositoryMetricsHistory.repository.js';
 import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
+import { StorageCreditRepository } from 'src/repositories/storageCredit.repository.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
 import { openDatabase } from '../../js/postgres.mjs';
 
@@ -19,6 +21,10 @@ const id = (kind) => `${kind}0000000-0000-4000-8000-000000000000`;
 const [user, connection, repository, session] = ['a', 'b', 'c', 'd'].map((kind) => id(kind));
 const audit = { action: 'repository.delete', userId: user, detail: {} };
 const stats = { lines: 1, bytes: 2, batches: 1, droppedLines: 0, lastBatchAt: new Date(5), finished: false };
+const CREDIT_DAY = Date.UTC(2026, 2, 3);
+const meterOf = (offset) => ({
+  ...{ userId: user, day: new Date(CREDIT_DAY + offset * 86_400_000), userIds: [user], excessBytes: 9e12 },
+});
 const reading = { sizeBytes: 1, objectCount: 1, storageClusterCode: 'x' };
 
 const LOCKS = ['for update', 'for no key update', 'for share', 'for key share'];
@@ -30,6 +36,7 @@ const ROWS = {
   repositoryMetrics: repository,
   repositoryMeter: repository,
   supportLogSessions: session,
+  storageCredits: id('f'),
 };
 const WORK = {
   'connections.deleteWithRepositories': ({ connections }) =>
@@ -44,8 +51,16 @@ const WORK = {
   'meter.record': ({ meter }) => meter.record(repository, reading),
   'schedules.markOverdue': ({ schedules }) => schedules.markOverdue(repository, new Date(1), new Date(2e12)),
   'schedules.clearOverdue': ({ schedules }) => schedules.clearOverdue(repository),
+  'credits.record': ({ credits }) => credits.record(meterOf(0)),
+  'credits.revoke': ({ credits }) => credits.revoke(user, id('f'), 'staff'),
   'supportLogs.addStats': ({ supportLogs }) => supportLogs.addStats(session, id('e'), stats),
 };
+
+const settled = (work) =>
+  work.then(
+    () => 'done',
+    ({ message }) => message,
+  );
 
 const describeError = ({ name, message, code }) => ({ error: { name, message, code } });
 
@@ -63,6 +78,7 @@ describe('storage repositories under concurrency', () => {
       metrics: new RepositoryMetricsRepository(handle),
       schedules: new RepositoryScheduleRepository(handle),
       supportLogs: new SupportLogSessionRepository(handle),
+      credits: new StorageCreditRepository(handle),
       meter: new MeterRepository(handle),
     });
     implementations = {
@@ -73,6 +89,7 @@ describe('storage repositories under concurrency', () => {
         metrics: new OriginalMetrics(db),
         schedules: new OriginalSchedules(db),
         supportLogs: new OriginalSupportLogs(db),
+        credits: new OriginalCredits(db),
         meter: new OriginalMeter(db),
       },
       bridged: ported(db),
@@ -116,6 +133,13 @@ describe('storage repositories under concurrency', () => {
     await db
       .insertInto('supportLogSessions')
       .values({ ...owner, id: session, jobId: 'j', jobName: 'j', includesPaths: false })
+      .execute();
+    await db
+      .insertInto('storageCredits')
+      .values({
+        ...{ ...owner, id: id('f'), source: 'staff', reference: 'r', megabyteMonths: 800_000, reason: 'r' },
+        ...{ createdBy: 'staff', createdAt: new Date(0) },
+      })
       .execute();
   };
 
@@ -191,6 +215,16 @@ describe('storage repositories under concurrency', () => {
     expect(outcomes.filter((outcome) => outcome === 'duplicate')).toHaveLength(50);
     const row = await implementations.native.supportLogs.getById(session);
     expect(row).toMatchObject({ lineCount: '10', byteCount: '20', batchCount: '10', droppedLineCount: '0' });
+  });
+
+  it('never spends more credits than there are', async () => {
+    const outcomes = await Promise.all(
+      mixed(60).map(({ credits }, index) => settled(credits.record(meterOf(index % 10)))),
+    );
+    expect(outcomes).toEqual(outcomes.map(() => 'done'));
+    const { rows } = await sql`select (select count(*)::int from "storageCreditDays") as days,
+      sum("megabyteMonths")::int as spent from "storageCreditDebits"`.execute(database.db);
+    expect(rows).toEqual([{ days: 10, spent: 800_000 }]);
   });
 
   it.each(['original', 'bridged', 'native'])('undoes everything when the audit callback of %s throws', async (name) => {

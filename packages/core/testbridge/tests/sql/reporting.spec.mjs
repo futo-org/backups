@@ -139,10 +139,20 @@ compareRepositories({
       {
         subscriptionId: 's1',
         currency: 'usd',
+        funded: null,
         megabyteMonths: '9007199254740993',
         days: '3',
         entitledDays: '0',
         unitAmountDecimal: '0.0005',
+      },
+      {
+        subscriptionId: 's2',
+        currency: 'eur',
+        funded: '500000',
+        megabyteMonths: '1',
+        days: '1',
+        entitledDays: '1',
+        unitAmountDecimal: '1',
       },
     ],
     getStatementTotals: [
@@ -192,6 +202,7 @@ compareRepositories({
       { userId: 'u1', ownerId: 'u2' },
       { userId: 'u3', ownerId: 'u2' },
     ],
+    getCreditHolderIds: [{ userId: 'u3' }, { userId: 'u1' }],
     getLatestSubscriptions: [
       { ...subscription, userId: 'u1' },
       { ...subscription, id: 's2', userId: null },
@@ -221,12 +232,18 @@ compareRepositories({
     getCancellations: [[at, 50]],
     getStoppedSubscriptions: [[at]],
     getFamilyPayers: [[['u1', 'u3']]],
+    getCreditHolderIds: [[['u1', 'u3']]],
     getLatestSubscriptions: [[['u1', 'u3']]],
     getLatestNotices: [[['u1']]],
     getNoticeCounts: [[at]],
     getRecentNotices: [[50]],
   },
-  silent: { getFamilyPayers: [[[]]], getLatestSubscriptions: [[[]]], getLatestNotices: [[[]]] },
+  silent: {
+    getFamilyPayers: [[[]]],
+    getCreditHolderIds: [[[]]],
+    getLatestSubscriptions: [[[]]],
+    getLatestNotices: [[[]]],
+  },
 });
 
 compareRepositories({
@@ -263,6 +280,10 @@ compareRepositories({
     ],
     sumRecentStatements: [{ currency: 'usd', status: 'paid', total: '-7' }],
     getUsageReportingHealth: [{ unreported: '3', failing: '1', oldestCreatedAt: later }],
+    storageCredits: [
+      { id: 'direct', issued: '9007199254740993', spent: '0', available: '1e3' },
+      { available: null, spent: 'x', issued: 7, id: 'o1' },
+    ],
     countNoticesByKind: [{ kind: 'reminder', count: '12' }],
     getOpenSubscriptions: [{ id: 's1', currency: 'usd', currentPeriodStart: at, currentPeriodEnd: later }],
   },
@@ -280,6 +301,7 @@ compareRepositories({
     sumOutstandingStatements: [[]],
     sumRecentStatements: [[at, later]],
     getUsageReportingHealth: [[]],
+    storageCredits: [[at]],
     countNoticesByKind: [[at]],
     getOpenSubscriptions: [[]],
   },
@@ -299,17 +321,18 @@ const usageRecord = {
   lastReportError: 'refused',
   createdAt: at,
   entitled: true,
+  creditFunded: null,
 };
 
 const newUsageRecord = {
   billingSubscriptionId: 's1',
-  day: '2026-02-28',
   userIds: ['u1', 'u2'],
   billableBytes: 9_007_199_254_740_991,
   entitled: true,
   megabyteMonths: 33,
   unitAmountDecimal: '0.0005',
   currency: 'usd',
+  day: '2026-02-28',
 };
 
 const reading = {
@@ -324,7 +347,11 @@ const reading = {
 compareRepositories({
   Original: OriginalUsage,
   Ported: BillingUsageRepository,
-  rows: [usageRecord, { ...usageRecord, id: 'r2', reportedAt: at, lastReportError: null, userIds: ['u2', 'u3'] }],
+  rows: [
+    usageRecord,
+    { ...usageRecord, id: 'r2', reportedAt: at, lastReportError: null, userIds: ['u2', 'u3'] },
+    ...['0', '-1', '500000', 125_952].map((creditFunded) => ({ ...usageRecord, creditFunded })),
+  ],
   rowsOf: {
     getSubscriptionsToRecord: [
       {
@@ -359,6 +386,15 @@ compareRepositories({
         currentPeriodEnd: later,
         cancelAt: null,
         endedAt: later,
+      },
+      {
+        ...usageRecord,
+        creditFunded: '500000',
+        providerCustomerId: 'cus_1',
+        currentPeriodStart: at,
+        currentPeriodEnd: later,
+        cancelAt: at,
+        endedAt: null,
       },
     ],
   },

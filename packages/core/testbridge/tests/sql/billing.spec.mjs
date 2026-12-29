@@ -502,7 +502,11 @@ const offer = {
   closedAt: null,
   closedBy: null,
   editHistory: null,
+  isCredit: false,
+  creditExpiresAt: null,
 };
+
+const creditOffer = { ...offer, isCredit: true, creditExpiresAt: later };
 
 const terms = {
   name: 'Supporters',
@@ -515,11 +519,28 @@ const terms = {
   emailTemplate: null,
 };
 
+// A DTO has its keys in this order.
+const creditTerms = { isCredit: true, creditExpiresAt: later, ...terms };
+
 const member = { discordUserId: 'd1', roleIds: ['r9', 'r1'] };
 const user = { id: 'u1', email: 'ada@futo.org', disabled: false };
 
+const credit = {
+  id: 'k9',
+  userId: 'u1',
+  source: 'offer',
+  reference: 'o1/u1',
+  megabyteMonths: '100000',
+  reason: 'Discord offer: Supporters',
+  createdBy: 'staff',
+  createdAt: at,
+  endsAt: later,
+  revokedAt: null,
+  revokedBy: null,
+};
+
 const offerAnswers =
-  ({ current = [offer], count = 1, grants = [], link = [user], claimed = [], replaced = grants } = {}) =>
+  ({ current = [offer], count = 1, grants = [], link = [user], claimed = [], replaced = grants, isIssued } = {}) =>
   (sql) => {
     if (sql.includes('count(*) as "count"')) {
       return [{ count: String(count) }];
@@ -536,14 +557,51 @@ const offerAnswers =
     if (sql.includes('from "discordLinks"')) {
       return link;
     }
-    if (sql.includes('from "storageOfferClaims"') && sql.includes('"grant"."userId"')) {
+    if (sql.includes('from "storageOfferClaims"') && sql.includes('"creditRevokedAt"')) {
       return claimed;
     }
     if (sql.startsWith('insert into "billingEntitlements"')) {
       return [{ id: 'e9' }];
     }
+    if (sql.startsWith('insert into "storageCredits"')) {
+      return isIssued ? [] : [credit];
+    }
+    if (sql.startsWith('select * from "storageCredits"')) {
+      return [credit];
+    }
     return sql.startsWith('update "storageOffers"') || sql.startsWith('insert into "storageOffers"') ? current : [];
   };
+
+const emailedCredit = (megabyteMonths) => [
+  {
+    userId: 'u1',
+    email: 'ada@futo.org',
+    disabled: false,
+    id: 'k1',
+    megabyteMonths,
+    endsAt: later,
+    emailTemplate: 'thank_you',
+  },
+];
+
+const emailedEntitlement = (sql) =>
+  sql.includes('"storageCredits"')
+    ? []
+    : [
+        {
+          userId: 'u1',
+          email: 'ada@futo.org',
+          disabled: false,
+          emailTemplate: null,
+          id: 'e1',
+          freeGigabytes: 5,
+          requiresSubscription: true,
+          keepMinimum: false,
+          endsAt: null,
+        },
+      ];
+
+const change = { ...terms, expectedRevision: 1, expectedClaimCount: 1, upgradeCount: 0 };
 
 compareRepositories({
   Original: originalOffers.StorageOfferRepository,
@@ -556,6 +614,7 @@ compareRepositories({
     claims: [
       {
         entitlementId: null,
+        creditId: null,
         userId: null,
         email: null,
         discordUserId: 'd1',
@@ -566,27 +625,46 @@ compareRepositories({
         keepMinimum: null,
         endsAt: null,
       },
-    ],
-    dueEmails: [{ id: 'k1', emailAttempts: 2 }],
-    emailRecipient: [
       {
+        entitlementId: null,
+        creditId: 'k1',
         userId: 'u1',
         email: 'ada@futo.org',
-        disabled: false,
-        emailTemplate: null,
-        id: 'e1',
-        freeGigabytes: 5,
-        requiresSubscription: true,
-        keepMinimum: false,
-        endsAt: null,
+        discordUserId: 'd2',
+        claimedAt: at,
+        revokedAt: at,
+        freeGigabytes: 500,
+        requiresSubscription: null,
+        keepMinimum: null,
+        endsAt: later,
       },
     ],
+    dueEmails: [{ id: 'k1', emailAttempts: 2 }],
+    emailRecipient: emailedCredit('500000'),
     preview: offerAnswers(),
     claim: offerAnswers(),
   },
+  answers: {
+    create: [[creditOffer]],
+    get: [[creditOffer]],
+    list: [[{ ...creditOffer, claimCount: '0' }]],
+    update: [offerAnswers({ current: [creditOffer] })],
+    emailRecipient: [emailedCredit('1'), emailedEntitlement],
+    preview: [offerAnswers({ current: [creditOffer] })],
+    claim: [offerAnswers({ current: [creditOffer] }), offerAnswers({ current: [creditOffer], isIssued: true })],
+  },
   cases: {
-    create: [['staff', terms]],
-    update: [['o1', 'staff', { ...terms, expectedRevision: 1, expectedClaimCount: 1, upgradeCount: 0 }]],
+    create: [
+      ['staff', terms],
+      ['staff', creditTerms],
+      ['staff', { isCredit: true, ...terms }],
+      ['staff', { creditExpiresAt: null, ...terms }],
+    ],
+    update: [
+      ['o1', 'staff', change],
+      ['o1', 'staff', { ...creditTerms, ...change }],
+      ['o1', 'staff', { isCredit: true, ...change }],
+    ],
     list: [[]],
     get: [['o1']],
     close: [['staff', 'o1']],
@@ -611,6 +689,13 @@ compareRepositories({
     ],
   },
 });
+
+const describeClaim = ({ status = 'saved', creditId, entitlementId }) => {
+  if (status !== 'claimed') {
+    return status;
+  }
+  return creditId ? 'claimed a credit' : `claimed ${entitlementId && 'an entitlement'}`;
+};
 
 const thrownBy = (work) => {
   try {
@@ -679,7 +764,9 @@ describe('billing repositories in cases one answer cannot reach', () => {
       const { pick, list, next } = randomSource(seed);
       const often = (value, others) => (next() < 0.8 ? value : pick(others));
       const dates = [null, at, ...ticks, later];
+      const isCredit = next() < 0.3;
       const changes = {
+        ...pick([{}, {}, { isCredit }, { isCredit: true, creditExpiresAt: pick(dates) }, { creditExpiresAt: null }]),
         ...terms,
         name: pick(['Supporters', 'O\u2028ther']),
         freeGigabytes: pick([100, 200, 50]),
@@ -696,6 +783,8 @@ describe('billing repositories in cases one answer cannot reach', () => {
         closedAt: often(null, [at]),
         emailTemplate: pick(['thank_you', null, '']),
         editHistory: pick([null, { entries: edits }, { entries: edits, extra: 1 }]),
+        isCredit,
+        creditExpiresAt: isCredit ? often(null, dates) : null,
       };
       const grants = list(3, (index) => ({
         id: `g${index}`,
@@ -713,13 +802,15 @@ describe('billing repositories in cases one answer cannot reach', () => {
           claimed: often(
             [],
             [
-              [{ discordUserId: 'd1', userId: 'u1', revokedAt: null }],
-              [{ discordUserId: 'd1', userId: 'u1', revokedAt: at }],
-              [{ discordUserId: 'd1', userId: null, revokedAt: null }],
-              [{ discordUserId: 'd2', userId: 'u1', revokedAt: null }],
+              [{ discordUserId: 'd1', userId: 'u1', revokedAt: null, creditRevokedAt: null }],
+              [{ discordUserId: 'd1', userId: 'u1', revokedAt: at, creditRevokedAt: null }],
+              [{ discordUserId: 'd1', userId: 'u1', revokedAt: null, creditRevokedAt: at }],
+              [{ discordUserId: 'd1', userId: null, revokedAt: null, creditRevokedAt: null }],
+              [{ discordUserId: 'd2', userId: 'u1', revokedAt: null, creditRevokedAt: null }],
             ],
           ),
           replaced: often(grants, [grants.slice(1)]),
+          isIssued: next() < 0.2,
         });
       const scripted = answer();
       const revision = edits.length + 1;
@@ -737,12 +828,14 @@ describe('billing repositories in cases one answer cannot reach', () => {
       ]);
       const Original = originalOffers.StorageOfferRepository;
       const expected = await compareWith(Original, offers.StorageOfferRepository, method, parameters, () => scripted);
-      outcomes.add(`${method}: ${expected.error?.[2] ?? expected.value.status ?? 'saved'}`);
+      outcomes.add(`${method}: ${expected.error?.[2] ?? describeClaim(expected.value)}`);
     }
     expect([...outcomes].sort()).toEqual([
+      'claim: This request already issued different credits. Reload the balance.',
       'claim: already_claimed',
       'claim: already_granted',
-      'claim: claimed',
+      'claim: claimed a credit',
+      'claim: claimed an entitlement',
       'claim: closed',
       'claim: disabled',
       'claim: ineligible',
@@ -757,8 +850,10 @@ describe('billing repositories in cases one answer cannot reach', () => {
       'preview: ineligible',
       'preview: link_changed',
       'preview: link_required',
+      'update: Choose a future credit expiry',
       'update: Choose an end date in the future',
       'update: Claim count changed. Review the offer again.',
+      'update: Credit offers can only change the terms of future credits',
       'update: Eligible grants changed. Review the offer again.',
       'update: Existing grants can only receive an increase or extension with the same subscription terms',
       'update: No changes to save',
@@ -811,7 +906,6 @@ describe('billing repositories inside a transaction', () => {
   });
 
   it('refuses to open another one', async () => {
-    const change = { ...terms, expectedRevision: 1, expectedClaimCount: 1, upgradeCount: 0 };
     for (const [Original, Ported, use] of [
       [OriginalAccounts, BillingAccountRepository, (accounts) => accounts.liftRejoinWait('u1', at, audit)],
       [
@@ -912,6 +1006,7 @@ describe('billing repository functions', () => {
       { ...offer, endsAt: now },
       { ...offer, endsAt: new Date(4999) },
       { ...offer, endsAt: new Date(5001) },
+      ...[4999, 5000, 5001].map((time) => ({ ...creditOffer, creditExpiresAt: new Date(time) })),
     ]) {
       expect(offers.isOpen(candidate, now)).toBe(originalOffers.isOpen(candidate, now));
     }

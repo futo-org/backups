@@ -26,6 +26,7 @@ const REPOSITORIES = {
   campaigns: ['emailCampaign', 'EmailCampaignRepository'],
   connectionMetrics: ['connectionMetrics', 'ConnectionMetricsRepository'],
   connections: ['connection', 'ConnectionRepository'],
+  credits: ['storageCredit', 'StorageCreditRepository'],
   customers: ['billingCustomer', 'BillingCustomerRepository'],
   dashboard: ['billingDashboard', 'BillingDashboardRepository'],
   database: ['database', 'DatabaseRepository'],
@@ -62,7 +63,7 @@ const SERVICES = {
   billing: [
     'billing',
     'BillingService',
-    ['accounts', 'customers', 'subscriptions', 'usage', 'provider', 'users', 'entitlements', 'logger'],
+    [...['accounts', 'customers', 'subscriptions', 'usage', 'provider', 'users', 'entitlements', 'credits'], 'logger'],
   ],
   billingSubscriptions: [
     'billingSubscription',
@@ -72,7 +73,10 @@ const SERVICES = {
   billingUsage: [
     'billingUsage',
     'BillingUsageService',
-    ['$billing', '$billingSubscriptions', 'subscriptions', 'usage', 'provider', 'entitlements', 'logger'],
+    [
+      ...['$billing', '$billingSubscriptions', 'subscriptions', 'usage', 'provider', 'entitlements', 'credits'],
+      ...['audience', 'logger'],
+    ],
   ],
   grantEmails: [
     'storageGrantEmail',
@@ -93,7 +97,7 @@ const SERVICES = {
   billingEntitlements: [
     'admin/billingEntitlement',
     'BillingEntitlementService',
-    ['$billing', '$grantEmails', 'entitlements', 'users', 'logger'],
+    ['$billing', '$grantEmails', 'entitlements', 'credits', 'users', 'logger'],
   ],
   billingDashboard: ['admin/billingDashboard', 'BillingDashboardService', ['dashboard', '$billing', 'provider']],
   staffUsers: [
@@ -126,8 +130,8 @@ const SERVICES = {
     'worker/billingNotice',
     'BillingNoticeService',
     [
-      ...['notices', 'audience', 'accounts', '$billing', 'subscriptions', 'provider', 'suppressions', 'database'],
-      ...['email', 'logger'],
+      ...['credits', 'notices', 'audience', 'accounts', '$billing', 'subscriptions', 'provider', 'suppressions'],
+      ...['database', 'email', 'logger'],
     ],
   ],
   usageJob: [
@@ -525,7 +529,7 @@ const readKnown = async (db) => {
   };
   const offers = await sql`select o.id, coalesce(jsonb_array_length(o."editHistory"->'entries'), 0) + 1 as revision,
       (select count(*)::int from "storageOfferClaims" c where c."offerId" = o.id) as claims, o."freeGigabytes" as size,
-      o."requiresSubscription", o."keepMinimum", o.name, (select count(*)::int from "storageOfferClaims" c
+      o."requiresSubscription", o."keepMinimum", o."isCredit", o.name, (select count(*)::int from "storageOfferClaims" c
         join "billingEntitlements" g on g.id = c."entitlementId" where c."offerId" = o.id and g."revokedAt" is null)
         as grants from "storageOffers" o order by o."createdAt", o.id`.execute(db);
   const repositories = await sql`select id from repositories order by id`.execute(db);
@@ -534,10 +538,12 @@ const readKnown = async (db) => {
     order by 1, 2`.execute(db);
   const statements = await sql`select s."providerInvoiceId" as "invoiceId", c."userId" from "billingStatements" s
     join "billingSubscriptions" b on b.id = s."billingSubscriptionId"
-    join "billingCustomers" c on c.id = b."billingCustomerId" order by 1`.execute(db);
+    join "billingCustomers" c on c.id = b."billingCustomerId" where c."userId" is not null order by 1`.execute(db);
+  const credits = await sql`select id, "userId" from "storageCredits" order by "createdAt", id`.execute(db);
   const drafts = await sql`select id from "emailCampaigns" where stage = 'draft' order by id`.execute(db);
   return {
     announcements: await ids('announcements'),
+    credits: credits.rows,
     entitlements: await ids('billingEntitlements'),
     groups: await ids('testingGroups'),
     members: members.rows,
@@ -715,6 +721,19 @@ const stateSteps = (random) => {
           .catch(() => {});
       };
     },
+    'state.credit': () => {
+      const row = {
+        ...{ userId: pick(USERS), source: pick(['staff', 'purchase']), reference: `credit ${random.next()}` },
+        ...{ megabyteMonths: pick([1000, 400_000, 500_000, 3_000_000]), reason: 'r', createdBy: 'staff' },
+        ...{ createdAt: at(-pick([0, 2, 4])), endsAt: pick([null, null, at(1), at(6), at(40)]) },
+      };
+      return (lane) => lane.db.insertInto('storageCredits').values(row).execute();
+    },
+    'state.creditClaim': () => {
+      const change = { emailDueAt: at(-1), emailAttempts: 0 };
+      return (lane) =>
+        lane.db.updateTable('storageOfferClaims').set(change).where('creditId', 'is not', null).execute();
+    },
   };
 };
 
@@ -739,8 +758,10 @@ const serviceSteps = (random) => {
     ...{ featureFlags: list(1, () => pick(FLAGS)), testingGroupIds: list(1, () => pick([...GROUPS, NOBODY])) },
   });
   const terms = () => {
-    const requiresSubscription = chance(0.4);
+    const isCredit = chance(0.4);
+    const requiresSubscription = !isCredit && chance(0.4);
     return {
+      ...(isCredit ? { isCredit, creditExpiresAt: pick([null, at(40), at(30), at(-1)]) } : {}),
       ...{ name: pick(['Testers', 'Friends']), freeGigabytes: pick([5, 500, 1500]), requiresSubscription },
       ...{ keepMinimum: requiresSubscription && chance(0.5), endsAt: pick([null, null, at(30), at(-1)]) },
       ...{ roleIds: pick([[ROLES[0]], ROLES]), discordUserIds: list(2, () => pick(DISCORD_USERS)) },
@@ -880,14 +901,15 @@ const serviceSteps = (random) => {
       const offer = offerOf(known);
       const isUpgrade = chance(0.6);
       const upgraded = isUpgrade ? { freeGigabytes: offer.size + 100, endsAt: null, name: offer.name } : {};
-      const kept = { requiresSubscription: offer.requiresSubscription, keepMinimum: offer.keepMinimum };
+      const { requiresSubscription, keepMinimum, isCredit } = offer;
+      const kept = { requiresSubscription, keepMinimum, ...(isCredit ? { isCredit } : { creditExpiresAt: null }) };
       return [
         AUTH.email,
         offer.id,
         {
-          ...{ ...terms(), ...(offer.size && isUpgrade ? { ...upgraded, ...kept } : {}) },
+          ...{ ...terms(), ...(offer.size && chance(0.8) ? kept : {}), ...(offer.size && isUpgrade ? upgraded : {}) },
           ...{ expectedRevision: chance(0.9) ? offer.revision : 7, expectedClaimCount: offer.claims },
-          upgradeCount: isUpgrade ? offer.grants : 0,
+          upgradeCount: isUpgrade && !isCredit ? offer.grants : 0,
         },
       ];
     },
@@ -924,6 +946,8 @@ const serviceSteps = (random) => {
     'billing.getUsage': () => [user()],
     'billing.getEntitlement': () => [user()],
     'billing.getPayerId': () => [user()],
+    'billing.getCreditBalance': () => [user(), today(), ...(chance(0.5) ? [] : [pick([0, 4e11, 5e12])])],
+    'billing.hasCreditAccess': () => [user(), ...(chance(0.5) ? [] : [at(pick([0, -2, 3]))])],
     'billing.getCurrentEntitlements': () => [USERS.filter(() => chance(0.5)), today()],
     'billing.getCarriedOver': (known) => [orUnknown(known.subscriptions), at(pick([0, -40]))],
     'billing.estimate': (known) => [orUnknown(known.subscriptions), at(-20), at(5)],
@@ -993,6 +1017,19 @@ const serviceSteps = (random) => {
       { domain: pick(['futo.org', 'example.com', 'c.io']), ...entitlementTerms(), reason: 'because' },
     ],
     'billingEntitlements.revokeEntitlement': (known) => [AUTH, orUnknown(known.entitlements)],
+    'billingEntitlements.issueStorageCredits': () => {
+      const request = Math.floor(random.next() * 60);
+      const terms = {
+        ...{ requestId: fixedId('7', request), gigabyteMonths: [500, 1, 2000][request % 3], reason: 'because' },
+        endsAt: request % 4 ? null : new Date(START + 9 * DAY),
+        ...(request % 2 ? { emailTemplate: 'generic' } : {}),
+      };
+      return [AUTH, chance(0.9) ? USERS[request % USERS.length] : user(), terms];
+    },
+    'billingEntitlements.revokeStorageCredits': (known) => {
+      const credit = pick(known.credits.length > 0 ? known.credits : [{ id: NOBODY, userId: USERS[0] }]);
+      return [AUTH, chance(0.8) ? credit.userId : user(), credit.id];
+    },
     'billingDashboard.getOverview': () => (chance(0.7) ? [] : [at(-pick([1, 5]))]),
     'billingDashboard.getPaymentFailureDetails': () => [],
     'staffUsers.list': () => [
@@ -1067,9 +1104,10 @@ const OFTEN = [
   ...['offers.claim', 'offers.claim', 'offers.update', 'offers.update', 'billingUsage.runJobs', 'billing.getStatus'],
   ...['billingSubscriptions.syncSubscription', 'billingSubscriptions.syncStatement', 'state.subscription'],
   ...['state.subscription', 'state.invoice', 'state.invoice', 'state.grant', 'state.claimInvite'],
+  ...['state.credit', 'billingNotices.sendNotices', 'billingEntitlements.issueStorageCredits'],
   ...['billingSubscriptions.cancel', 'billingSubscriptions.keep', 'billingAdmin.resendStatement'],
   ...['testingGroups.addMembers', 'testingGroups.removeMember', 'state.checkout'],
-  'billingAdmin.closeForAccountDeletion',
+  ...['billingAdmin.closeForAccountDeletion', 'billingAdmin.reactivate'],
 ];
 
 // The answer shows how far the sending in the background has come, which the next steps and the tables show too.
@@ -1244,15 +1282,20 @@ describe('services on their repositories and PostgreSQL', () => {
     expect(missing).toEqual([]);
     const expected = [
       'Cannot delete a user that still owns repositories',
+      'Credit offers can only change the terms of future credits',
+      'Choose a future credit expiry',
       'Eligible grants changed. Review the offer again.',
       'Offer changed. Reload and review the latest terms.',
       'Only drafts can be edited',
       'Subscribe on the billing page to start backing up.',
       'There is no scheduled cancellation to undo',
+      'These credits cannot be withdrawn. Refresh the balance.',
       'This account is being deleted',
+      'This request already issued different credits. Reload the balance.',
       'This user has no eligible subscription',
       'This user has open billing that cannot be closed from here',
       'This user is not waiting to join a family',
+      'Your storage credits cannot cover this period. Add credits or subscribe to resume backups and restores.',
     ];
     expect(expected.filter((message) => !failed.has(message))).toEqual([]);
   });

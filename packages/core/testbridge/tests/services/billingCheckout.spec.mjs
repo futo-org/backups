@@ -42,6 +42,7 @@ const status = {
   payer: null,
   coveredUntil: null,
   entitlement: null,
+  storageCredits: undefined,
   storageAllowance: undefined,
   subscriptionEntitlement: undefined,
 };

@@ -15,7 +15,7 @@ const FAILURES = [
 const scenario = (random) => {
   const { pick, list } = random;
   const rows = billingRows(random);
-  const { at, integer, maybe, settings, statement, subscription, usageRecord } = rows;
+  const { at, creditBalance, integer, maybe, settings, statement, subscription, usageRecord } = rows;
   const exceeded = pick([true, false, false]);
   const bytes = () => (exceeded ? 1e13 : rows.bytes());
   const grant = () =>
@@ -23,6 +23,7 @@ const scenario = (random) => {
   const enabled = pick([true, true, true, false]);
   const member = pick([true, false]);
   const price = { perTerabyteMonth: pick(['5', '0', '']), currency: 'usd' };
+  const prepaid = pick([0, 0.6, 1]);
   const priceFails = pick([true, false, false]);
   const latest = () => maybe(0.85, () => subscription());
 
@@ -71,6 +72,16 @@ const scenario = (random) => {
     entitlements: {
       getGrants: (ids) => new Map(ids.filter(() => pick([true, true, false])).map((id) => [id, list(4, grant)])),
     },
+    credits: {
+      balances: async (_, now, currentBytes) => {
+        const balance = maybe(prepaid, creditBalance);
+        if (!balance || !currentBytes || pick([true, false, false])) {
+          return balance;
+        }
+        const covered = await currentBytes();
+        return { ...balance, covered, access: covered < 6e12 };
+      },
+    },
   };
 
   const userId = pick([...USERS, '']);
@@ -92,6 +103,10 @@ const scenario = (random) => {
     (sut) => sut.getCurrentEntitlements(USERS, new Date(NOW), known),
     (sut) => sut.getCurrentEntitlements([], start),
     (sut) => sut.getPayerId(userId),
+    (sut) => sut.getCreditBalance(userId, start),
+    (sut) => sut.getCreditBalance(userId, start, pick([undefined, 0, 5e12])),
+    (sut) => sut.hasCreditAccess(userId),
+    (sut) => sut.hasCreditAccess(userId, start),
     (sut) => sut.ensureBackupAllowed({ id: userId, name: 'Ada', email: '', features }),
     (sut) => sut.ensureBackupAllowed({ id: userId, name: 'Ada', email: '', features }),
     (sut) => sut.ensureBackupAllowed({ id: userId, name: 'Ada', email: '', features }),
@@ -122,6 +137,8 @@ compareServices({
     "Your family's account is inactive because a payment failed.",
     "Ask your family's owner to subscribe on the billing page to start backing up.",
     'Update your payment details at https://futo.example/billing?a=b&c to resume',
+    'Your storage credits cannot cover this period.',
+    'Your family needs more credits or a subscription.',
     'Subscribe on the billing page to start backing up.',
     'unreachable',
     'returned',

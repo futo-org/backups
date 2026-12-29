@@ -52,6 +52,7 @@ const REPOSITORIES = {
   accounts: ['billingAccount', 'BillingAccountRepository'],
   audience: ['emailAudience', 'EmailAudienceRepository'],
   connectionMetrics: ['connectionMetrics', 'ConnectionMetricsRepository'],
+  credits: ['storageCredit', 'StorageCreditRepository'],
   customers: ['billingCustomer', 'BillingCustomerRepository'],
   entitlements: ['billingEntitlement', 'BillingEntitlementRepository'],
   groups: ['testingGroup', 'TestingGroupRepository'],
@@ -70,7 +71,7 @@ const SERVICES = {
   billing: [
     'billing',
     'BillingService',
-    ['accounts', 'customers', 'subscriptions', 'usage', 'provider', 'users', 'entitlements', 'logger'],
+    [...['accounts', 'customers', 'subscriptions', 'usage', 'provider', 'users', 'entitlements', 'credits'], 'logger'],
   ],
   grantEmails: [
     'storageGrantEmail',
@@ -91,8 +92,8 @@ const SERVICES = {
     'worker/billingNotice',
     'BillingNoticeService',
     [
-      ...['notices', 'audience', 'accounts', 'billing', 'subscriptions', 'provider', 'suppressions', 'database'],
-      ...['email', 'logger'],
+      ...['credits', 'notices', 'audience', 'accounts', 'billing', 'subscriptions', 'provider', 'suppressions'],
+      ...['database', 'email', 'logger'],
     ],
   ],
   offerEmails: ['worker/storageOfferEmail', 'StorageOfferEmailService', ['database', 'offers', 'grantEmails']],
@@ -132,8 +133,10 @@ const load = async (isOriginal, kind, [file, name]) => {
 const TIME = /\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|\+00:00)/g;
 const repeatable = (value) =>
   JSON.parse(
-    // `ResendError` is not exported, so the bridge makes a plain error of it.
-    JSON.stringify(value, (key, item) => (key === 'class' ? (item.name ?? item).replace('ResendError', 'Error') : item))
+    // `ResendError` is not exported and the driver has the other class, so the bridge makes plain errors of them.
+    JSON.stringify(value, (key, item) =>
+      key === 'class' ? (item.name ?? item).replace(/ResendError|PostgresError/, 'Error') : item,
+    )
       .replaceAll(/(<!DOCTYPE [^>]*>\s*<!--)[0-9a-z]{1,7}(?=-->)/g, '$1hash')
       .replaceAll(TIME, (time) => (Math.abs(Date.parse(time) - REAL_NOW) < DAY ? 'server time' : time)),
   );
@@ -337,6 +340,30 @@ const changes = ({ next, pick }) => {
         await ignored(db.insertInto('storageOfferClaims').values(claim));
       };
     },
+    credit: () => {
+      const index = pick(USERS);
+      const userId = id('a', index);
+      const creditId = id('7', Math.floor(next() * 1e9));
+      const credit = {
+        ...{ id: creditId, userId, source: 'offer', reference: creditId, reason: 'offer', createdBy: 'staff' },
+        ...{ megabyteMonths: pick([5000, 500_000, 2_000_000]), createdAt: at(-pick([1, 9])) },
+        ...{ endsAt: pick([null, at(4), at(0.001), at(40)]), revokedAt: pick([null, null, null, at(-0.5)]) },
+      };
+      const claim = {
+        ...{ creditId, offerId: OFFER, userId, discordUserId: `credit ${index}`, claimedAt: at(-1) },
+        ...{ emailDueAt: at(-pick([0, 1])), emailTemplate: pick([null, 'generic']), emailAttempts: pick([0, 4]) },
+      };
+      const meterDay = {
+        ...{ userId, day: new Date(Math.floor(Date.now() / DAY) * DAY - pick([0, 1, 3]) * DAY), userIds: [userId] },
+        ...{ periodStart: at(-20), periodEnd: at(pick([-1, 3, 11])), anchorDay: 5, usageRecordId: null },
+        ...{ byteDays: pick(['0', '9007199254740993']), required: 500_000, funded: pick([0, 500_000]) },
+      };
+      return async ({ db }) => {
+        await ignored(db.insertInto('storageCredits').values(credit));
+        await ignored(db.insertInto('storageOfferClaims').values(claim));
+        await ignored(db.insertInto('storageCreditDays').values(meterDay));
+      };
+    },
     subscription: () => {
       const index = pick([0, 1, 2, 3]);
       const status = pick(['active', 'active', 'inactive']);
@@ -454,7 +481,7 @@ describe('jobs of the worker on PostgreSQL, Resend and RadosGW', () => {
     async (program) => {
       // The email client never sends before the slot it gave to an earlier request, so time only moves forward.
       stopDate(START + program * 365 * DAY);
-      env.BILLING_STARTS_AT = new Date(Date.now() + 10 * DAY);
+      env.BILLING_STARTS_AT = new Date(Date.now() + (program % 3 === 0 ? -10 : 10) * DAY);
       for (const { db } of lanes) {
         await sql`truncate ${sql.join(tables.map((name) => sql.table(name)))} cascade`.execute(db);
         await sql`alter sequence parity restart`.execute(db);
@@ -463,7 +490,7 @@ describe('jobs of the worker on PostgreSQL, Resend and RadosGW', () => {
       const random = randomSource(program);
       const { next, pick } = random;
       const steps = changes(random);
-      const names = [...Object.keys(steps), 'schedule', 'claim', 'deletion'];
+      const names = [...Object.keys(steps), 'schedule', 'claim', 'credit', 'credit', 'deletion'];
       for (let step = 0; step < STEPS; step++) {
         if (next() < 0.6) {
           const change = steps[pick(names)]();

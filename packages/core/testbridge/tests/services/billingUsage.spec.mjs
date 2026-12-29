@@ -10,7 +10,8 @@ const CLUSTERS = ['eu-1', 'us-1', 'dead'];
 const scenario = (random) => {
   const { next, pick, list } = random;
   const rows = billingRows(random);
-  const { at, bytes, day, grant, integer, maybe, recent, settings, subscription, usageRecord } = rows;
+  const { at, bytes, day, grant, integer, maybe, recent, settings, subscription, usageRecord, wallet } = rows;
+  const prepaid = pick([0, 0.4, 0.9]);
   const noisy = pick([true, false, false]);
 
   const statusChange = () => ({
@@ -113,6 +114,13 @@ const scenario = (random) => {
             },
     },
     entitlements: { getGrants: (ids) => new Map(ids.map((id) => [id, list(3, grant)])) },
+    credits: {
+      payers: () => new Map(USERS.filter(() => next() < prepaid).map((id) => [id, wallet()])),
+      record: () => undefined,
+    },
+    audience: {
+      usersWithFlag: () => list(6, () => ({ userId: pick([null, '', ...USERS]), email: 'a@b.c', name: 'Ada' })),
+    },
   };
   const now = pick([
     new Date(NOW),
