@@ -82,6 +82,9 @@ const jestConfig = () => {
     roots: [ownSpecs ?? rootDir],
     ...(ownSpecs && { testRegex: String.raw`\.spec\.mjs$` }),
     resolver: path.join(glueRoot, 'resolver.cjs'),
+    ...(suite.setup && {
+      setupFilesAfterEnv: [...(config.setupFilesAfterEnv ?? []), path.join(glueRoot, suite.setup)],
+    }),
     ...(suite.roles && { testTimeout: ROLE_TIMEOUT_MS, forceExit: true }),
     moduleFileExtensions: [...new Set([...(config.moduleFileExtensions ?? []), 'js', 'mjs', 'node'])],
   };
@@ -107,6 +110,10 @@ const report = (journal) => {
       `    called:     ${subjects('called').sort().join(', ') || 'nothing, so this spec only tested TypeScript'}`,
     );
     console.log(`    missing:    ${subjects('missing').sort().join(', ') || 'nothing'}`);
+    if (suite.setup) {
+      console.log(`    answered by Rust: ${subjects('answered').sort().join(', ') || 'nothing'}`);
+      console.log(`    answered by Nest: ${subjects('left to Nest').sort().join(', ') || 'nothing'}`);
+    }
   }
 };
 
@@ -131,7 +138,7 @@ fs.writeFileSync(planFile, JSON.stringify({ moduleRoot, rebased, redirects }));
 fs.writeFileSync(configFile, JSON.stringify(jestConfig()));
 
 const jest = createRequire(path.join(moduleRoot, 'index.js')).resolve('jest/bin/jest');
-const isIntegration = options.suite === 'integration';
+const isIntegration = options.suite.startsWith('integration');
 const isSerial = isIntegration || suite.roles;
 const finished = spawnSync(
   process.execPath,

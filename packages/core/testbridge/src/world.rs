@@ -1,7 +1,7 @@
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
-use std::mem::ManuallyDrop;
+use std::mem::{ManuallyDrop, take};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -10,6 +10,7 @@ use std::thread::ThreadId;
 
 use component::bridge::{self, Entered, ExportedFunction};
 use component::{AbortSignal, AsyncIter, BoxFuture, Error, Result, ToJs};
+use http_server::server::Server;
 use js_compat::{JsObject, JsValue};
 use napi::bindgen_prelude::{FnArgs, Function, FunctionRef};
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
@@ -42,6 +43,7 @@ fn runtime() -> &'static Runtime {
 
 struct Shared {
     ready: Mutex<VecDeque<u64>>,
+    inbox: Mutex<Vec<Task>>,
     thread: ThreadId,
     poke: Poke,
 }
@@ -50,6 +52,16 @@ impl Shared {
     fn is_running(self: &Arc<Self>) -> bool {
         std::thread::current().id() == self.thread
             && CURRENT.with_borrow(|world| world.as_ref().is_some_and(|world| Arc::ptr_eq(&world.shared, self)))
+    }
+}
+
+/// Starts tasks in a world from any thread.
+pub struct Injector(Arc<Shared>);
+
+impl Injector {
+    pub fn spawn(&self, task: Task) {
+        self.0.inbox.lock().unwrap_or_else(PoisonError::into_inner).push(task);
+        self.0.poke.call((), ThreadsafeFunctionCallMode::NonBlocking);
     }
 }
 
@@ -75,6 +87,7 @@ pub struct Tables {
     pub functions: RefCell<HashMap<u64, Rc<ExportedFunction>>>,
     pub streams: RefCell<HashMap<u64, AsyncIter<JsValue>>>,
     pub signals: RefCell<HashMap<u32, AbortSignal>>,
+    pub servers: RefCell<HashMap<u16, Server>>,
 }
 
 pub struct World {
@@ -104,7 +117,8 @@ impl Drop for Inside {
 impl World {
     pub fn create(env: Env, host: Function<HostArguments, String>, poke: Function<(), ()>) -> napi::Result<u32> {
         let poke = poke.build_threadsafe_function().weak::<true>().callee_handled::<false>().build()?;
-        let shared = Shared { ready: Mutex::default(), thread: std::thread::current().id(), poke };
+        let shared =
+            Shared { ready: Mutex::default(), inbox: Mutex::default(), thread: std::thread::current().id(), poke };
         let host = host.create_ref()?;
         let world = Rc::new(Self {
             env,
@@ -213,7 +227,15 @@ impl World {
         self.depth.get() == 1
     }
 
+    pub fn injector(&self) -> Injector {
+        Injector(self.shared.clone())
+    }
+
     pub fn drain(&self) {
+        let injected = take(&mut *self.shared.inbox.lock().unwrap_or_else(PoisonError::into_inner));
+        for task in injected {
+            self.spawn(task);
+        }
         while let Some(id) = self.take_ready() {
             let task = self.tasks.borrow_mut().remove(&id);
             if let Some(task) = task {

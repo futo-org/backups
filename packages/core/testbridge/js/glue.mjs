@@ -24,10 +24,10 @@ export { registerErrors };
 
 const native = createRequire(import.meta.url)(process.env.TESTBRIDGE_ADDON);
 const tables = decode(JSON.parse(native.tables()));
-const sabotaged = new Set((process.env.TESTBRIDGE_SABOTAGE ?? '').split(',').filter(Boolean));
+export const sabotaged = new Set((process.env.TESTBRIDGE_SABOTAGE ?? '').split(',').filter(Boolean));
 
 const journal = new Set();
-const record = (event, subject) => {
+export const record = (event, subject) => {
   const key = `${event} ${subject}`;
   if (!process.env.TESTBRIDGE_LOG || journal.has(key)) {
     return;
@@ -552,4 +552,13 @@ export const moduleFunction = (moduleName, functionName) => {
   const holder = {};
   defineMember(holder, moduleName, index, members, () => 0);
   return holder[functionName];
+};
+
+/** Serves the routes of a role in Rust with the given components, by the names of their classes. */
+export const serve = (role, components, keepsRawBody) => {
+  const encoded = Object.entries(components).map(([name, value]) => [name, encodeShallow(value)]);
+  const { port, routes } = receive(
+    native.serve(world, role, JSON.stringify(Object.fromEntries(encoded)), keepsRawBody),
+  );
+  return { port, routes, stop: () => native.stopServing(world, port) };
 };

@@ -8,6 +8,7 @@ use napi_derive::napi;
 
 use crate::codec::{decode, decode_all, encode};
 use crate::registry;
+use crate::server;
 use crate::world::{HostArguments, World, guarded, open_reply, panic_error, reply};
 
 #[napi(catch_unwind)]
@@ -177,6 +178,27 @@ pub fn close_stream(world: u32, stream: f64) {
         let stream = world.tables.streams.borrow_mut().remove(&(stream as u64));
         if let Some(stream) = stream {
             stream.close();
+        }
+    });
+}
+
+#[napi(catch_unwind)]
+pub fn serve(world: u32, role: String, providers: String, keeps_raw_body: bool) -> String {
+    within(world, |world| {
+        reply(guarded(|| {
+            let (server, description) = server::start(&role, decode(&providers), keeps_raw_body)?;
+            world.tables.servers.borrow_mut().insert(server.local_addr().port(), server);
+            Ok(description.into())
+        }))
+    })
+}
+
+#[napi(catch_unwind)]
+pub fn stop_serving(world: u32, port: u16) {
+    within(world, |world| {
+        let server = world.tables.servers.borrow_mut().remove(&port);
+        if let Some(server) = server {
+            tokio::spawn(server.stop());
         }
     });
 }

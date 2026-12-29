@@ -10,4 +10,5 @@ mod probe;
 mod processes;
 mod registry;
 mod seams;
+mod server;
 mod world;
