@@ -38,6 +38,37 @@ container load it through a Node addon, and the desktop apps link it through a C
 7. **No comments** that restate code (see `CLAUDE.md`).
 8. A handler runs to completion when the client disconnects.
 
+## The roles of yucca-api
+
+`cargo build --release -p yucca-api` makes one binary. Its first argument takes the place of the file that Node started,
+so the images of the three roles hold the same binary and differ in their `CMD`:
+
+| TypeScript | Rust |
+|---|---|
+| `node dist/main` | `yucca-api api` |
+| `node dist/admin` | `yucca-api admin` |
+| `node dist/worker` | `yucca-api worker` |
+| `node dist/bin/import-clerk-users`, `remap-subs`, `sync-openapi` | `yucca-api import-clerk-users`, `remap-subs`, `sync-openapi`, with the same options |
+
+Keep `dumb-init` in front of it. Like the original, no role handles a signal: SIGTERM and SIGINT end the process at once,
+without an answer to open requests, and process 1 of a container ignores signals it does not handle.
+
+`src/app` holds what Nest did: `boot.rs` starts a role in the order of Nest, `api.rs`, `admin.rs` and `worker.rs` make the
+components, `pipeline.rs` runs the guards, the interceptor and the exception filter, and `controller.rs` maps the routes.
+A role starts in this order: telemetry, the settings, the components, the OpenAPI document, the routes, `on_module_init`,
+the timers of the jobs, `on_application_bootstrap`, the port. Components live as long as the process, except the services
+that write to the wide context of a request: the methods of `Scope` make those for each request.
+
+To add a controller:
+
+1. Write it in `src/controllers/<role>/` as an implementation of `Controller`, with its endpoints in the order of the class.
+   The methods of `Endpoint` are named after the decorators; `document` describes parameters and responses.
+2. Add `map::<TheController>()` to `controllers()` of its role, at the place it has in the TypeScript module.
+3. Take its services from `scope.providers`, or from a method of `Scope` when Nest makes them for each request.
+4. Add a request list to `packages/core/testbridge/tests/http/` and run the original integration spec, as
+   `packages/core/testbridge/README.md` describes. Once a role has every controller, the `roles` suite also compares its
+   whole OpenAPI document.
+
 ## Tests
 
 | Command | Compares with |
@@ -83,6 +114,12 @@ Only these are accepted. Anything else is a bug in the port.
 | A bucket without a name in an RGW answer is called `undefined` instead of being `undefined` | it matches no repository either way |
 | A connection is closed when the body of its answer is ignored | hyper cannot reuse it, undici reads the rest |
 | An entry of the API token cache can expire 1 ms earlier or later | `lru-cache` reuses a clock reading for about 1 ms |
+| Upper and lower case in the names of response headers, such as `Etag` | hyper writes every name in title case; names have no case |
+| A request target with `<`, `>` or a similar character is refused with 400 | hyper parses it more strictly than Node |
+| An uncaught error is printed without the line of source, the stack and the version of Node | the failing code is no longer JavaScript |
+| The order of the fields of a `listen` error on stderr | `util.inspect` output |
+| The last log lines before a role ends are not lost, and lines of the logger and of Nest keep their order | pino wrote from another thread |
+| A remembered statement that the server refuses is prepared again | the drivers differ in what they remember |
 | An `email` or `name` in the userinfo of a member of staff that is not text is dropped from `GET /auth` | the DTO is typed |
 
 Rows that a statement leaves unordered and the winner of a contended lock can differ from run to run in both versions.

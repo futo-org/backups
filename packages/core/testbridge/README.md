@@ -12,6 +12,9 @@ From the repository root, with `mise exec --` in front if node is not on the PAT
 node packages/core/testbridge/js/run.mjs services/api/session.service.spec   # one spec
 node packages/core/testbridge/js/run.mjs                                     # the yucca-api unit suite
 node packages/core/testbridge/js/run.mjs --suite integration test/session    # needs postgres and mock-oidc
+node packages/core/testbridge/js/run.mjs --suite integration-http test/session # the same specs, answered by the Rust HTTP stack
+node packages/core/testbridge/js/run.mjs --suite http                        # requests to both applications, needs postgres
+node packages/core/testbridge/js/run.mjs --suite roles                       # commands, start-up, signals and the worker, needs postgres
 node packages/core/testbridge/js/run.mjs --suite sql                         # statements, TypeScript against Rust
 node packages/core/testbridge/js/run.mjs --suite services                    # random mocks and captured requests, TypeScript against Rust
 node packages/core/testbridge/js/run.mjs --suite postgres                    # results, errors and tables in two real databases, needs postgres
@@ -26,7 +29,8 @@ node packages/core/testbridge/js/run.mjs --package packages/core/testbridge/test
 | `--except A,B` | redirect everything but these classes; use it while a class is partly ported |
 | `--no-redirects` | run the TypeScript, for a baseline |
 | `--sabotage Class.method` | make that method throw when JavaScript calls it, to see which tests depend on it |
-| `--no-build` | reuse the last addon |
+| `--sabotage "GET /api/sessions"` | the same for a route, in `integration-http` |
+| `--no-build` | reuse the last build |
 
 Other arguments go to Jest as path patterns. The yucca-api suites need the environment of
 `packages/yucca-api/.mise/tasks/env`. Integration servers only get ports that are free on `127.0.0.1` and `::1`, and
@@ -104,6 +108,50 @@ drops the columns the DTO does not have, as `ZodSerializerDto` does.
 
 Add the class to `dtos!` in `src/registry/dtos.rs`. `packages/core/yucca-api/tests/bridge/dto.spec.mjs` then compares
 validation, serialization, error bodies and the OpenAPI document with zod for random and hostile input.
+
+## Port a controller
+
+Write it as `docs/rust-core.md` describes. Two suites then compare it, without a change to the harness.
+
+**`integration-http`** runs the original integration specs. `js/realApp.mjs` gives every Nest test application a Rust one
+that has the components of its container, so it uses the overridden providers, mocks and spies of the spec.
+`getHttpServer()` stays the server of Nest, but passes a request on when its route is ported or when nobody has the
+route. The report lists which routes each side answered, and a finished role leaves none to Nest. With `--no-redirects`
+the Rust HTTP stack runs on the TypeScript services.
+
+**`http`** starts the TypeScript and the Rust role as processes, each with its own database, identity provider, mailbox
+and telemetry receiver:
+
+```js
+twins = await openTwins('api', { seed: seedAccounts });
+const answer = await twins.compare({ path: '/api/sessions', method: 'DELETE', headers, body });
+expect(answer.status).toBe(200);
+```
+
+`compare` fails on any difference in the status line, the headers except `Date`, the body, the statements and their
+parameters, the tables, outgoing requests, mails, stderr or logs. Ids and times that each side makes are matched
+with each other. It returns the answer of the original, so also expect a status, or both may fail for a reason the
+request did not intend. Write a list of requests as in `tests/http/session.spec.mjs`: every status the route can give, a
+missing and a wrong sign-in, malformed parameters and bodies, `HEAD`, a state that an earlier request left behind, and a
+broken column (`breakColumn`) for a 500 in the guard and in the handler.
+
+| Option of `openTwins` | |
+|---|---|
+| `env`, `files` | settings, and files in the directory the role runs in |
+| `seed` | fills a database; it runs once for each side |
+| `services` | answers for external hosts, such as `{ 'https://api.stripe.com': (request, body, response) => … }`; each request to them is compared |
+| `clock` | the time stands still at this one, until `setClock` of each of `twins.roles` moves it |
+| `hasTelemetry` | also compares the exported logs and metrics |
+| `quietMs` | how long nothing may happen before the effects of a request count as complete |
+
+A function in place of a request makes a different one for each side, for example with the token of its identity provider.
+`{ except: ['errors'] }` leaves out one kind of effect; say why the versions differ there. `expectSameEffects()` compares
+what happened without a request, such as the jobs of the worker.
+
+With `services` or `clock` the Rust side is `packages/core/yucca-api/examples/staged.rs` and the original loads
+`js/stage.mjs`, which only redirect hosts and set the clock. Otherwise the tests run the binary that is deployed.
+`compareCommand` of `js/commands.mjs` compares the output, exit code, files and tables of a command, or of a role that
+cannot start.
 
 ## Codec rules
 
