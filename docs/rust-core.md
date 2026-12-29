@@ -58,7 +58,7 @@ Only these are accepted. Anything else is a bug in the port.
 |---|---|
 | JavaScript stack traces in logs and telemetry | the failing code is no longer JavaScript |
 | Layout of the `Query failed:` line on stderr | `util.inspect` output; the same fields are logged |
-| A database connection lost inside a transaction answers 500 | Node exited with an uncaught exception |
+| A database connection lost inside a transaction, or while it holds an advisory lock, is an error of that request or job | Node exited with an uncaught exception |
 | Lone UTF-16 surrogates are replaced by U+FFFD | Rust strings cannot hold them |
 | `process.runtime.*` telemetry resource attributes | they describe the runtime |
 | Text of TLS protocol errors; HTTP/2 pseudo-header order; byte counts in the socket details of a failed `fetch` | rustls and h2 instead of OpenSSL and nghttp2 |
@@ -70,3 +70,17 @@ Only these are accepted. Anything else is a bug in the port.
 | A Tailwind class typed as raw HTML in an unfinished tag of a campaign stays a class | the Tailwind compiler is not part of the port |
 | Table tags in an unfinished `<template>` of a campaign | parse5 ignores the template there, the standard does not |
 | The nesting at which a campaign is refused | the limit in Node is the size of its stack |
+| `X-Stripe-Client-User-Agent` describes this client, and a `Stripe-Notice` header is not printed | the Stripe library is not part of the port |
+| Nested details of a Stripe error are plain objects | nothing looks at their class |
+| A Stripe object or signed event without a field that the pinned API version guarantees, or with another type in it, is an error where the field is read | typed values cannot hold `undefined` or an invalid date |
+| The `cause` of an OpenID error has no request or response object, and members of a token or device answer that nothing uses are dropped | they are neither logged nor returned |
+| A stored enum value that no release has written is an error | the columns are Rust enums; they know every value ever written |
+| An invalid `Date` is an error where it is made, which can be before a statement that TypeScript still sent | `JsDate` cannot hold one; requests are validated earlier |
+| `null` for a required value is a `TypeError` before any SQL, not a constraint error, and unknown keys of a campaign audience are dropped | the types cannot hold them; the DTOs refuse or strip them earlier |
+| When one of several parallel reads fails, the others are cancelled; `listInviteBatches` waits for all of them before it fails | the answer is the same, and only reads run this way |
+| The logged statement of a failed insert into `repositories` by staff names `userId` before `name` | the port has one column order for both callers |
+| A bucket without a name in an RGW answer is called `undefined` instead of being `undefined` | it matches no repository either way |
+| A connection is closed when the body of its answer is ignored | hyper cannot reuse it, undici reads the rest |
+| An entry of the API token cache can expire 1 ms earlier or later | `lru-cache` reuses a clock reading for about 1 ms |
+
+Rows that a statement leaves unordered and the winner of a contended lock can differ from run to run in both versions.
