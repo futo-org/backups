@@ -243,6 +243,10 @@ impl Bridged {
         })
     }
 
+    pub fn arity(&self) -> usize {
+        self.parameters.iter().filter(|parameter| !parameter.is_context()).count()
+    }
+
     pub fn invoker(&self, label: &str, receiver: &TokenStream, call: &TokenStream) -> TokenStream {
         let decode = self.parameters.iter().map(Parameter::decode);
         let names = self.parameters.iter().map(|parameter| &parameter.name).collect::<Vec<_>>();

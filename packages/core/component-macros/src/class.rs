@@ -157,6 +157,7 @@ fn member(class: &Ident, bridged: &Bridged, native: &Ident, js_name: &str, optio
         _ => quote!(Method),
     };
     let (is_static, is_async, observable) = (options.is_static, bridged.is_async, options.observable);
+    let arity = bridged.arity();
     quote! {
         ::component::bridge::Member {
             name: #js_name,
@@ -164,6 +165,7 @@ fn member(class: &Ident, bridged: &Bridged, native: &Ident, js_name: &str, optio
             is_static: #is_static,
             is_async: #is_async,
             observable: #observable,
+            arity: #arity,
             invoke: #invoke,
         }
     }

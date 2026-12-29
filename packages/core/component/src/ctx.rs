@@ -74,9 +74,36 @@ pub struct HttpResponse {
     pub body: Bytes,
 }
 
+/// What `fetch` resolves with: a body that is slow, broken or cut off matters only to who reads it.
+pub struct OpenResponse {
+    pub status: u16,
+    pub status_text: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub body: BoxFuture<'static, Result<Bytes>>,
+}
+
+impl OpenResponse {
+    pub async fn read(self) -> Result<HttpResponse> {
+        let Self { status, status_text, url, headers, body } = self;
+        Ok(HttpResponse { status, status_text, url, headers, body: body.await? })
+    }
+}
+
+impl From<HttpResponse> for OpenResponse {
+    fn from(response: HttpResponse) -> Self {
+        let HttpResponse { status, status_text, url, headers, body } = response;
+        Self { status, status_text, url, headers, body: Box::pin(std::future::ready(Ok(body))) }
+    }
+}
+
 #[async_trait]
 pub trait HttpClient: Send + Sync {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse>;
+
+    async fn open(&self, request: HttpRequest) -> Result<OpenResponse> {
+        self.send(request).await.map(Into::into)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

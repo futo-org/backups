@@ -69,7 +69,11 @@ pub fn to_cursor_page(
     limit: f64,
     get_cursor: SyncCallback<(JsValue,), String>,
 ) -> Result<CursorPage<JsValue>> {
-    utils::pagination::to_cursor_page(rows, limit, "id", |row| unwind(get_cursor.call((row.clone(),))))
+    let page = utils::pagination::to_cursor_page(rows, limit, "id", |row| unwind(get_cursor.call((row.clone(),))));
+    page.or_else(|_| {
+        let next_cursor = get_cursor.call((JsValue::Undefined,))?;
+        Ok(CursorPage { items: Vec::new(), next_cursor: Some(next_cursor) })
+    })
 }
 
 #[js_function]
@@ -137,18 +141,6 @@ pub fn exported_values() -> JsObject {
         .with("SUCCESSFUL_BACKUP_STATUSES", utils::backup_schedule::SUCCESSFUL_BACKUP_STATUSES.to_vec().to_js())
 }
 
-const DATABASE_LOCKS: [DatabaseLock; 9] = [
-    DatabaseLock::Migrations,
-    DatabaseLock::BillingJobs,
-    DatabaseLock::UserBilling,
-    DatabaseLock::BillingSubscriptionSync,
-    DatabaseLock::BillingStatementSync,
-    DatabaseLock::BackupOverdue,
-    DatabaseLock::BillingNotices,
-    DatabaseLock::StorageOfferEmails,
-    DatabaseLock::AccountDeletion,
-];
-
 macro_rules! enums {
     ($($name:literal => $kind:path,)*) => {
         JsObject::new()$(.with($name, <$kind>::VALUES.iter().map(|value| value.as_str().into()).collect::<Vec<JsValue>>()))*
@@ -178,7 +170,7 @@ pub fn exported_enums() -> JsObject {
         "BillingNoticeKind" => schema::enums::BillingNoticeKind,
         "BillingEvidenceSource" => schema::enums::BillingEvidenceSource,
     }
-    .with("DatabaseLock", DATABASE_LOCKS.map(|lock| JsValue::from(f64::from(lock as i32))).to_vec())
+    .with("DatabaseLock", DatabaseLock::ALL.map(|lock| JsValue::from(lock.id())).to_vec())
 }
 
 macro_rules! rows {

@@ -319,6 +319,11 @@ impl Database for Postgres {
     fn is_transaction(&self) -> bool {
         false
     }
+
+    async fn close(&self) -> Result<()> {
+        Postgres::close(self).await;
+        Ok(())
+    }
 }
 
 #[async_trait]

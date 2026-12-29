@@ -46,7 +46,7 @@ impl Rows {
     }
 
     pub fn first_or_throw(self) -> Result<Row> {
-        self.first().ok_or_else(|| Error::new("NoResultError", "no result"))
+        self.first().ok_or_else(|| Error::new("NoResultError", "no result").with_name("Error"))
     }
 
     pub fn collect<T: FromRow>(self) -> Result<Vec<T>> {
@@ -86,4 +86,5 @@ pub trait Database: Connection {
     async fn begin(&self) -> Result<Box<dyn Transaction>>;
     async fn dedicated(&self) -> Result<Box<dyn Connection>>;
     fn is_transaction(&self) -> bool;
+    async fn close(&self) -> Result<()>;
 }

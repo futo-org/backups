@@ -1,4 +1,5 @@
-use component::Model;
+use component::{Error, FromJs, Model, Result, ToJs};
+use js_compat::JsValue;
 
 #[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]
 pub enum CookieName {
@@ -114,6 +115,38 @@ pub enum DatabaseLock {
     BillingNotices = 1984,
     StorageOfferEmails = 1985,
     AccountDeletion = 2026,
+}
+
+impl DatabaseLock {
+    pub const ALL: [Self; 9] = [
+        Self::Migrations,
+        Self::BillingJobs,
+        Self::UserBilling,
+        Self::BillingSubscriptionSync,
+        Self::BillingStatementSync,
+        Self::BackupOverdue,
+        Self::BillingNotices,
+        Self::StorageOfferEmails,
+        Self::AccountDeletion,
+    ];
+
+    pub fn id(self) -> i32 {
+        self as i32
+    }
+}
+
+impl ToJs for DatabaseLock {
+    fn to_js(&self) -> JsValue {
+        self.id().into()
+    }
+}
+
+impl FromJs for DatabaseLock {
+    fn from_js(value: JsValue) -> Result<Self> {
+        let id = value.as_f64();
+        let lock = Self::ALL.into_iter().find(|lock| id == Some(f64::from(lock.id())));
+        lock.ok_or_else(|| Error::type_error("expected a DatabaseLock"))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Model, PartialEq, Eq, Hash)]

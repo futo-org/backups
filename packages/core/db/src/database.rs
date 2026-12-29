@@ -35,6 +35,10 @@ impl Db {
         self.0.origin()
     }
 
+    pub async fn close(&self) -> Result<()> {
+        self.0.close().await
+    }
+
     pub(crate) fn connection(&self) -> &dyn Connection {
         &*self.0
     }
@@ -164,5 +168,9 @@ impl Database for Shared {
 
     fn is_transaction(&self) -> bool {
         true
+    }
+
+    async fn close(&self) -> Result<()> {
+        Err(Error::plain("calling the destroy method for a Transaction is not supported"))
     }
 }

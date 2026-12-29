@@ -14,7 +14,7 @@ pub use callback::{AsyncIter, BoxFuture, Callback, SyncCallback, Yielder};
 pub use component_macros::{Model, Row, component, js_function};
 pub use ctx::{
     ChildProcess, Clock, Ctx, EnvSource, Fields, HttpClient, HttpRequest, HttpResponse, Interval, Level, LogSink,
-    MetricKind, Metrics, Os, ProcessCommand, ProcessEvent, Processes, Random, Stdio, Tasks,
+    MetricKind, Metrics, OpenResponse, Os, ProcessCommand, ProcessEvent, Processes, Random, Stdio, Tasks,
 };
 pub use error::{Error, ForeignRef, HttpBody, Result};
 pub use handle::Handle;

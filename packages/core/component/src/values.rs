@@ -6,7 +6,7 @@ use js_compat::{JsObject, JsValue, Origin};
 use crate::model::{tagged, untag};
 use crate::{Error, FromJs, Result, ToJs};
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Maybe<T> {
     #[default]
     Absent,

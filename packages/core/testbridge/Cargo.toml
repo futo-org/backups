@@ -21,6 +21,7 @@ component = { workspace = true, features = ["bridge"] }
 db.workspace = true
 futures.workspace = true
 getrandom = "0.3"
+host.workspace = true
 js-compat = { workspace = true, features = ["bridge"] }
 napi = { version = "3", default-features = false, features = ["napi9"] }
 napi-derive = "3"

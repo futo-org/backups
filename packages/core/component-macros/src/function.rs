@@ -16,7 +16,7 @@ pub fn expand(mut function: ItemFn) -> Result<TokenStream> {
     let visibility = &function.vis;
     let js_name = options.name.clone().unwrap_or_else(|| Case::Camel.apply(&plain(name)));
     let invoke = bridged.invoker(&js_name, &quote!(let _ = instance;), &quote!(super::#name));
-    let (is_async, observable) = (bridged.is_async, options.observable);
+    let (is_async, observable, arity) = (bridged.is_async, options.observable, bridged.arity());
     Ok(quote! {
         #function
 
@@ -31,6 +31,7 @@ pub fn expand(mut function: ItemFn) -> Result<TokenStream> {
                 is_static: true,
                 is_async: #is_async,
                 observable: #observable,
+                arity: #arity,
                 invoke: #invoke,
             };
         }

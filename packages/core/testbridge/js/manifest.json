@@ -5,6 +5,7 @@
       "integration": "test/jest-integration.json",
       "sql": { "config": "package.json", "specs": "tests/sql" },
       "services": { "config": "package.json", "specs": "tests/services" },
+      "postgres": { "config": "package.json", "specs": "tests/postgres" },
       "base": { "config": "package.json", "specs": "../yucca-api/tests/bridge" }
     },
     "errors": ["src/utils/exceptions.ts", "src/repositories/billingProvider.repository.ts", "zod"],
@@ -15,9 +16,20 @@
       "src/env.worker.ts": "workerEnv"
     },
     "redirects": {
+      "src/repositories/backupNotification.repository.ts": "BackupNotificationRepository",
       "src/repositories/connection.repository.ts": "ConnectionRepository",
+      "src/repositories/connectionMetrics.repository.ts": "ConnectionMetricsRepository",
+      "src/repositories/database.repository.ts": "DatabaseRepository",
+      "src/repositories/meter.repository.ts": "MeterRepository",
       "src/repositories/repository.repository.ts": "RepositoryRepository",
+      "src/repositories/repositoryMetrics.repository.ts": "RepositoryMetricsRepository",
+      "src/repositories/repositoryMetricsHistory.repository.ts": "RepositoryMetricsHistoryRepository",
+      "src/repositories/repositorySchedule.repository.ts": "RepositoryScheduleRepository",
+      "src/repositories/rgw.repository.ts": "RgwRepository",
+      "src/repositories/rgwFleet.repository.ts": "RgwFleetRepository",
       "src/repositories/session.repository.ts": "SessionRepository",
+      "src/repositories/supportLogSession.repository.ts": "SupportLogSessionRepository",
+      "src/repositories/topology.repository.ts": ["TopologyRepository", "topology"],
       "src/services/api/connection.service.ts": "ConnectionService",
       "src/services/api/session.service.ts": "SessionService",
       "src/utils/apiToken.ts": "apiToken",

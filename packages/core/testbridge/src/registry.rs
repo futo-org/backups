@@ -18,9 +18,20 @@ macro_rules! modules {
 }
 
 components! {
+    yucca_api::repositories::backup_notification::BackupNotificationRepository,
     yucca_api::repositories::connection::ConnectionRepository,
+    yucca_api::repositories::connection_metrics::ConnectionMetricsRepository,
+    yucca_api::repositories::database::DatabaseRepository,
+    yucca_api::repositories::meter::MeterRepository,
     yucca_api::repositories::repository::RepositoryRepository,
+    yucca_api::repositories::repository_metrics::RepositoryMetricsRepository,
+    yucca_api::repositories::repository_metrics_history::RepositoryMetricsHistoryRepository,
+    yucca_api::repositories::repository_schedule::RepositoryScheduleRepository,
+    yucca_api::repositories::rgw::RgwRepository,
+    yucca_api::repositories::rgw_fleet::RgwFleetRepository,
     yucca_api::repositories::session::SessionRepository,
+    yucca_api::repositories::support_log_session::SupportLogSessionRepository,
+    yucca_api::repositories::topology::TopologyRepository,
     yucca_api::services::api::connection::ConnectionService,
     yucca_api::services::api::session::SessionService,
 }
@@ -67,6 +78,7 @@ modules! {
     ],
     "subRemap" => yucca_api::utils::sub_remap => [parse_sub_mappings, reverse_sub_mappings, plan_sub_remap],
     "svix" => yucca_api::utils::svix => [verify_svix_signature],
+    "topology" => yucca_api::repositories::topology => [parse_topology],
     "usageMath" => yucca_api::utils::usage_math => [
         to_terabyte_months, price_per_megabyte_month, day_megabyte_months,
         amount_for_megabyte_months, to_utc_day, to_usage_record, format_utc_day, start_of_utc_day, add_utc_days,

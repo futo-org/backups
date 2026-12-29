@@ -15,7 +15,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use component::{Error, HttpClient, HttpRequest, HttpResponse, Result};
+use bytes::Bytes;
+use component::{Error, HttpClient, HttpRequest, HttpResponse, OpenResponse, Result};
 use js_compat::urls::JsUrl;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
@@ -72,7 +73,7 @@ impl NativeHttp {
         Self { pool: Pool::default(), tls: tls::connector(certificates) }
     }
 
-    async fn fetch(&self, mut fetch: Fetch, follows: bool) -> Result<HttpResponse> {
+    async fn fetch(&self, mut fetch: Fetch, follows: bool) -> Result<OpenResponse> {
         let (mut redirects, mut returned, mut is_retried) = (0, None, false);
         loop {
             let (head, answer) = self.dispatch(&fetch, std::mem::take(&mut returned)).await.map_err(failed)?;
@@ -80,13 +81,15 @@ impl NativeHttp {
                 return Err(failed(Error::plain("")));
             }
             if head.status == 421 && !is_retried {
-                (returned, is_retried) = (self.abandon(&fetch, answer), true);
+                (returned, is_retried) = (self.pool.abandon(&fetch.url.origin(), answer), true);
                 continue;
             }
             if !(follows && matches!(head.status, 301 | 302 | 303 | 307 | 308)) {
-                return self.respond(&fetch, head, answer).await;
+                return self.respond(&fetch, head, answer);
             }
-            let Some(location) = header(&head, "location") else { return self.cut(&fetch, head, answer) };
+            let Some(location) = header(&head, "location") else {
+                return self.cut(&fetch, head, answer).map(Into::into);
+            };
             let target = target_of(&fetch.url, &location).map_err(failed)?;
             if redirects == MAX_REDIRECTS {
                 return Err(failed(Error::plain("redirect count exceeded")));
@@ -94,7 +97,7 @@ impl NativeHttp {
             if has_credentials(&target) {
                 return Err(failed(Error::plain("cross origin not allowed for request mode \"cors\"")));
             }
-            returned = self.abandon(&fetch, answer);
+            returned = self.pool.abandon(&fetch.url.origin(), answer);
             fetch.redirect(head.status, target);
             (redirects, is_retried) = (redirects + 1, false);
         }
@@ -189,35 +192,14 @@ impl NativeHttp {
         Ok(Free::Http1(self.pool.next_id(), Connection::new(stream, info)))
     }
 
-    async fn respond(&self, fetch: &Fetch, head: Head, answer: Answer) -> Result<HttpResponse> {
+    fn respond(&self, fetch: &Fetch, head: Head, answer: Answer) -> Result<OpenResponse> {
+        let unread = Unread { pool: self.pool.clone(), origin: fetch.url.origin(), answer: Some(answer) };
         if fetch.method == "HEAD" || matches!(head.status, 204 | 205 | 304) {
-            self.give_back(self.abandon(fetch, answer));
-            return Ok(response(fetch, head, Vec::new()));
+            return Ok(response(fetch, head, Vec::new()).into());
         }
         let decoders = Decoders::of(header(&head, "content-encoding").as_deref()).map_err(failed)?;
-        let body = match self.body(fetch, answer).await {
-            Ok(body) if decoders.is_empty() => body,
-            Ok(body) => decoders.decode(body, true).map_err(terminated)?,
-            Err(Broken { received, cause }) => {
-                return Err(terminated(decoders.decode(received, false).err().unwrap_or(cause)));
-            }
-        };
-        Ok(response(fetch, head, body))
-    }
-
-    async fn body(&self, fetch: &Fetch, answer: Answer) -> Result<Vec<u8>, Broken> {
-        match answer {
-            Answer::Http1 { id, exchange } => {
-                let (body, kept) = exchange.body().await?;
-                self.give_back(kept.map(|kept| (fetch.url.origin(), id, kept)));
-                Ok(body)
-            }
-            Answer::Http2(mut incoming) => {
-                let body = incoming.body().await;
-                self.pool.rest(&fetch.url.origin(), incoming.session());
-                body
-            }
-        }
+        let HttpResponse { status, status_text, url, headers, .. } = response(fetch, head, Vec::new());
+        Ok(OpenResponse { status, status_text, url, headers, body: Box::pin(unread.read(decoders)) })
     }
 
     /// A redirect without a location: fetch gives it back after it dropped the connection.
@@ -225,19 +207,67 @@ impl NativeHttp {
         let decoders = Decoders::of(header(&head, "content-encoding").as_deref()).map_err(failed)?;
         let Answer::Http1 { id, exchange } = answer else { return Err(terminated(abandoned())) };
         let (body, kept) = exchange.arrived().ok_or_else(|| terminated(abandoned()))?;
-        self.give_back(kept.map(|kept| (fetch.url.origin(), id, kept)));
+        self.pool.give_back(kept.map(|kept| (fetch.url.origin(), id, kept)));
         Ok(response(fetch, head, decoders.decode(body, true).map_err(terminated)?))
     }
+}
 
-    /// Drops the answer, and its connection unless nothing more was to come.
-    fn abandon(&self, fetch: &Fetch, answer: Answer) -> Returned {
+/// A body nobody has asked for yet. Dropping it drops its connection, unless nothing more was to come.
+struct Unread {
+    pool: Pool,
+    origin: String,
+    answer: Option<Answer>,
+}
+
+impl Unread {
+    async fn read(mut self, decoders: Decoders) -> Result<Bytes> {
+        let received = match self.answer.take() {
+            Some(answer) => self.pool.receive(&self.origin, answer).await,
+            None => Ok(Vec::new()),
+        };
+        let body = match received {
+            Ok(body) if decoders.is_empty() => body,
+            Ok(body) => decoders.decode(body, true).map_err(terminated)?,
+            Err(Broken { received, cause }) => {
+                return Err(terminated(decoders.decode(received, false).err().unwrap_or(cause)));
+            }
+        };
+        Ok(body.into())
+    }
+}
+
+impl Drop for Unread {
+    fn drop(&mut self) {
+        if let Some(answer) = self.answer.take() {
+            self.pool.give_back(self.pool.abandon(&self.origin, answer));
+        }
+    }
+}
+
+impl Pool {
+    async fn receive(&self, origin: &str, answer: Answer) -> Result<Vec<u8>, Broken> {
+        match answer {
+            Answer::Http1 { id, exchange } => {
+                let (body, kept) = exchange.body().await?;
+                self.give_back(kept.map(|kept| (origin.to_owned(), id, kept)));
+                Ok(body)
+            }
+            Answer::Http2(mut incoming) => {
+                let body = incoming.body().await;
+                self.rest(origin, incoming.session());
+                body
+            }
+        }
+    }
+
+    fn abandon(&self, origin: &str, answer: Answer) -> Returned {
         match answer {
             Answer::Http1 { id, exchange } => {
                 let (_, kept) = exchange.arrived()?;
-                Some((fetch.url.origin(), id, kept?))
+                Some((origin.to_owned(), id, kept?))
             }
             Answer::Http2(incoming) => {
-                self.pool.rest(&fetch.url.origin(), incoming.session());
+                self.rest(origin, incoming.session());
                 None
             }
         }
@@ -245,7 +275,7 @@ impl NativeHttp {
 
     fn give_back(&self, returned: Returned) {
         if let Some((origin, id, kept)) = returned {
-            self.pool.keep(&origin, id, kept);
+            self.keep(&origin, id, kept);
         }
     }
 }
@@ -305,9 +335,15 @@ fn response(fetch: &Fetch, head: Head, body: Vec<u8>) -> HttpResponse {
 #[async_trait]
 impl HttpClient for NativeHttp {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse> {
+        HttpClient::open(self, request).await?.read().await
+    }
+
+    async fn open(&self, request: HttpRequest) -> Result<OpenResponse> {
         let fetch = Fetch::new(&request)?;
         let signal = request.signal.unwrap_or_default();
         signal.throw_if_aborted()?;
-        signal.race(self.fetch(fetch, request.follow_redirects)).await
+        let opened = signal.race(self.fetch(fetch, request.follow_redirects)).await?;
+        let OpenResponse { body, .. } = opened;
+        Ok(OpenResponse { body: Box::pin(async move { signal.race(body).await }), ..opened })
     }
 }

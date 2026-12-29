@@ -1,11 +1,12 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use component::{
     AbortSignal, BoxFuture, Clock, Ctx, EnvSource, Error, Fields, FromJs, HttpClient, HttpRequest, HttpResponse,
-    Interval, Level, LogSink, MetricKind, Metrics, Os, Random, Result, Tasks, ToJs,
+    Interval, Level, LogSink, MetricKind, Metrics, OpenResponse, Os, Random, Result, Tasks, ToJs,
 };
+use host::NativeHttp;
 use js_compat::{JsDate, JsObject, JsValue};
 use tokio::sync::mpsc;
 
@@ -95,13 +96,24 @@ impl EnvSource for JsEnv {
     }
 }
 
+/// Set by a spec that compares the HTTP client of production with `fetch`.
+const NATIVE_HTTP: &str = "TESTBRIDGE_NATIVE_HTTP";
+
 struct JsHttp;
 
 #[async_trait]
 impl HttpClient for JsHttp {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse> {
+        self.open(request).await?.read().await
+    }
+
+    async fn open(&self, request: HttpRequest) -> Result<OpenResponse> {
+        static NATIVE: LazyLock<NativeHttp> = LazyLock::new(NativeHttp::new);
+        if JsEnv.get(NATIVE_HTTP).as_str().is_some() {
+            return NATIVE.open(request).await;
+        }
         let pending = World::current().request("fetch", &fetch_payload(&request));
-        read_response(pending.await?)
+        read_response(&pending.await?)
     }
 }
 
@@ -124,16 +136,21 @@ fn fetch_payload(request: &HttpRequest) -> JsValue {
     JsObject::new().with("url", request.url.as_str()).with("init", init).into()
 }
 
-fn read_response(response: JsValue) -> Result<HttpResponse> {
+fn read_response(response: &JsValue) -> Result<OpenResponse> {
     let text = |name: &str| response.get(name).and_then(JsValue::as_str).unwrap_or_default().to_owned();
     let headers = response.get("headers").cloned().unwrap_or(JsValue::Array(vec![].into()));
     let status = response.get("status").and_then(JsValue::as_f64);
-    Ok(HttpResponse {
+    let reference = response.get("reference").cloned().unwrap_or_default();
+    let body = async move {
+        let pending = World::current().request("fetch.body", &reference);
+        FromJs::from_js(pending.await?)
+    };
+    Ok(OpenResponse {
         status: status.ok_or_else(|| Error::type_error("fetch resolved without a status"))? as u16,
         status_text: text("statusText"),
         url: text("url"),
         headers: Vec::from_js(headers)?,
-        body: FromJs::from_js(response.get("body").cloned().unwrap_or_default())?,
+        body: Box::pin(body),
     })
 }
 

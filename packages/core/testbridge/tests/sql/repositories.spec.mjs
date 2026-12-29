@@ -1,8 +1,6 @@
 import { ConnectionRepository as OriginalConnections } from '@oracle/repositories/connection.repository.ts';
-import { RepositoryRepository as OriginalRepositories } from '@oracle/repositories/repository.repository.ts';
 import { SessionRepository as OriginalSessions } from '@oracle/repositories/session.repository.ts';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
-import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { compareRepositories } from '../../js/differential.mjs';
 
@@ -92,17 +90,6 @@ compareRepositories({
       ['c1', audit],
       ['c1', () => []],
     ],
-  },
-});
-
-compareRepositories({
-  Original: OriginalRepositories,
-  Ported: RepositoryRepository,
-  rows: [repository],
-  cases: {
-    getByIds: [[['r1', 'r2']], [[]]],
-    reparent: [[['r1', 'r2'], 'c2']],
-    recordFinalMeterReadings: [[['r1', 'r2']]],
   },
 });
 

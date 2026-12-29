@@ -128,7 +128,7 @@ const performFetch = async ({ url, init }) => {
     statusText: response.statusText ?? '',
     url: response.url ?? '',
     headers: [...(response.headers ?? [])],
-    body: await readBody(response),
+    reference: refOf(response),
   };
 };
 
@@ -321,6 +321,7 @@ const operations = {
   },
   env: (_, name) => JSON.stringify(encodeDeep(readEnvironment(JSON.parse(name)))),
   fetch: (id, payload) => settleWith(id, () => performFetch(decode(JSON.parse(payload)))),
+  'fetch.body': (id, reference) => settleWith(id, () => readBody(deref(JSON.parse(reference)))),
   log: (_, payload) => {
     writeLog(...decode(JSON.parse(payload)));
   },
@@ -453,10 +454,17 @@ const invoke = (owner, index, member, reference, parameters) => {
   return member.observable ? toObservable(run) : run();
 };
 
-const defineMember = (target, owner, index, member, referenceOf) => {
+const overloadFor = (members, index, count) => {
+  const matching = members.findIndex(({ name, arity }) => name === members[index].name && arity === count);
+  return matching === -1 ? index : matching;
+};
+
+const defineMember = (target, owner, index, members, referenceOf) => {
+  const member = members[index];
   const run = {
     [member.name](...parameters) {
-      return invoke(owner, index, member, referenceOf(this), parameters);
+      const overload = overloadFor(members, index, parameters.length);
+      return invoke(owner, overload, members[overload], referenceOf(this), parameters);
     },
   }[member.name];
   pristine.add(run);
@@ -483,7 +491,7 @@ const componentClass = (name) => {
     }[name];
     for (const [index, member] of members.entries()) {
       const target = member.static ? Class : Class.prototype;
-      defineMember(target, name, index, member, member.static ? () => 0 : (instance) => refOf(instance));
+      defineMember(target, name, index, members, member.static ? () => 0 : (instance) => refOf(instance));
     }
     classes.set(name, Class);
   }
@@ -538,6 +546,6 @@ export const moduleFunction = (moduleName, functionName) => {
   const members = tables.modules[moduleName];
   const index = members.findIndex(({ name }) => name === functionName);
   const holder = {};
-  defineMember(holder, moduleName, index, members[index], () => 0);
+  defineMember(holder, moduleName, index, members, () => 0);
   return holder[functionName];
 };

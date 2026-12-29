@@ -155,6 +155,7 @@ pub struct Member {
     pub is_static: bool,
     pub is_async: bool,
     pub observable: bool,
+    pub arity: usize,
     pub invoke: fn(Option<&dyn Any>, Vec<JsValue>) -> Reply,
 }
 

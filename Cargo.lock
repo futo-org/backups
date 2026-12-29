@@ -2207,6 +2207,7 @@ dependencies = [
  "db",
  "futures",
  "getrandom 0.3.4",
+ "host",
  "js-compat",
  "napi",
  "napi-build",

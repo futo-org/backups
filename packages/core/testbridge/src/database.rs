@@ -1,19 +1,24 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use component::bridge::missing_property;
+use component::bridge::{Outgoing, Target, call_async, missing_property};
 use component::model::tagged;
 use component::{Error, ForeignRef, Result};
-use db::{Connection, Database, Db, Row, Rows, SqlParam, Transaction};
+use db::{Connection, Database, Db, Postgres, PostgresOptions, Row, Rows, SqlParam, Transaction};
 use js_compat::{JsObject, JsValue};
+use yucca_api::utils::database::postgres_options;
 
-use crate::seams::host_if_present;
+use crate::seams::{ctx, host_if_present};
 use crate::world::World;
 
 pub fn open(value: &JsValue) -> Result<Db> {
     let reference = match value {
         JsValue::Undefined | JsValue::Null => None,
         JsValue::Object(object) => object.origin().reference(),
+        JsValue::String(database) => {
+            let options = PostgresOptions { database: database.clone(), ..postgres_options(&ctx()) };
+            return Ok(Db::new(Postgres::new(options)));
+        }
         _ => return Err(Error::type_error("expected a Kysely instance")),
     };
     Ok(Db::new(JsDatabase { reference }))
@@ -105,6 +110,10 @@ impl Database for JsDatabase {
         self.reference.is_some_and(|reference| {
             World::current().ask("transaction.is", &reference.into()).as_bool().unwrap_or_default()
         })
+    }
+
+    async fn close(&self) -> Result<()> {
+        call_async(Target::Object(self.reference("destroy")?), "destroy", Outgoing::default()).await
     }
 }
 

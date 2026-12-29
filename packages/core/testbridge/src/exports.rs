@@ -193,6 +193,7 @@ fn describe(member: &Member) -> JsValue {
         .with("static", member.is_static)
         .with("async", member.is_async)
         .with("observable", member.observable)
+        .with("arity", member.arity as f64)
         .into()
 }
 

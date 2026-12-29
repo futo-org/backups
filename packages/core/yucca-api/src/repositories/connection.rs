@@ -171,7 +171,7 @@ impl ConnectionRepository {
     }
 }
 
-fn insert_audit_entries(entries: Vec<NewAuditEntry>) -> Result<Sql> {
+pub(crate) fn insert_audit_entries(entries: Vec<NewAuditEntry>) -> Result<Sql> {
     let rows = entries.into_iter().map(|entry| {
         let mut columns = db::Columns::default();
         columns.set("action", entry.action);

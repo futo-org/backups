@@ -39,7 +39,7 @@ pub enum OverdueCause {
     Skipped { skips: f64 },
 }
 
-fn system_zone(ctx: &Ctx) -> Zone {
+pub(crate) fn system_zone(ctx: &Ctx) -> Zone {
     Zone::parse(&ctx.os.time_zone()).unwrap_or_else(Zone::utc)
 }
 
