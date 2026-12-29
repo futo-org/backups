@@ -27,14 +27,20 @@ const START_TIMEOUT_MS = 30_000;
 const FOREIGN = /^(NODE_|JEST_|TESTBRIDGE_|CLAUDE|npm_|INIT_CWD$)/;
 const NOWHERE = 'http://127.0.0.1:1';
 
-/** Both roles that serve HTTP describe themselves in files beside the package, so each process gets its own packages. */
-export const createPackage = () => {
+/**
+ * Both roles that serve HTTP describe themselves in files beside the package, so each process gets its own packages.
+ * `files` are the contents of more files, or of others than the original's.
+ */
+export const createPackage = (files = {}) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'roles-'));
   for (const name of ['yucca-api', 'yucca-api-client', 'admin-web']) {
     fs.mkdirSync(path.join(root, name));
   }
   const directory = path.join(root, 'yucca-api');
   fs.copyFileSync(path.join(oracle, 'packages/yucca-api/topology.dev.json'), path.join(directory, 'topology.dev.json'));
+  for (const [file, content] of Object.entries(files)) {
+    fs.writeFileSync(path.join(directory, file), content);
+  }
   const read = (file) => {
     const location = path.resolve(directory, file);
     return fs.existsSync(location) ? fs.readFileSync(location, 'utf8') : undefined;
@@ -57,12 +63,23 @@ const environment = (overrides) => {
   return Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined));
 };
 
-export const spawnRole = (side, name, { args = [], env = {}, directory, imports = [] }) => {
-  const [program, own] =
-    side === 'rust'
-      ? [process.env.TESTBRIDGE_ROLES, [name]]
-      : [process.execPath, [...imports.flatMap((file) => ['--import', file]), path.join(dist, ENTRIES[name])]];
-  const child = spawn(program, [...own, ...args], { cwd: directory, env: environment(env) });
+const programOf = (side, name, isStaged) => {
+  if (side === 'rust') {
+    const program = process.env.TESTBRIDGE_ROLES;
+    return [isStaged ? path.join(path.dirname(program), 'examples/staged') : program, name];
+  }
+  const preload = isStaged ? ['--import', path.join(import.meta.dirname, 'stage.mjs')] : [];
+  return [process.execPath, ...preload, path.join(dist, ENTRIES[name])];
+};
+
+/**
+ * `hosts` maps origins to those of a test, and `clock` stops the time at one until `setClock` sets another. Without
+ * them, the program is the one that is deployed.
+ */
+export const spawnRole = (side, name, { args = [], env = {}, directory, hosts, clock }) => {
+  const stage = { STAGE_HOSTS: hosts && JSON.stringify(hosts), STAGE_CLOCK: clock && String(clock) };
+  const [program, ...own] = programOf(side, name, Boolean(hosts ?? clock));
+  const child = spawn(program, [...own, ...args], { cwd: directory, env: environment({ ...env, ...stage }) });
   const output = { stdout: '', stderr: '' };
   for (const stream of ['stdout', 'stderr']) {
     child[stream].setEncoding('utf8').on('data', (text) => (output[stream] += text));
@@ -113,7 +130,8 @@ export const startRole = async (side, role, { env = {}, ...options }) => {
     child.kill(signal);
     return finished;
   };
-  return { side, port, origin: `http://127.0.0.1:${port}`, child, output, stop };
+  const setClock = (time) => child.stdin.write(`${time}\n`);
+  return { side, port, origin: `http://127.0.0.1:${port}`, child, output, stop, setClock };
 };
 
 const FAILED_QUERY = /^Query failed: \{\n[^]*?^\}$/gm;

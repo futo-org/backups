@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Correspondence, byFixedText } from './correspondence.mjs';
 import { dumpTables, makeRepeatable, openDatabase } from './postgres.mjs';
 import { SIDES, comparableOutput, createPackage, startRole } from './roles.mjs';
-import { startIdentityProvider, startMailbox } from './servers.mjs';
+import { startIdentityProvider, startMailbox, startRecorder } from './servers.mjs';
 
 const SETTLE_MS = 10;
 const SETTLED_ROUNDS = 5;
@@ -71,7 +71,7 @@ const describeResponse = (response) =>
     isText(response.body) ? response.body.toString() : response.body.toString('base64'),
   ].join('\n');
 
-const describeOutgoing = ({ line, headers, body }) =>
+export const describeOutgoing = ({ line, headers, body }) =>
   [line, ...headers.filter((header) => !/^content-length:/i.test(header)), '', body].join('\n');
 
 const describeLogs = (text) =>
@@ -89,7 +89,8 @@ const tablesOf = async (db) => {
  * The same role in both versions, each with its own database, identity provider and mail service. `compare(request)`
  * sends a request to both and compares the answers, the tables, the requests the role sent, the mails and the logs.
  * `except` names the effects that a difference listed in `docs/rust-core.md` changes: requests, logs, errors or rows.
- * A request is an object, or a function of the side (0 and 1) when it carries a value that only that side knows.
+ * `services` maps the origins of other services to what answers for them, as in `startRecorder`, and `clock` stops the
+ * time. A request is an object, or a function of the side (0 and 1) when it carries a value that only that side knows.
  */
 export const openTwins = async (role, options) => {
   const cleanups = [];
@@ -106,7 +107,7 @@ export const openTwins = async (role, options) => {
   }
 };
 
-const openBoth = async (role, { env = {}, seed = async () => {} } = {}, cleanups) => {
+const openBoth = async (role, { env = {}, seed = async () => {}, services = {}, clock } = {}, cleanups) => {
   const openEach = async (open, close) => {
     const opened = await both(open);
     cleanups.push(() => Promise.all(opened.map((resource) => close(resource))));
@@ -114,7 +115,20 @@ const openBoth = async (role, { env = {}, seed = async () => {} } = {}, cleanups
   };
   const providers = await openEach(startIdentityProvider, (provider) => provider.close());
   const mailboxes = await openEach(startMailbox, (mailbox) => mailbox.close());
-  const packages = await openEach(createPackage, (directory) => directory.remove());
+  const recorders = {};
+  for (const [origin, answer] of Object.entries(services)) {
+    recorders[origin] = await openEach(
+      () => startRecorder(answer),
+      (recorder) => recorder.close(),
+    );
+  }
+  const outside = [providers, mailboxes, ...Object.values(recorders)];
+  const hostsOf = (side) =>
+    Object.fromEntries(Object.entries(recorders).map(([origin, recorder]) => [origin, recorder[side].origin]));
+  const packages = await openEach(
+    () => createPackage(),
+    (directory) => directory.remove(),
+  );
   const databases = await openEach(
     () => openDatabase(),
     (database) => database.drop(),
@@ -127,6 +141,8 @@ const openBoth = async (role, { env = {}, seed = async () => {} } = {}, cleanups
   const start = (side) =>
     startRole(SIDES[side], role, {
       directory: packages[side].directory,
+      hosts: Object.keys(services).length > 0 ? hostsOf(side) : undefined,
+      clock,
       env: {
         POSTGRES_DATABASE: databases[side].name,
         OIDC_ISSUER: providers[side].origin,
@@ -140,6 +156,7 @@ const openBoth = async (role, { env = {}, seed = async () => {} } = {}, cleanups
   const values = new Correspondence({
     'identity provider': providers.map(hostOf),
     'mail service': mailboxes.map(hostOf),
+    ...Object.fromEntries(Object.entries(recorders).map(([origin, pair]) => [origin, pair.map(hostOf)])),
     application: roles.map(({ port }) => `:${port}`),
     database: databases.map(({ name }) => name),
   });
@@ -148,7 +165,10 @@ const openBoth = async (role, { env = {}, seed = async () => {} } = {}, cleanups
   const settle = async () => {
     const size = () =>
       roles.map(({ output }) => output.stdout.length + output.stderr.length).join() +
-      [...providers, ...mailboxes].map(({ requests }) => requests.length).join();
+      outside
+        .flat()
+        .map(({ requests }) => requests.length)
+        .join();
     for (let [last, same] = [size(), 0]; same < SETTLED_ROUNDS; same = size() === last ? same + 1 : 0) {
       last = size();
       await sleep(SETTLE_MS);
@@ -161,7 +181,7 @@ const openBoth = async (role, { env = {}, seed = async () => {} } = {}, cleanups
   };
   const effectsOf = async (side) => {
     const dump = await dumpTables(databases[side].db, tables);
-    const outgoing = [...providers[side].take(), ...mailboxes[side].take()].map((request) => describeOutgoing(request));
+    const outgoing = outside.flatMap((pair) => pair[side].take()).map((request) => describeOutgoing(request));
     return {
       requests: byFixedText(outgoing),
       logs: describeLogs(takeOutput(side, 'stdout')),
@@ -186,7 +206,7 @@ const openBoth = async (role, { env = {}, seed = async () => {} } = {}, cleanups
 
   await settle();
   roles.forEach((_, side) => ['stdout', 'stderr'].forEach((stream) => takeOutput(side, stream)));
-  for (const recorder of [...providers, ...mailboxes]) {
+  for (const recorder of outside.flat()) {
     recorder.take();
   }
 
@@ -198,5 +218,5 @@ const openBoth = async (role, { env = {}, seed = async () => {} } = {}, cleanups
     const [{ status, body }] = responses;
     return { ...effects, status: Number.parseInt(status), responses, body: body.toString() };
   };
-  return { compare, expectSameEffects, databases, providers, mailboxes, roles };
+  return { compare, expectSameEffects, databases, providers, mailboxes, recorders, roles };
 };
