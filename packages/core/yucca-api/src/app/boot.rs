@@ -3,14 +3,14 @@ use std::future::pending;
 use std::io::{self, ErrorKind};
 use std::sync::Arc;
 
-use backups_shared::email::EmailEnv;
 use component::{CronReporter, Ctx, EnvSource, Error, Level, LogSink, Metrics, Result};
-use http_server::server::{App, Unguarded};
+use http_server::server::App;
 use js_compat::{JsObject, number_to_string};
 use telemetry::{MetricRegistry, NestLogger, OtelEnv, Output, StartError, StdOutput, Telemetry, inspect_error};
 
 use super::admin::AdminProviders;
 use super::api::ApiProviders;
+use super::pipeline::NoRoutes;
 use super::worker::WorkerProviders;
 use super::{Access, MappedController, PREFIX, Providers, application, take_operations};
 use crate::env::{AdminEnv, ApiEnv, Env, NodeEnv, ParsedEnv, Role, WorkerEnv};
@@ -89,7 +89,6 @@ impl Boot {
         let Machine { env, ctx } = machine;
         let telemetry = Telemetry::start(&*env).map_err(start_error)?;
         let settings = ParsedEnv::load(role, env.clone())?;
-        EmailEnv::from_source(&*env)?;
         let console = Arc::new(NestLogger::new(&*env, Arc::new(StdOutput)));
         let ctx = Ctx { env: Arc::new(settings), ..ctx(telemetry.logger(), telemetry.metrics()) };
         Ok(Self { ctx, telemetry, console })
@@ -152,7 +151,8 @@ impl Boot {
         worker.on_application_bootstrap().await?;
         let port = WorkerEnv::new(&self.ctx).yucca_metrics_worker_port();
         // The middleware of the telemetry module makes Express decode every path, which the prefix does for the others.
-        self.listen(App::<()>::new(Vec::new(), Unguarded).prefix(""), port).await
+        let app = App::new(Vec::new(), NoRoutes { console: self.console.clone() }).prefix("");
+        self.listen(app, port).await
     }
 
     async fn listen<T: Send + Sync + 'static>(self, app: App<T>, port: f64) -> Result<Infallible, Failure> {

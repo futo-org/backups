@@ -88,6 +88,16 @@ for (const target of [
   cases.push(['GET', target], ['HEAD', target]);
 }
 cases.push(['POST', '/doc'], ['POST', css], ['OPTIONS', css], ['DELETE', '/api/spec.yaml'], ['HEAD', css]);
+const documented = [
+  '/doc',
+  '/DOC/',
+  '/doc//',
+  '/doc/index.html/',
+  '/doc/LICENSE',
+  '/doc/doc/swagger-ui-init.js',
+  '/api/spec.json',
+];
+cases.push(...documented.map((path) => ['OPTIONS', path]));
 for (const headers of [
   [`If-None-Match: ${etag}`],
   [`If-None-Match: ${etag.slice(2)}`],

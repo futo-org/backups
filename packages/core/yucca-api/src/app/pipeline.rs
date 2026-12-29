@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use component::{BoxFuture, Ctx, Error, Result};
+use component::{BoxFuture, Ctx, Error, Level, Result};
 use futures::StreamExt;
 use http::{HeaderMap, HeaderName, Method};
 use http_server::server::{
@@ -18,6 +18,8 @@ const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 const SDK_VERSION: HeaderName = HeaderName::from_static("x-sdk-version");
 const HOST_APP: HeaderName = HeaderName::from_static("x-host-app");
 const HOST_VERSION: HeaderName = HeaderName::from_static("x-host-version");
+const MISLABELLED: &str =
+    "Content-Type doesn't match Reply body, you might need a custom ExceptionFilter for non-JSON responses";
 
 pub struct RolePipeline<P> {
     ctx: Ctx,
@@ -113,13 +115,31 @@ impl<P: Providers> Pipeline<Access> for RolePipeline<P> {
                 filter.log_rejection(failure.error, request, route);
             });
         }
-        report_unexpected(&self.console, failure.error);
+        report(&self.console, failure);
+    }
+}
+
+/// A role without routes still says what it could not read.
+pub struct NoRoutes {
+    pub console: Arc<NestLogger>,
+}
+
+impl Pipeline<()> for NoRoutes {
+    fn failed(&self, failure: &Failure<'_, ()>) {
+        report(&self.console, failure);
+    }
+}
+
+fn report<T>(console: &NestLogger, failure: &Failure<'_, T>) {
+    if failure.is_mislabelled {
+        console.write(Level::Warn, Some("ExpressAdapter"), MISLABELLED);
+    }
+    if is_unexpected(failure.error) {
+        console.exception(Some("ExceptionsHandler"), &failure.error.clone().without_http());
     }
 }
 
 /// `BaseExceptionFilter` prints everything that is not an exception of Nest.
-pub fn report_unexpected(console: &NestLogger, error: &Error) {
-    if error.http_body().is_none() || error.is_instance_of(FOREIGN_HTTP_ERROR) {
-        console.exception(Some("ExceptionsHandler"), &error.clone().without_http());
-    }
+fn is_unexpected(error: &Error) -> bool {
+    error.http_body().is_none() || error.is_instance_of(FOREIGN_HTTP_ERROR)
 }

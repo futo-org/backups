@@ -5,7 +5,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 use component::Error;
 use futures::FutureExt;
-use http::header::{CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderName, X_CONTENT_TYPE_OPTIONS};
+use http::header::{ALLOW, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderName, X_CONTENT_TYPE_OPTIONS};
 use http::request::Parts;
 use http::{Extensions, HeaderValue, Method, StatusCode};
 use hyper::body::Incoming;
@@ -13,10 +13,11 @@ use js_compat::JsObject;
 use js_compat::querystring::parse_query;
 use js_compat::uri::encode_url;
 use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
 
 use super::body::{BodyError, ParsedBody, discard, parse_body};
 use super::head::{Head, HeaderList, ResponseHead};
-use super::reply::{Body, Conditions, empty, full, send, send_error, send_reply};
+use super::reply::{Body, Conditions, empty, full, is_mislabelled, send, send_error, send_reply};
 use super::request::Request;
 use super::route::{Failure, Next, Pipeline, Route, Stage};
 use super::router::{PathPattern, UndecodableSegment, below, check_escapes, find};
@@ -60,12 +61,12 @@ pub(super) struct Call {
 }
 
 impl Call {
-    pub fn new(parts: Parts, peer: IpAddr, is_persistent: bool) -> Self {
+    pub fn new(parts: Parts, peer: IpAddr, is_persistent: bool, closed: CancellationToken) -> Self {
         let target = parts.uri.to_string();
         Self {
             path: parts.uri.path().to_owned(),
             query: latin1(parts.uri.query().unwrap_or_default().as_bytes()).into_owned(),
-            conditions: Conditions { method: parts.method, target, headers: Arc::new(parts.headers) },
+            conditions: Conditions { method: parts.method, target, headers: Arc::new(parts.headers), closed },
             peer,
             is_persistent,
         }
@@ -118,6 +119,17 @@ fn not_found_page(call: &Call) -> Answer {
     head.headers.set(CONTENT_LENGTH, HeaderValue::from(page.len()));
     let body = if call.conditions.method == Method::HEAD { empty() } else { full(page.into()) };
     (head, body)
+}
+
+/// What Express itself answers to `OPTIONS` when only its own routes match.
+fn allowed_methods() -> Answer {
+    const ALLOWED: &str = "GET, HEAD";
+    let mut head = new_head();
+    head.headers.set_static(ALLOW, ALLOWED);
+    head.headers.set(CONTENT_LENGTH, HeaderValue::from(ALLOWED.len()));
+    head.headers.set_static(CONTENT_TYPE, "text/plain");
+    head.headers.set_static(X_CONTENT_TYPE_OPTIONS, "nosniff");
+    (head, full(Bytes::from_static(ALLOWED.as_bytes())))
 }
 
 impl<T: Send + Sync + 'static> App<T> {
@@ -209,6 +221,7 @@ impl<T: Send + Sync + 'static> App<T> {
             path: &call.path,
             headers: &call.conditions.headers,
             route,
+            is_mislabelled: is_mislabelled(&head.headers, error),
         });
         let body = send_error(&call.conditions, &mut head, error);
         (head, body)
@@ -216,7 +229,11 @@ impl<T: Send + Sync + 'static> App<T> {
 
     fn answer_unknown(&self, call: &Call) -> Answer {
         let error = match self.prefix {
-            Some(prefix) if below(&call.path, prefix).is_none() => return not_found_page(call),
+            Some(prefix) if below(&call.path, prefix).is_none() => {
+                let is_known = call.conditions.method == Method::OPTIONS
+                    && self.assets.iter().any(|asset| asset.pattern.matches(&call.path).is_some());
+                return if is_known { allowed_methods() } else { not_found_page(call) };
+            }
             Some(_) => check_escapes(&call.path).err().map(|segment| undecodable(&segment)),
             None => None,
         };

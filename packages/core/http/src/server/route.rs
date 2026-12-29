@@ -78,6 +78,8 @@ pub struct Failure<'a, T> {
     pub path: &'a str,
     pub headers: &'a HeaderMap,
     pub route: Option<&'a Route<T>>,
+    /// The error is sent as JSON although the handler has announced another type.
+    pub is_mislabelled: bool,
 }
 
 /// The guards, interceptors and exception filter all routes of a role share.

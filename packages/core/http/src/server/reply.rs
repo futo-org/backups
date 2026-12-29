@@ -15,6 +15,7 @@ use hyper::body::Frame;
 use js_compat::uri::encode_url;
 use js_compat::{JsObject, JsValue, Zone, number_to_string, parse_date, stringify_within};
 use sha1::{Digest, Sha1};
+use tokio_util::sync::CancellationToken;
 
 use super::accept::preferred;
 use super::content_type::{self, ContentType};
@@ -59,6 +60,7 @@ pub(super) struct Conditions {
     pub method: Method,
     pub target: String,
     pub headers: Arc<HeaderMap>,
+    pub closed: CancellationToken,
 }
 
 impl Conditions {
@@ -190,10 +192,13 @@ async fn stream_events(conditions: &Conditions, head: &mut Head, events: EventSt
         head.headers.set_static(name, value);
     }
     if conditions.method == Method::HEAD {
+        let events = chunks.for_each(|_| std::future::ready(()));
+        tokio::spawn(conditions.closed.clone().run_until_cancelled_owned(events));
         return Ok(chunked_empty());
     }
     Ok(StreamBody::new(chunks.map(|chunk| Ok(Frame::data(chunk)))).boxed_unsync())
 }
+
 pub(super) async fn send_reply(conditions: &Conditions, head: &mut Head, reply: Reply) -> Result<Body> {
     match reply {
         Reply::Value(value) => send_value(conditions, head, &value),
@@ -223,12 +228,18 @@ pub fn error_response(error: &Error) -> (u16, JsValue) {
     }
 }
 
-pub(super) fn send_error(conditions: &Conditions, head: &mut Head, error: &Error) -> Body {
-    let (status, body) = error_response(error);
-    head.status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+/// Whether an error is sent as JSON although the handler has announced another type.
+pub(super) fn is_mislabelled(headers: &HeaderList, error: &Error) -> bool {
+    let (_, body) = error_response(error);
     let is_marked = body.get("statusCode").and_then(JsValue::as_f64).is_some_and(|status| status >= 400.0);
-    if is_marked && !is_json(&head.headers) {
+    is_marked && !is_json(headers)
+}
+
+pub(super) fn send_error(conditions: &Conditions, head: &mut Head, error: &Error) -> Body {
+    if is_mislabelled(&head.headers, error) {
         head.headers.set_static(CONTENT_TYPE, "application/json");
     }
+    let (status, body) = error_response(error);
+    head.status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     send_value(conditions, head, &body).unwrap_or_else(|_| empty())
 }

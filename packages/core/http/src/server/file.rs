@@ -197,7 +197,7 @@ impl Entity {
         let (etag, modified, size) = (self.etag(), http_date(&self.modified()), self.size as f64);
         if is_conditional(conditions) {
             if fails_precondition(conditions, &etag, modified) {
-                return Err(http_error(412, "Precondition Failed"));
+                return Err(http_error(412, "Precondition Failed").with_class("PreconditionFailedError"));
             }
             if head.status.is_success() && conditions.matches_cached(&head.headers) {
                 head.headers.remove(&[CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE]);
@@ -211,8 +211,11 @@ impl Entity {
         };
         let range = match selection {
             Selection::Unsatisfiable => {
-                set(head, CONTENT_RANGE, &format!("bytes */{size}"))?;
-                return Err(http_error(416, "Range Not Satisfiable"));
+                let range = format!("bytes */{size}");
+                set(head, CONTENT_RANGE, &range)?;
+                return Err(http_error(416, "Range Not Satisfiable")
+                    .with_class("RangeNotSatisfiableError")
+                    .with_field("headers", JsObject::new().with("Content-Range", range)));
             }
             Selection::Part(range) => {
                 head.status = StatusCode::PARTIAL_CONTENT;

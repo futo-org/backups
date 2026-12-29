@@ -41,7 +41,7 @@ impl PathPattern {
         &self.source
     }
 
-    fn matches(&self, path: &str) -> Option<Result<JsObject, UndecodableSegment>> {
+    pub fn matches(&self, path: &str) -> Option<Result<JsObject, UndecodableSegment>> {
         let path = if self.source == "/" { path } else { path.strip_suffix('/').unwrap_or(path) };
         let mut actual = segments(path);
         for segment in &self.segments {

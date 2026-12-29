@@ -7,7 +7,7 @@ use bytes::Bytes;
 use component::Result;
 use futures::stream::{self, StreamExt};
 use http::Method;
-use http_server::server::{App, Reply, Request, Route, Server, Unguarded};
+use http_server::server::{App, Reply, Request, Route, Server, ServerEvent, Unguarded};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::Notify;
@@ -186,4 +186,30 @@ async fn an_event_stream_on_a_closing_connection_says_close() {
     let answer = String::from_utf8(exchange.response).unwrap().to_lowercase();
     let connection: Vec<_> = answer.lines().filter(|line| line.starts_with("connection:")).collect();
     assert_eq!((connection, exchange.is_closed), (vec!["connection: close"], true));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_head_request_runs_an_event_stream_until_the_client_leaves() {
+    let (reached, dropped) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let signals = (reached.clone(), dropped.clone());
+    let (_server, address) = serve(move |_| {
+        let (reached, guard) = (signals.0.clone(), OnDrop(signals.1.clone()));
+        let events = stream::iter(0..5).then(|index| async move {
+            sleep(SHORT / 10).await;
+            Ok(ServerEvent::new(index))
+        });
+        let last = stream::once(async move {
+            reached.notify_one();
+            let _guard = guard;
+            std::future::pending().await
+        });
+        std::future::ready(Ok(Reply::Events(events.chain(last).boxed())))
+    })
+    .await;
+    let mut client = TcpStream::connect(address).await.unwrap();
+    client.write_all(b"HEAD / HTTP/1.1\r\nHost: a\r\n\r\n").await.unwrap();
+    timeout(LONG, reached.notified()).await.unwrap();
+    assert!(timeout(SHORT, dropped.notified()).await.is_err());
+    drop(client);
+    timeout(LONG, dropped.notified()).await.unwrap();
 }

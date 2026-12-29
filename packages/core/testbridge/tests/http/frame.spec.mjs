@@ -17,6 +17,9 @@ const REQUESTS = [
   [404, { path: '/%zz' }],
   [404, { path: '/api/nothing', headers: { 'x-request-id': 'given', 'x-host-version': '2' } }],
   [200, { path: '/doc' }],
+  [200, { path: '/doc', method: 'OPTIONS' }],
+  [404, { path: '/doc/swagger-ui.css', method: 'OPTIONS' }],
+  [404, { path: '/api/sessions', method: 'OPTIONS' }],
 ];
 
 const BODIES = [
@@ -52,6 +55,17 @@ describe.each(['api', 'admin'])('the %s role', (role) => {
     const answer = await twins.compare(request);
     expect(answer.status).toBe(status);
   });
+
+  /** The answers are not compared, because the port gives the files of the Swagger UI a fixed date. */
+  it.each([
+    [412, { 'if-match': '"other"' }],
+    [416, { range: 'bytes=5-1' }],
+  ])('logs a refused file with %i', async (status, headers) => {
+    const files = twins.roles.map(({ port }) => fetch(`http://127.0.0.1:${port}/doc/swagger-ui.css`, { headers }));
+    expect((await Promise.all(files)).map((file) => file.status)).toEqual([status, status]);
+    const { logs } = await twins.expectSameEffects();
+    expect(logs.join('')).toContain('ExpressAdapter');
+  });
 });
 
 describe('the worker role', () => {
@@ -69,4 +83,9 @@ describe('the worker role', () => {
       await twins.compare({ path });
     },
   );
+
+  it.each(BODIES)('answers %s', async (_name, status, request) => {
+    const answer = await twins.compare(request);
+    expect(answer.status).toBe(status);
+  });
 });

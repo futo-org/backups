@@ -239,6 +239,7 @@ async fn serve<T: Send + Sync + 'static>(
     app: Arc<App<T>>,
     request: http::Request<Incoming>,
     peer: SocketAddr,
+    closed: CancellationToken,
 ) -> Option<Response<Body>> {
     let (parts, body) = request.into_parts();
     if parts.method == Method::CONNECT {
@@ -252,7 +253,7 @@ async fn serve<T: Send + Sync + 'static>(
         tokio::spawn(discard(body, is_persistent));
         return Some(finish(answer, is_persistent));
     }
-    match app.answer(Call::new(parts, peer.ip(), is_persistent), body).await {
+    match app.answer(Call::new(parts, peer.ip(), is_persistent, closed), body).await {
         Ok(answer) => Some(finish(answer?, is_persistent)),
         Err(BodyError::TimedOut) => Some(protocol_error(StatusCode::REQUEST_TIMEOUT)),
         Err(BodyError::Broken | BodyError::Rejected(_)) => Some(protocol_error(StatusCode::BAD_REQUEST)),
@@ -267,11 +268,13 @@ pub async fn run<T: Send + Sync + 'static>(
     stopping: CancellationToken,
 ) {
     let idleness = Idleness::default();
+    let closed = CancellationToken::new();
+    let _guard = closed.clone().drop_guard();
     let service = service_fn(|request| {
         idleness.set(None);
-        let (app, idleness) = (app.clone(), idleness.clone());
+        let (app, idleness, closed) = (app.clone(), idleness.clone(), closed.clone());
         async move {
-            let response = serve(app, request, peer).await.ok_or("connection refused")?;
+            let response = serve(app, request, peer, closed).await.ok_or("connection refused")?;
             Ok::<_, &'static str>(response.map(|body| Tracked { body, idleness }))
         }
     });
