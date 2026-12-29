@@ -202,8 +202,14 @@ describe('sync-openapi', () => {
     }
   });
 
-  it('needs the settings of both roles', async () => {
-    const { status } = await compareCommand('sync-openapi', { env: { OIDC_ADMIN_ISSUER: undefined } });
+  it.each([
+    { OIDC_ADMIN_ISSUER: undefined },
+    { OIDC_ADMIN_ISSUER: undefined, OIDC_ISSUER: undefined },
+    { OIDC_ADMIN_ISSUER: undefined, POSTGRES_HOST: undefined },
+    { POSTGRES_HOST: undefined, RESEND_API_URL: 'nowhere' },
+    { RESEND_API_URL: 'nowhere', OTEL_SAMPLE_RATE: '5' },
+  ])('needs the settings of both roles: %o', async (env) => {
+    const { status } = await compareCommand('sync-openapi', { env });
     expect(status).toBe(1);
   });
 });

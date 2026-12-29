@@ -20,9 +20,9 @@ const PREVIEW: [&str; 4] = [
 /// The original loads the modules of both roles, which refuse to load without their settings.
 fn check_settings(env: &Arc<dyn EnvSource>) -> Result<()> {
     otel_env(&**env)?;
-    ParsedEnv::load(Role::Api, env.clone())?;
+    EmailEnv::from_source(&**env)?;
     ParsedEnv::load(Role::Admin, env.clone())?;
-    EmailEnv::from_source(&**env).map(drop)
+    ParsedEnv::load(Role::Api, env.clone()).map(drop)
 }
 
 fn write<P: Providers>(console: &NestLogger) -> Result<()> {

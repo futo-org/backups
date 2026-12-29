@@ -5,6 +5,7 @@ pub mod worker;
 
 use std::sync::Arc;
 
+use backups_shared::email::EmailEnv;
 use component::{EnvSource, Model, Result, js_function};
 use http_server::schema::{
     Refinement, Schema, ZodError, boolean, coerce_number, enumeration, iso_date, literal, object, string, union, url,
@@ -69,15 +70,27 @@ pub struct ParsedEnv {
 }
 
 impl ParsedEnv {
+    /// Of several wrong settings, those of the module that the original loads first are reported.
     pub fn load(role: Role, process: Arc<dyn EnvSource>) -> Result<Self> {
-        let mut shared = Self::load_shared(process)?;
-        let process = &*shared.process;
-        shared.settings.extend(match role {
-            Role::Api => read(&api::schemas(), process)?,
-            Role::Admin => read(&admin::schemas(), process)?,
-            Role::Worker => read(&[worker::schema()], process)?,
-        });
-        Ok(shared)
+        let source = &*process;
+        let shared = || read(&[env_schema()], source);
+        let of_role = || match role {
+            Role::Api => read(&api::schemas(), source),
+            Role::Admin => read(&admin::schemas(), source),
+            Role::Worker => read(&[worker::schema()], source),
+        };
+        let settings = if role == Role::Worker {
+            let mut settings = of_role()?;
+            EmailEnv::from_source(source)?;
+            settings.extend(shared()?);
+            settings
+        } else {
+            let mut settings = shared()?;
+            settings.extend(of_role()?);
+            EmailEnv::from_source(source)?;
+            settings
+        };
+        Ok(Self { settings, process })
     }
 
     pub fn load_shared(process: Arc<dyn EnvSource>) -> Result<Self> {

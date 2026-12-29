@@ -42,6 +42,16 @@ describe.each(ROLES)('the %s role does not start', (role) => {
     ['without its topology', { TOPOLOGY_FILE: './absent.json' }],
   ])('%s', (_name, env) => fails(env));
 
+  const shared = { POSTGRES_HOST: undefined };
+  const own = { [Object.keys(PORTS)[ROLES.indexOf(role)]]: '80' };
+  const mail = { RESEND_API_URL: 'nowhere' };
+  it.each([
+    ['shared and of the role', { ...shared, ...own }],
+    ['shared and of the mail service', { ...shared, ...mail }],
+    ['of the role and of the mail service', { ...own, ...mail }],
+    ['all of them', { ...shared, ...own, ...mail, OTEL_SAMPLE_RATE: '5' }],
+  ])('with wrong settings in several places: %s', (_name, env) => fails(env));
+
   it.each([
     ['no JSON', '{'],
     ['another shape', '{"schema_version": 1}'],
