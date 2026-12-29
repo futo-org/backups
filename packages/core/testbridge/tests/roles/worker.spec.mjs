@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openTwins } from '../../js/http.mjs';
+import { breakColumn } from '../../js/seeds.mjs';
 import { CLUSTERS, REPOSITORIES, seedWorker } from '../../js/workerSeeds.mjs';
 
 const STRIPE = 'https://api.stripe.com';
@@ -121,6 +122,15 @@ describe('the worker', () => {
   it('runs a job once if the machine was asleep', async () => {
     await advanceTo(START + 3 * 60 * MINUTE + 200);
     await advanceTo(START + 3 * 60 * MINUTE + 5 * MINUTE);
+  });
+
+  it('reports a job that fails and runs it again', async () => {
+    const repair = await breakColumn(twins.databases, 'tickets', 'expiresAt');
+    const { errors } = await advanceTo(START + 4 * 60 * MINUTE + 2 * MINUTE);
+    expect(errors).toMatch(/ERROR \[Scheduler\] .*"expiresAt" does not exist/);
+    await repair();
+    const { statements } = await advanceTo(START + 5 * 60 * MINUTE + 2 * MINUTE);
+    expect(statements.join('\n')).toContain('delete from "tickets"');
   });
 
   it('has run every job', () => {
