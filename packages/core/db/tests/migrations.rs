@@ -26,7 +26,7 @@ fn every_statement_is_the_one_the_typescript_migration_executes() {
         }
     }
     assert_eq!(position, [migrations::YUCCA_API.len(), migrations::ORCHESTRATOR.len()]);
-    assert_eq!(position, [49, 10]);
+    assert_eq!(position, [50, 10]);
 }
 
 #[test]

@@ -66,6 +66,7 @@ pub const YUCCA_API: &[Migration] = &[
     script!("yucca-api", "20261219233000-AddDiscordStorageOffers"),
     script!("yucca-api", "20261220120000-AddApiTokens"),
     script!("yucca-api", "20261220190000-EditStorageOffers"),
+    script!("yucca-api", "20261220223000-StorageCredits"),
     script!("yucca-api", "20261221120000-AddAccountDeletion"),
 ];
 
