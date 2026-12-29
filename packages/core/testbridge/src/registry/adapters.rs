@@ -2,8 +2,8 @@
 
 use async_trait::async_trait;
 use component::bridge::{Outgoing, Target, call, call_async, unwind};
-use component::{Error, Result, SyncCallback, ToJs, js_function};
-use db::FromRow;
+use component::{Callback, Error, Model, Result, SyncCallback, ToJs, js_function};
+use db::{Db, FromRow};
 use js_compat::{JsObject, JsValue};
 use yucca_api::constants::*;
 use yucca_api::enums::{self, DatabaseLock};
@@ -48,6 +48,25 @@ impl ClerkUserStore for JsStore {
         let arguments = Outgoing::default().argument(&id.to_owned()).argument(&password);
         call_async(self.0, "updatePassword", arguments).await
     }
+}
+
+#[derive(Clone, Copy, Default, Model)]
+pub struct TransactionOptions {
+    #[model(optional)]
+    pub retry_deadlocks: Option<bool>,
+}
+
+#[js_function]
+pub async fn in_transaction(
+    db: Db,
+    operation: Callback<(Db,), JsValue>,
+    #[js(optional)] options: Option<TransactionOptions>,
+) -> Result<JsValue> {
+    let bound = |trx| operation.call((trx,));
+    if options.unwrap_or_default().retry_deadlocks == Some(true) {
+        return db.in_transaction_retrying_deadlocks(bound).await;
+    }
+    db.in_transaction(bound).await
 }
 
 struct Row(JsValue);

@@ -159,6 +159,7 @@ fn describe(param: &SqlParam, expected: &Value) -> Value {
         SqlParam::Bool(value) => json!(["boolean", value.to_string()]),
         SqlParam::Timestamp(date) => json!(["date", date.millis()]),
         SqlParam::Text(value) | SqlParam::Json(value) => json!([expected[0], value]),
+        SqlParam::Array(values) => json!(["array", values]),
         SqlParam::Number(value) => json!(["number", js_compat::number_to_string(*value)]),
     }
 }

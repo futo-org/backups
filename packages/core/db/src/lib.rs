@@ -9,7 +9,7 @@ mod param;
 mod sql;
 
 pub use database::{Db, OpenTransaction};
-pub use executor::{Connection, Database, FromRow, Row, Rows, Transaction};
+pub use executor::{Connection, Database, FromRow, Row, RowCount, Rows, Transaction, UpdateResult};
 pub use lock::Lock;
 pub use migrator::{
     Direction, Migration, MigrationReport, MigrationResult, MigrationStatus, Migrator, Statement, Step,

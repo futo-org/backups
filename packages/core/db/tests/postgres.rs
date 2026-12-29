@@ -49,6 +49,7 @@ fn written(param: &SqlParam) -> String {
     match param {
         SqlParam::Null => "null".to_owned(),
         SqlParam::Text(text) | SqlParam::Json(text) => text.clone(),
+        SqlParam::Array(values) => values.join(","),
         SqlParam::Number(value) => number_to_string(*value),
         SqlParam::Bool(value) => value.to_string(),
         SqlParam::Timestamp(date) => date.to_iso_string(),

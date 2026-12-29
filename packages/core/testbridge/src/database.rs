@@ -55,6 +55,7 @@ fn parameter(value: &SqlParam) -> JsValue {
         SqlParam::Null => JsValue::Null,
         SqlParam::Text(text) => text.as_str().into(),
         SqlParam::Json(text) => tagged("$json", text.as_str()),
+        SqlParam::Array(values) => values.clone().into(),
         SqlParam::Number(value) => (*value).into(),
         SqlParam::Bool(value) => (*value).into(),
         SqlParam::Timestamp(at) => (*at).into(),

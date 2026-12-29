@@ -144,7 +144,7 @@ impl RegistrationRepositories {
             allowlist: UserAllowlistRepository::new(transaction.clone()),
             invite_code: InviteCodeRepository::new(ctx.clone(), transaction.clone()),
             discord: DiscordRepository::new(ctx.clone(), transaction.clone()),
-            billing_account: BillingAccountRepository::new(transaction.clone()),
+            billing_account: BillingAccountRepository::new(ctx.clone(), transaction.clone()),
         }
     }
 }

@@ -95,6 +95,7 @@ fn loggable(param: &SqlParam) -> JsValue {
     match param {
         SqlParam::Null => JsValue::Null,
         SqlParam::Text(text) | SqlParam::Json(text) => text.as_str().into(),
+        SqlParam::Array(values) => values.clone().into(),
         SqlParam::Number(value) => (*value).into(),
         SqlParam::Bool(value) => (*value).into(),
         SqlParam::Timestamp(date) => (*date).into(),

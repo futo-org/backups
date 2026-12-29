@@ -11,7 +11,7 @@ use js_compat::{JsDate, JsValue, Zone, number_to_string, parse_date, stringify};
 use tokio::sync::OwnedSemaphorePermit;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
-use tokio_postgres::types::{Format, IsNull, ToSql, Type, to_sql_checked};
+use tokio_postgres::types::{Format, IsNull, Kind, ToSql, Type, to_sql_checked};
 use tokio_postgres::{Client, Column, RowStream, Statement};
 
 use super::decode::{Codec, Raw};
@@ -157,7 +157,9 @@ impl Bound<'_> {
         match self.0 {
             SqlParam::Bool(_) => Type::BOOL,
             SqlParam::Timestamp(_) => Type::TIMESTAMPTZ,
-            SqlParam::Null | SqlParam::Text(_) | SqlParam::Number(_) | SqlParam::Json(_) => Type::UNKNOWN,
+            SqlParam::Null | SqlParam::Text(_) | SqlParam::Number(_) | SqlParam::Json(_) | SqlParam::Array(_) => {
+                Type::UNKNOWN
+            }
         }
     }
 }
@@ -185,6 +187,33 @@ fn serialize_number(value: f64, target: &Type) -> Result<String> {
     })
 }
 
+fn serialize_array(values: &[String], target: &Type) -> String {
+    match target.kind() {
+        Kind::Array(_) => array_literal(values),
+        _ if matches!(*target, Type::JSON | Type::JSONB) => stringify(&values.to_vec().into()).unwrap_or_default(),
+        _ => values.join(","),
+    }
+}
+
+fn array_literal(values: &[String]) -> String {
+    let mut literal = String::from("{");
+    for (index, value) in values.iter().enumerate() {
+        if index > 0 {
+            literal.push(',');
+        }
+        literal.push('"');
+        for character in value.chars() {
+            if matches!(character, '"' | '\\') {
+                literal.push('\\');
+            }
+            literal.push(character);
+        }
+        literal.push('"');
+    }
+    literal.push('}');
+    literal
+}
+
 fn invalid_time() -> Error {
     Error::new("RangeError", "Invalid time value")
 }
@@ -196,6 +225,7 @@ impl ToSql for Bound<'_> {
             SqlParam::Text(text) => out.extend_from_slice(serialize(text, target)?.as_bytes()),
             SqlParam::Number(value) => out.extend_from_slice(serialize_number(*value, target)?.as_bytes()),
             SqlParam::Json(text) => out.extend_from_slice(text.as_bytes()),
+            SqlParam::Array(values) => out.extend_from_slice(serialize_array(values, target).as_bytes()),
             SqlParam::Bool(value) => out.extend_from_slice(if *value { b"t" } else { b"f" }),
             SqlParam::Timestamp(date) => out.extend_from_slice(date.to_iso_string().as_bytes()),
         }

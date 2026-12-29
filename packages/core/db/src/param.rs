@@ -9,6 +9,7 @@ pub enum SqlParam {
     Bool(bool),
     Timestamp(JsDate),
     Json(String),
+    Array(Vec<String>),
 }
 
 impl SqlParam {
@@ -24,23 +25,8 @@ impl SqlParam {
         }
     }
 
-    pub fn array<T: AsRef<str>>(values: impl IntoIterator<Item = T>) -> Self {
-        let mut literal = String::from("{");
-        for (index, value) in values.into_iter().enumerate() {
-            if index > 0 {
-                literal.push(',');
-            }
-            literal.push('"');
-            for character in value.as_ref().chars() {
-                if matches!(character, '"' | '\\') {
-                    literal.push('\\');
-                }
-                literal.push(character);
-            }
-            literal.push('"');
-        }
-        literal.push('}');
-        Self::Text(literal)
+    pub fn array<T: Into<String>>(values: impl IntoIterator<Item = T>) -> Self {
+        Self::Array(values.into_iter().map(Into::into).collect())
     }
 
     pub fn required<T: Into<SqlParam>>(value: Option<T>) -> Result<Self> {

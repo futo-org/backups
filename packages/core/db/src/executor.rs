@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use component::{Error, ForeignRef, Result};
+use component::model::{mismatch, tagged, untag};
+use component::{Error, ForeignRef, FromJs, Model, Result, ToJs};
 use js_compat::{JsObject, JsValue};
 
 use crate::SqlParam;
@@ -67,6 +68,33 @@ impl Rows {
 
     pub fn into_objects(self) -> impl Iterator<Item = JsObject> {
         self.rows.into_iter().map(Row::into_object)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RowCount(pub u64);
+
+impl ToJs for RowCount {
+    fn to_js(&self) -> JsValue {
+        tagged("$big", self.0.to_string())
+    }
+}
+
+impl FromJs for RowCount {
+    fn from_js(value: JsValue) -> Result<Self> {
+        let count = untag(&value, "$big").and_then(JsValue::as_str).and_then(|count| count.parse().ok());
+        count.map(Self).ok_or_else(|| mismatch("a bigint", &value))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Model, PartialEq, Eq)]
+pub struct UpdateResult {
+    pub num_updated_rows: RowCount,
+}
+
+impl From<Rows> for UpdateResult {
+    fn from(rows: Rows) -> Self {
+        Self { num_updated_rows: RowCount(rows.affected()) }
     }
 }
 

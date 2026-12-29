@@ -59,6 +59,7 @@ macro_rules! usage_record_and {
 
 #[derive(Clone, Debug, Model)]
 pub struct BillingSubscriptionState {
+    pub billing_customer_id: Maybe<String>,
     pub provider: BillingProviderName,
     pub provider_subscription_id: String,
     pub provider_price_id: String,
@@ -127,12 +128,12 @@ usage_record_and! {
     }
 }
 
-#[derive(Clone, Debug, Model)]
+#[derive(Clone, Debug, Model, Row)]
 pub struct StatementPeriod {
     pub period_start: JsDate,
     pub period_end: JsDate,
     pub status: String,
-    pub total: f64,
+    pub total: JsValue,
     #[model(rest)]
     pub rest: Rest,
 }
