@@ -393,6 +393,7 @@ describe('AuthService', () => {
     },
     {
       normalize,
+      startsAt: NOW,
       reached: {
         authenticate: ['Missing yucca-access-token cookie', 'Invalid access token'],
         logout: ['Sign in to do this; an API token cannot'],

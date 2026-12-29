@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { setImmediate } from 'node:timers/promises';
 import { portrait, settle } from '../../js/outcome.mjs';
 import { randomSource } from '../../js/random.mjs';
@@ -51,9 +52,12 @@ const turns = async (count) => {
 
 // The start and the end of a call are both recorded, so that calls made one after the other cannot pass for
 // concurrent ones.
-const recorded = (dependency, name, answer, { log, delays, mocks }) => {
+const recorded = (dependency, name, answer, { log, delays, mocks, tick }) => {
   const path = `${dependency}.${name}`;
-  const start = (parameters) => log.push(`${path} ←`, portrait(parameters));
+  const start = (parameters) => {
+    log.push(`${path} ←`, portrait(parameters));
+    tick();
+  };
   if (isMarked(answer, 'immediate')) {
     return (...parameters) => {
       start(parameters);
@@ -98,12 +102,20 @@ const untilQuiet = async (log) => {
   }
 };
 
-const observe = async (Service, method, { dependencies, others, delays, prepare, parameters }, normalize) => {
+const observe = async (
+  Service,
+  method,
+  { dependencies, others, delays, prepare, parameters },
+  { normalize, startsAt },
+) => {
   const log = [];
   prepare?.();
+  let now = startsAt;
+  const tick = () => startsAt !== undefined && jest.setSystemTime(now++);
+  tick();
   const mocks = {};
   for (const [name, answers] of Object.entries({ ...dependencies, ...others })) {
-    mocks[name] = mocked(name, answers, { log, delays, mocks });
+    mocks[name] = mocked(name, answers, { log, delays, mocks, tick });
   }
   const services = Object.keys(dependencies).map((name) => mocks[name]);
   const given = typeof parameters === 'function' ? parameters(mocks) : parameters;
@@ -116,14 +128,15 @@ const observe = async (Service, method, { dependencies, others, delays, prepare,
  * Calls both classes with the same random mocks and arguments. An answer that is a function sees every mock as `this`,
  * also the `others`, which the constructor does not take. `parameters` can be a function of the mocks. `reached` lists
  * the messages and methods that the scenarios have to produce at least once, so that a comparison of nothing but early
- * failures does not pass. `constants` lists the methods that always give the same result.
+ * failures does not pass. `constants` lists the methods that always give the same result. With `startsAt`, the clock
+ * starts there and every call takes a millisecond, so that reading it on the other side of a call shows.
  */
 export const compareServices = (
   name,
   Original,
   Ported,
   scenario,
-  { reached = [], constants = [], normalize = (seen) => seen } = {},
+  { reached = [], constants = [], normalize = (seen) => seen, startsAt } = {},
 ) => {
   const methods = Object.getOwnPropertyNames(Ported.prototype).filter((method) => method !== 'constructor');
 
@@ -138,8 +151,8 @@ export const compareServices = (
         const [seen, outcomes] = [new Set(), new Set()];
         for (let seed = 0; seed < ROUNDS; seed++) {
           const [expected, actual] = [
-            await observe(Original, method, scenario(randomSource(seed), method), normalize),
-            await observe(Ported, method, scenario(randomSource(seed), method), normalize),
+            await observe(Original, method, scenario(randomSource(seed), method), { normalize, startsAt }),
+            await observe(Ported, method, scenario(randomSource(seed), method), { normalize, startsAt }),
           ];
           try {
             expect(actual.log).toEqual(expected.log);

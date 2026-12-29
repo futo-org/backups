@@ -1,6 +1,6 @@
 import { signUnsubscribeToken } from '@common/server/email';
 import { AnnouncementService as OriginalAnnouncements } from '@oracle/services/api/announcement.service.ts';
-import { ApiTokenService as OriginalApiTokens, isApiToken as original } from '@oracle/services/api/apiToken.service.ts';
+import { isApiToken as original, ApiTokenService as OriginalApiTokens } from '@oracle/services/api/apiToken.service.ts';
 import { BackupNotificationService as OriginalNotifications } from '@oracle/services/api/backupNotification.service.ts';
 import { DiscordService as OriginalDiscord } from '@oracle/services/api/discord.service.ts';
 import { EmailPreferencesService as OriginalPreferences } from '@oracle/services/api/emailPreferences.service.ts';
@@ -107,7 +107,7 @@ describe('user-facing services', () => {
       const parameters = [next() < 0.8 ? userOf(random) : undefined, { app: pick(['web', 'immich', 'macos']) }];
       return { dependencies, delays, parameters };
     },
-    { reached: { list: ['duplicate'] } },
+    { startsAt: NOW, reached: { list: ['duplicate'] } },
   );
 
   compareServices(
@@ -177,6 +177,7 @@ describe('user-facing services', () => {
       return { dependencies, delays, parameters: parameters[method] };
     },
     {
+      startsAt: NOW,
       reached: {
         create: ['The expiration date must be in the future', 'An account can have at most 50 API tokens'],
         update: ['No API token with id 1'],
@@ -288,6 +289,7 @@ describe('user-facing services', () => {
         outcome: method === 'notifyBackupEnd' ? { ...outcome, calls: log.length } : outcome,
         log,
       }),
+      startsAt: NOW,
       reached: {
         updateConnection: ['No connection with id 1'],
         resetConnection: ['No connection with id 2'],
@@ -449,6 +451,7 @@ describe('user-facing services', () => {
       return { dependencies, delays, parameters: parameters[method] };
     },
     {
+      startsAt: NOW,
       reached: {
         getLinkRequest: ['Unknown or expired link code'],
         confirmLinkRequest: ['Unknown or expired link code'],
@@ -533,6 +536,7 @@ describe('user-facing services', () => {
       return { dependencies, delays, prepare, parameters: parameters[method] };
     },
     {
+      startsAt: NOW,
       reached: {
         getSubscription: ['Email preferences are not configured', 'This unsubscribe link is invalid'],
         unsubscribe: ['Email preferences are not configured', 'This unsubscribe link is invalid'],
@@ -622,6 +626,7 @@ describe('user-facing services', () => {
     },
     {
       normalize: withoutPrivateClasses,
+      startsAt: NOW,
       reached: {
         invite: ['Only the family owner can manage the family', 'ada@futo.org is already in your family'],
         revokeInvite: ['Only the family owner can manage the family', 'No pending invite with id 1'],
@@ -727,6 +732,7 @@ describe('user-facing services', () => {
     {
       normalize: (seen, method) =>
         method === 'submitStructuredLog' ? { ...seen, outcome: { ...seen.outcome, log: seen.log } } : seen,
+      startsAt: NOW,
       reached: {
         submitBackupStart: ['No repository with id 1'],
         submitBackupEnd: ['No repository with id 1'],
@@ -829,6 +835,7 @@ describe('user-facing services', () => {
       return { dependencies, delays, parameters: parameters[method] };
     },
     {
+      startsAt: NOW,
       reached: {
         get: ['No repository with id 1'],
         update: ['Refusing to disable write-only on repository, use DELETE /repository/:id/worm'],
@@ -894,6 +901,7 @@ describe('user-facing services', () => {
       return { dependencies, delays, prepare, parameters: parameters[method] };
     },
     {
+      startsAt: NOW,
       reached: {
         createSession: ['Support log streaming is not configured'],
         refreshToken: ['Support log streaming is not configured', 'No open support log session with id 1'],
@@ -922,6 +930,7 @@ describe('user-facing services', () => {
     },
     {
       normalize: withoutPrivateClasses,
+      startsAt: NOW,
       reached: {
         preview: ['This testing group invite is invalid, expired or used up'],
         join: ['This testing group invite is invalid, expired or used up'],

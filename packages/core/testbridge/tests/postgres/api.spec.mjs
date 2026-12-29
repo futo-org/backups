@@ -4,13 +4,15 @@ import { apiEnv } from '@oracle/env.api.ts';
 import { env } from '@oracle/env.ts';
 import { sql } from 'kysely';
 import { createHash } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
 import { stopDate } from '../../js/clock.mjs';
 import { portrait } from '../../js/outcome.mjs';
 import { dumpTables, makeRepeatable, openDatabase } from '../../js/postgres.mjs';
 import { randomSource } from '../../js/random.mjs';
 
 const STEPS = 700;
-const PROGRAMS = Array.from({ length: Number(process.env.SERVICE_PROGRAMS ?? 6) }, (_, index) => index + 1);
+const PROGRAMS = Array.from({ length: Number(process.env.SERVICE_PROGRAMS ?? 8) }, (_, index) => index + 1);
+const RACE_ROUNDS = Number(process.env.RACE_ROUNDS ?? 3);
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const REAL_NOW = Date.now();
@@ -177,7 +179,27 @@ const seedRows = async (db) => {
 const providerState = () => ({
   ...{ claims: { sub: 'sub-0', name: 'Ada', email: EMAILS[0] }, device: 'complete', isFailing: false },
   ...{ subscriptions: new Map(), issued: { apiTokens: [], families: [] }, counter: 0 },
+  ...{ delay: 0, running: 0, busiest: 0 },
 });
+
+// The sequence keeps counting when a transaction rolls back, so a fault can end while a transaction is tried again.
+const allowFaults = async (db) => {
+  await sql`create sequence parity_faults`.execute(db);
+  await sql`create function parity_fault() returns trigger language plpgsql as $$ begin
+    if nextval('parity_faults') <= tg_argv[1]::int then
+      raise exception 'injected fault' using errcode = tg_argv[0];
+    end if;
+    return case when tg_op = 'DELETE' then old else new end;
+  end $$`.execute(db);
+};
+
+/** Makes the next writes of a table fail until the returned function is called. */
+const injectFault = async (db, { table, code, times }) => {
+  await sql`alter sequence parity_faults restart`.execute(db);
+  await sql`create trigger parity_fault before insert or update or delete on ${sql.table(table)}
+    for each row execute function parity_fault(${sql.lit(code)}, ${sql.lit(String(times))})`.execute(db);
+  return () => sql`drop trigger parity_fault on ${sql.table(table)}`.execute(db);
+};
 
 const isDefined = (value) => value !== undefined;
 const nothing = () => {};
@@ -202,7 +224,9 @@ const repeatable = (value, secrets) => {
     return value.map((item) => repeatable(item, secrets));
   }
   if (value?.constructor === Object) {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, repeatable(item, secrets)]));
+    // A failed statement of the Rust client is an error of another class with the same name.
+    const seen = value.name === 'PostgresError' && 'class' in value ? { ...value, class: value.name } : value;
+    return Object.fromEntries(Object.entries(seen).map(([key, item]) => [key, repeatable(item, secrets)]));
   }
   return value;
 };
@@ -224,6 +248,16 @@ const createProvider = (state, recorded) => {
       }
       return await answer(...parameters);
     };
+  // These calls are only made while the billing lock of their account is held.
+  const exclusive = (answer) =>
+    reachable(async (...parameters) => {
+      state.busiest = Math.max(state.busiest, ++state.running);
+      if (state.delay > 0) {
+        await setTimeout(state.delay);
+      }
+      state.running--;
+      return answer(...parameters);
+    });
   const activate = ({ providerCustomerId, sub, billingCountry }) => {
     const id = `sub_${state.subscriptions.size}`;
     const now = Date.now();
@@ -250,7 +284,7 @@ const createProvider = (state, recorded) => {
       getCurrentPrice: reachable(() => ({ perTerabyteMonth: '6', currency: 'usd' })),
       getPrice: reachable(() => ({ unitAmountDecimal: '0.0006', currency: 'usd' })),
       getSubscription: reachable((id) => state.subscriptions.get(id) ?? null),
-      listSubscriptions: reachable((customer) =>
+      listSubscriptions: exclusive((customer) =>
         [...state.subscriptions.values()]
           .filter(({ providerCustomerId, endedAt }) => providerCustomerId === customer && !endedAt)
           .map(({ providerSubscriptionId, startedAt, billingCountry }) => ({
@@ -258,10 +292,10 @@ const createProvider = (state, recorded) => {
             billingCountry,
           })),
       ),
-      pay: reachable(activate),
+      pay: exclusive(activate),
       payOpenInvoices: reachable(nothing),
       readCard: reachable(() => ({ billingCountry: 'US', billingPostcode: '12345', cardCountry: 'FR' })),
-      startCheckout: reachable(({ sub }) => ({
+      startCheckout: exclusive(({ sub }) => ({
         ...{ id: `cs_${sub}_${Date.now()}`, url: 'https://pay.example' },
         expiresAt: new Date(Date.now() + DAY),
       })),
@@ -297,7 +331,7 @@ const createIdentityProvider = (state, recorded) => ({
 
 const buildLane = async (isOriginal, isNative) => {
   const { db, name, drop } = await openDatabase();
-  const lane = { db, drop, log: [], secrets: new Map(), services: {}, state: providerState() };
+  const lane = { db, drop, log: [], pending: [], secrets: new Map(), services: {}, state: providerState() };
   const { log, services, state } = lane;
   const recorded = (label, methods) =>
     Object.fromEntries(
@@ -312,7 +346,11 @@ const buildLane = async (isOriginal, isNative) => {
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const dependencies = {
     backupEnds: {
-      notifyBackupEnd: async (backup) => await (lane.pending = services.notifications.notifyBackupEnd(backup)),
+      notifyBackupEnd: async (backup) => {
+        const sent = services.notifications.notifyBackupEnd(backup);
+        lane.pending.push(sent);
+        await sent;
+      },
     },
     crypto: {
       randomHex: (bytes) =>
@@ -363,6 +401,7 @@ const buildLane = async (isOriginal, isNative) => {
     services[key] = new classes.services[key](...parameters);
   }
   await makeRepeatable(db);
+  await allowFaults(db);
   return Object.assign(lane, { locks: dependencies.database.locks });
 };
 
@@ -747,6 +786,7 @@ const OFTEN = [
   ...['families.invite', 'families.invite', 'families.join', 'families.join', 'families.join', 'apiTokens.create'],
   ...['connections.create', 'discord.createLinkRequest', 'discord.createInvite', 'discord.confirmLinkRequest'],
   ...['state.identity', 'state.identity', 'state.identity', 'metrics.submitBackupEnd', 'supportLogs.createSession'],
+  ...['families.removeMember', 'families.removeMember'],
 ];
 
 // A DTO gives the keys of these answers their order.
@@ -769,9 +809,8 @@ const settle = async (work) => {
 const runStep = async (lane, call, parameters) => {
   const [service, method] = call.split('.');
   lane.log.length = 0;
-  lane.pending = undefined;
   const outcome = await settle(() => lane.services[service][method](...parameters));
-  await lane.pending;
+  await Promise.allSettled(lane.pending.splice(0));
   const { secret, inviteUrl } = outcome.returned ?? {};
   if (secret) {
     lane.state.issued.apiTokens.push(secret);
@@ -783,18 +822,212 @@ const runStep = async (lane, call, parameters) => {
   return { ...seen, order: SERIALIZED.has(call) ? undefined : JSON.stringify(seen.outcome) };
 };
 
+const WRITTEN = [
+  ...['apiTokens', 'auditLog', 'backupNotificationPreferences', 'billingAccountInvites', 'billingAccountMembers'],
+  ...['billingAccountMemberHistory', 'billingAccounts', 'billingCheckouts', 'billingCustomers', 'billingSubscriptions'],
+  ...['billingTaxEvidence', 'connectionBackupNotificationPreferences', 'connections', 'discordInviteBatches'],
+  ...['discordLinkRequests', 'discordLinks', 'discordTicketFeatureGrants', 'discordTickets', 'emailSuppressions'],
+  ...['inviteCodeRedemptions', 'repositories', 'repositoryMetrics', 'repositoryMetricsHistory'],
+  ...['repositorySchedules', 'sessions', 'sessions', 'supportLogSessionReports', 'supportLogSessions'],
+  ...['testingGroupMembers', 'tickets', 'tickets', 'userAllowlist', 'users', 'users'],
+];
+
+const pickFault = ({ pick }) => ({
+  table: pick(WRITTEN),
+  ...{ code: pick(['P0001', '40P01', '40P01', '40P01', '23503', '23505']), times: pick([1, 1, 2, 3, 99]) },
+});
+
 const tablesOf = async (db) => {
   const { rows } = await sql`select tablename as name from pg_tables where schemaname = 'public'
     and tablename not like 'kysely%' order by 1`.execute(db);
   return rows.map(({ name }) => name);
 };
 
+const reset = async ({ db, secrets, state }, seed) => {
+  secrets.clear();
+  const tables = await tablesOf(db);
+  await sql`truncate ${sql.join(tables.map((name) => sql.table(name)))} cascade`.execute(db);
+  await sql`alter sequence parity restart`.execute(db);
+  await seedRows(db);
+  Object.assign(state, providerState(), { counter: seed * 1_000_000 });
+};
+
 const dump = async (lane) => repeatable(await dumpTables(lane.db, await tablesOf(lane.db)), await readVerifiers(lane));
+
+const authFor = (index) => ({
+  ...{ id: USERS[index], sub: `sub-${index}`, name: 'Ada', email: EMAILS[index], sessionId: NOBODY },
+  ...{ connectionId: null, apiTokenId: null, scopes: null },
+  ...{ features: { families: true, 'connection-restic': true, billing: false } },
+});
+const newcomer = (index) => ({ sub: `new-${index}`, name: 'New', email: `new-${index}@futo.org` });
+const times = (count, make) => Array.from({ length: count }, (_, index) => make(index));
+const tokenOf = ({ inviteUrl }) => new URL(inviteUrl).searchParams.get('token');
+
+const inviteTo = async ({ families }, owner, guest) =>
+  tokenOf(await families.invite(authFor(owner), { email: `guest${guest}@futo.org` }));
+
+const joinFamily = async (services, owner, guest) =>
+  await services.families.join(authFor(guest), await inviteTo(services, owner, guest));
+
+const confirmedTicket = async (lane, repositoryId) => {
+  const { auth } = lane.services;
+  await auth.createTicket(authFor(0), { action: 'repository.delete', repositoryId });
+  const { rows } = await sql`select "oidcState" from tickets`.execute(lane.db);
+  lane.state.claims = { sub: 'sub-0', email: 'e', auth_time: Math.floor(Date.now() / 1000) + 5 };
+  const originalUrl = `/ticket/callback?code=1&state=${rows[0].oidcState}`;
+  const { token, redirectTo } = await auth.ticketCallback({ originalUrl, headers: {} });
+  return { id: redirectTo.split('/').at(-1), headers: { cookie: `yucca-ticket-token=${token}` } };
+};
+
+const createRepository = ({ repositories }) =>
+  repositories.create(authFor(0), { name: 'photos', worm: false }).then(({ id }) => id);
+
+/** Calls that want the same rows or locks at once. */
+const RACES = {
+  'one person signs up from eight devices': async ({ services }) =>
+    times(8, () => () => services.auth.getOrCreateUser(newcomer(0), 'REUSE-0')),
+  'six people use a code for two': async ({ services }) =>
+    times(6, (index) => () => services.auth.getOrCreateUser(newcomer(index), 'REUSE-0')),
+  'one ticket is spent eight times': async (lane) => {
+    const repositoryId = await createRepository(lane.services);
+    const { id, headers } = await confirmedTicket(lane, repositoryId);
+    return times(8, () => () => lane.services.auth.spendTicket('repository.delete', { repositoryId }, id, headers));
+  },
+  'a repository is deleted five times': async ({ services }) => {
+    const id = await createRepository(services);
+    const ticket = { id: NOBODY, userId: USERS[0], validAt: null };
+    return times(5, () => () => services.repositories.delete(ticket, id));
+  },
+  'an account asks for 56 API tokens': async ({ services }) =>
+    times(
+      56,
+      (index) => () => services.apiTokens.create(authFor(0), { name: `${index}`, scopes: [], expiresAt: null }),
+    ),
+  'one API token is rotated, revoked and used': async ({ services }) => {
+    const { token, secret } = await services.apiTokens.create(authFor(0), { name: 'a', scopes: [], expiresAt: null });
+    return [
+      ...times(4, () => () => services.apiTokens.authenticate(secret, '::1')),
+      ...times(4, () => () => services.apiTokens.rotate(authFor(0), token.id, { expiresAt: null })),
+    ];
+  },
+  'four people join through one invite': async ({ services }) => {
+    const token = await inviteTo(services, 0, 1);
+    await Promise.all(times(4, (index) => services.families.get(authFor(index + 1))));
+    return times(4, (index) => () => services.families.join(authFor(index + 1), token));
+  },
+  'one person joins with one invite five times': async ({ services }) => {
+    const token = await inviteTo(services, 0, 1);
+    return times(5, () => () => services.families.join(authFor(1), token));
+  },
+  'one person joins two families': async ({ services }) => {
+    const tokens = [await inviteTo(services, 0, 1), await inviteTo(services, 2, 1)];
+    return tokens.map((token) => () => services.families.join(authFor(1), token));
+  },
+  'two owners join the family of each other': async ({ services }) => {
+    const tokens = [await inviteTo(services, 1, 0), await inviteTo(services, 0, 1)];
+    return tokens.map((token, index) => () => services.families.join(authFor(index), token));
+  },
+  'a member leaves while the owner removes them': async ({ services }) => {
+    await joinFamily(services, 0, 1);
+    return times(
+      6,
+      (index) => () =>
+        index % 2 ? services.families.leave(authFor(1)) : services.families.removeMember(authFor(0), USERS[1]),
+    );
+  },
+  'one address is invited six times': async ({ services }) =>
+    times(6, () => () => services.families.invite(authFor(0), { email: 'friend@futo.org' })),
+  'one invite is revoked five times': async ({ services }) => {
+    const { invite } = await services.families.invite(authFor(0), { email: 'friend@futo.org' });
+    return times(5, () => () => services.families.revokeInvite(authFor(0), invite.id));
+  },
+  'six members claim a batch for two': async ({ services }) => {
+    const batch = { guildId: '1', channelId: '2', maxClaims: 2, createdByDiscordUserId: '4' };
+    const { id: batchId } = await services.discord.createInviteBatch(batch);
+    return DISCORD_USERS.map(
+      (discordUserId) => () => services.discord.createInvite({ discordUserId, discordUsername: 'd', batchId }),
+    );
+  },
+  'four accounts confirm one link': async ({ services }) => {
+    const request = { discordUserId: DISCORD_USERS[0], discordUsername: 'd' };
+    const { code } = await services.discord.createLinkRequest(request);
+    return times(4, (index) => () => services.discord.confirmLinkRequest(authFor(index), code));
+  },
+  'five people use a group link for two': async ({ services }) =>
+    times(5, (index) => () => services.groups.join(authFor(index), LINKS[0])),
+  'one account opens five checkouts': async ({ services }) =>
+    times(5, () => () => services.checkouts.startCheckout(authFor(0), { country: 'FR' })),
+  'one account pays four times': async ({ services }) =>
+    times(4, () => () => services.checkouts.pay(authFor(0), { country: 'US', confirmationToken: 't' }, '::1')),
+  'five accounts open a checkout': async ({ services }) =>
+    times(5, (index) => () => services.checkouts.startCheckout(authFor(index), { country: 'FR' })),
+  'an account pays while it joins a family': async ({ services }) => {
+    const token = await inviteTo(services, 0, 1);
+    await services.checkouts.pay(authFor(1), { country: 'US', confirmationToken: 't' }, '::1');
+    return times(
+      4,
+      (index) => () =>
+        index % 2
+          ? services.families.join(authFor(1), token)
+          : services.checkouts.startCheckout(authFor(1), { country: 'FR' }),
+    );
+  },
+  'one report arrives five times': async ({ services }) => {
+    const job = { jobId: 'j', jobName: 'Backup', includesPaths: false };
+    const { id } = await services.supportLogs.createSession(authFor(0), job);
+    const report = { reportId: REPORTS[0], lines: 5, bytes: 7, batches: 1, droppedLines: 0, finished: false };
+    return times(5, () => () => services.supportLogs.recordStats(id, report));
+  },
+  'one repository finishes six backups': async ({ services }) => {
+    const id = await createRepository(services);
+    await services.metrics.submitBackupStart(authFor(0), id);
+    return times(6, () => () => services.metrics.submitBackupEnd(authFor(0), id, { status: 'warn', durationMs: 5 }));
+  },
+};
+
+const TOTALS = sql`select jsonb_build_object(
+  'accounts', (select count(*) from "billingAccounts"),
+  'activeInvites', (select count(*) from "billingAccountInvites" where "acceptedAt" is null and "revokedAt" is null),
+  'apiTokens', (select count(*) from "apiTokens"),
+  'audits', (select count(*) from "auditLog"),
+  'checkouts', (select count(*) from "billingCheckouts"),
+  'customers', (select count(*) from "billingCustomers"),
+  'evidence', (select count(*) from "billingTaxEvidence"),
+  'families', (select jsonb_agg(size order by size) from
+    (select count(*) as size from "billingAccountMembers" group by "billingAccountId") sizes),
+  'groupMembers', (select count(*) from "testingGroupMembers"),
+  'history', (select jsonb_agg("backupStatus" order by "backupStatus") from "repositoryMetricsHistory"),
+  'links', (select count(*) from "discordLinks"),
+  'reported', (select jsonb_agg("lineCount") from "supportLogSessions"),
+  'redemptions', (select count(*) from "inviteCodeRedemptions"),
+  'repositories', (select count(*) from repositories),
+  'spentTickets', (select count(*) from tickets where "consumedAt" is not null),
+  'subscriptions', (select count(*) from "billingSubscriptions"),
+  'users', (select count(*) from users)
+) as totals`;
+
+const UUID = /[\da-f]{8}-[\da-f-]{27}/g;
+
+const race = async (lane, prepare) => {
+  const calls = await prepare(lane);
+  Object.assign(lane.state, { delay: 3, busiest: 0 });
+  const outcomes = await Promise.all(calls.map((call) => settle(call)));
+  await Promise.allSettled(lane.pending.splice(0));
+  lane.state.delay = 0;
+  const { rows } = await TOTALS.execute(lane.db);
+  const messages = outcomes.map(({ thrown }) => (thrown ? `${thrown.name}: ${thrown.message}` : 'returned'));
+  return {
+    messages: messages.map((message) => message.replaceAll(UUID, 'id')).sort(),
+    isParallel: lane.state.busiest > 1,
+    totals: rows[0].totals,
+  };
+};
 
 describe('user-facing services on their repositories and PostgreSQL', () => {
   const lanes = [];
   const succeeded = new Map();
   const failed = new Set();
+  const faulted = new Set();
   const initial = [{ ...env }, { ...apiEnv }];
 
   beforeAll(async () => {
@@ -824,14 +1057,7 @@ describe('user-facing services on their repositories and PostgreSQL', () => {
     'answers, calls, logs and writes like the original for the random program %i',
     async (seed) => {
       stopDate(START);
-      for (const { db, secrets, state } of lanes) {
-        secrets.clear();
-        const tables = await tablesOf(db);
-        await sql`truncate ${sql.join(tables.map((name) => sql.table(name)))} cascade`.execute(db);
-        await sql`alter sequence parity restart`.execute(db);
-        await seedRows(db);
-        Object.assign(state, providerState(), { counter: seed * 1_000_000 });
-      }
+      await Promise.all(lanes.map((lane) => reset(lane, seed)));
       const random = chooser(randomSource(seed));
       const changes = stateSteps(random);
       const calls = serviceSteps(random);
@@ -845,11 +1071,16 @@ describe('user-facing services on their repositories and PostgreSQL', () => {
           await Promise.all(lanes.map((lane) => change(lane)));
         } else {
           const parameters = calls[call](known);
+          const fault = random.chance(0.2) ? pickFault(random) : undefined;
+          const removals = fault ? await Promise.all(lanes.map(({ db }) => injectFault(db, fault))) : [];
           const [expected, ...actual] = await Promise.all(lanes.map((lane) => runStep(lane, call, parameters)));
+          await Promise.all(removals.map((remove) => remove()));
           for (const seen of actual) {
-            expect([index, call, parameters, seen]).toStrictEqual([index, call, parameters, expected]);
+            expect([index, call, parameters, fault, seen]).toStrictEqual([index, call, parameters, fault, expected]);
           }
-          if (expected.outcome.thrown) {
+          if (fault && JSON.stringify(expected).includes('injected fault')) {
+            faulted.add(call);
+          } else if (expected.outcome.thrown) {
             failed.add(expected.outcome.thrown.message);
           } else {
             succeeded.set(call, (succeeded.get(call) ?? 0) + 1);
@@ -866,6 +1097,27 @@ describe('user-facing services on their repositories and PostgreSQL', () => {
     },
     300_000,
   );
+
+  it.each(Object.entries(RACES))(
+    'ends like the original when %s',
+    async (_, prepare) => {
+      for (let round = 1; round <= RACE_ROUNDS; round++) {
+        stopDate(START);
+        await Promise.all(lanes.map((lane) => reset(lane, round)));
+        const [expected, ...actual] = await Promise.all(lanes.map((lane) => race(lane, prepare)));
+        for (const seen of actual) {
+          expect(seen).toStrictEqual(expected);
+        }
+      }
+    },
+    120_000,
+  );
+
+  it('interrupted methods in the middle of their work', () => {
+    expect([...faulted]).toEqual(
+      expect.arrayContaining(['auth.createTicket', 'auth.oidcCallback', 'families.invite', 'families.join']),
+    );
+  });
 
   it('gave every method work that succeeds', () => {
     const missing = Object.keys(serviceSteps(chooser(randomSource(1)))).filter((call) => !succeeded.has(call));

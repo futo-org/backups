@@ -73,7 +73,9 @@ After the run, each spec file lists what was `redirected`, what JavaScript `call
    runs scenarios that call several methods, with failing calls and a moving clock. Add the calls to the program of
    `tests/postgres/api.spec.mjs` (user-facing services) or `tests/postgres/services.spec.mjs` (the rest) too, which
    run the services on their repositories and compare every table;
-   `SERVICE_PROGRAMS` sets how many random programs it tries.
+   `SERVICE_PROGRAMS` sets how many random programs it tries. Some steps run while a trigger makes a write fail, and
+   `RACES` lists the calls that compete for the same rows; `RACE_ROUNDS` sets how often each of them runs.
+   `tests/services/hostile.spec.mjs` sends mangled tokens, cookies, state and text, `HOSTILE_ROUNDS` times each.
    `js/randomRows.mjs` answers statements with random rows, and `js/capture.mjs` records what a class sends to an
    external server.
 

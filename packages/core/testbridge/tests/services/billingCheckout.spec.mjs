@@ -1,6 +1,6 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { ForeignCheckoutError, PaymentDeclinedError } from '@oracle/repositories/billingProvider.repository.ts';
 import { BillingCheckoutService as Original } from '@oracle/services/api/billingCheckout.service.ts';
-import { ServiceUnavailableException } from '@nestjs/common';
 import { env } from 'src/env.js';
 import { BillingCheckoutService } from 'src/services/api/billingCheckout.service.js';
 import { billingRows } from '../../js/billing.mjs';
@@ -197,6 +197,7 @@ compareServices(
   },
   {
     constants: ['getCountries'],
+    startsAt: NOW,
     reached: {
       startCheckout: [ALREADY, PENDING, NO_ACCOUNT, DISABLED, /cannot take payments from/, /pays for your family's/],
       pay: [
