@@ -7,8 +7,8 @@ use http::HeaderMap;
 use http::header::{CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, EXPECT, TRANSFER_ENCODING};
 use http_body_util::BodyExt;
 use hyper::body::{Body, Incoming};
-use js_compat::qs::{QsCharset, parse_urlencoded_body};
-use js_compat::zlib::{self, InflateError, Inflater};
+use js_compat::qs::{QsCharset, QsError, parse_urlencoded_body};
+use js_compat::zlib::{self, Corrupt, InflateError, Inflater};
 use js_compat::{JsObject, JsValue, json_parse_body};
 use tokio::time::timeout;
 
@@ -41,19 +41,64 @@ enum Format {
     UrlEncoded,
 }
 
+/// Unlike the exceptions of Nest, what `http-errors` makes counts as unexpected for an exception filter.
+pub const FOREIGN_HTTP_ERROR: &str = "HttpError";
+
 fn http_error(status: u16, message: impl Into<String>) -> Error {
     let message = message.into();
     let body = JsObject::new().with("statusCode", status).with("message", message.as_str());
-    Error::http_with_body("HttpError", status, message, body)
+    Error::http_with_body(FOREIGN_HTTP_ERROR, status, message, body)
 }
 
 fn too_large() -> Error {
     http_error(413, "request entity too large").with_class("PayloadTooLargeError")
 }
 
+fn declared_too_large(length: usize) -> Error {
+    too_large()
+        .with_field("expected", length as f64)
+        .with_field("length", length as f64)
+        .with_field("limit", LIMIT as f64)
+        .with_field("type", "entity.too.large")
+}
+
+fn received_too_large(received: usize) -> Error {
+    too_large()
+        .with_field("limit", LIMIT as f64)
+        .with_field("received", received as f64)
+        .with_field("type", "entity.too.large")
+}
+
 fn unsupported_charset(charset: &str) -> Error {
     http_error(415, format!("unsupported charset \"{}\"", charset.to_uppercase()))
         .with_class("UnsupportedMediaTypeError")
+        .with_field("charset", charset)
+        .with_field("type", "charset.unsupported")
+}
+
+fn unsupported_encoding(encoding: &str) -> Error {
+    http_error(415, format!("unsupported content encoding \"{encoding}\""))
+        .with_class("UnsupportedMediaTypeError")
+        .with_field("encoding", encoding)
+        .with_field("type", "encoding.unsupported")
+}
+
+fn corrupt(corrupt: Corrupt) -> Error {
+    http_error(400, corrupt.message)
+        .with_class("Error")
+        .with_field("errno", corrupt.errno)
+        .with_field("code", corrupt.code)
+        .with_field("expose", true)
+        .with_field("statusCode", 400_u16)
+        .with_field("status", 400_u16)
+}
+
+fn unparsable(error: QsError, text: &str) -> Error {
+    let class = if error.status() == 413 { "PayloadTooLargeError" } else { "BadRequestError" };
+    http_error(error.status(), error.message())
+        .with_class(class)
+        .with_field("type", error.kind())
+        .with_field("body", text)
 }
 
 fn decode_utf8(bytes: &[u8]) -> Cow<'_, str> {
@@ -123,7 +168,7 @@ fn parse(text: &str, format: Format, charset: Charset) -> Result<JsValue, Error>
         Format::UrlEncoded => {
             let charset = if matches!(charset, Charset::Latin1) { QsCharset::Latin1 } else { QsCharset::Utf8 };
             let body = parse_urlencoded_body(text, charset);
-            body.map(JsValue::from).map_err(|error| http_error(error.status(), error.message()))
+            body.map(JsValue::from).map_err(|error| unparsable(error, text))
         }
     }
 }
@@ -161,14 +206,14 @@ async fn read_plain(body: &mut Incoming, length: Option<usize>) -> Result<Bytes,
             None => return Ok(bytes.into()),
         }
     }
-    Err(BodyError::Rejected(too_large()))
+    Err(BodyError::Rejected(received_too_large(bytes.len())))
 }
 
 async fn read_inflated(body: &mut Incoming, mut inflater: Box<Inflater>) -> Result<Bytes, BodyError> {
     let failed = |error| {
         BodyError::Rejected(match error {
-            InflateError::TooLarge => too_large(),
-            InflateError::Corrupt(corrupt) => http_error(400, corrupt.message).with_class("BadRequestError"),
+            InflateError::TooLarge(received) => received_too_large(received),
+            InflateError::Corrupt(error) => corrupt(error),
         })
     };
     while let Some(chunk) = next_chunk(body).await? {
@@ -193,21 +238,20 @@ impl Source {
             "deflate" => zlib::Format::Zlib,
             "gzip" => zlib::Format::Gzip,
             "br" => zlib::Format::Brotli,
-            _ => {
-                let message = format!("unsupported content encoding \"{encoding}\"");
-                return Err(http_error(415, message).with_class("UnsupportedMediaTypeError"));
-            }
+            _ => return Err(unsupported_encoding(&encoding)),
         };
         Ok(Self::Inflated(Box::new(Inflater::new(format, LIMIT))))
     }
 
-    fn is_declared_too_large(&self) -> bool {
-        matches!(self, Self::Plain(Some(length)) if *length > LIMIT)
+    fn excessive_length(&self) -> Option<usize> {
+        if let Self::Plain(length) = self { length.filter(|length| *length > LIMIT) } else { None }
     }
 
     async fn read(self, body: &mut Incoming) -> Result<Bytes, BodyError> {
+        if let Some(length) = self.excessive_length() {
+            return Err(BodyError::Rejected(declared_too_large(length)));
+        }
         match self {
-            Self::Plain(_) if self.is_declared_too_large() => Err(BodyError::Rejected(too_large())),
             Self::Plain(length) => read_plain(body, length).await,
             Self::Inflated(inflater) => read_inflated(body, inflater).await,
         }
@@ -241,9 +285,9 @@ async fn read_and_parse(
     }
     let source = Source::new(headers).map_err(BodyError::Rejected)?;
     // `body-parser` looks the charset up first only if it has to keep the raw body.
-    if !keeps_raw && source.is_declared_too_large() {
+    if let Some(length) = source.excessive_length().filter(|_| !keeps_raw) {
         drain(body).await;
-        return Err(BodyError::Rejected(too_large()));
+        return Err(BodyError::Rejected(declared_too_large(length)));
     }
     let charset = Charset::find(charset).ok_or_else(|| BodyError::Rejected(unsupported_charset(charset)))?;
     let bytes = match source.read(body).await {

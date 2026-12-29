@@ -32,6 +32,14 @@ impl QsError {
             Self::TooDeep => "The input exceeded the depth",
         }
     }
+
+    /// The type `body-parser` gives the error.
+    pub fn kind(self) -> &'static str {
+        match self {
+            Self::TooManyParameters => "parameters.too.many",
+            Self::TooDeep => "querystring.parse.rangeError",
+        }
+    }
 }
 
 /// `body-parser`'s extended urlencoded parser over qs 6.14.1.

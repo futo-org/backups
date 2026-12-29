@@ -4,7 +4,9 @@ use async_trait::async_trait;
 use component::{BoxFuture, Ctx, Error, Result};
 use futures::StreamExt;
 use http::{HeaderMap, HeaderName, Method};
-use http_server::server::{EventStream, Failure, Next, Pipeline, Reply, Request, Route, Stage, joined_header};
+use http_server::server::{
+    EventStream, FOREIGN_HTTP_ERROR, Failure, Next, Pipeline, Reply, Request, Route, Stage, joined_header,
+};
 use telemetry::{
     InterceptedRequest, LoggingExceptionFilter, LoggingInterceptor, NestLogger, OtelEnv, WideContextRepository,
     WideRequest,
@@ -116,9 +118,9 @@ impl<P: Providers> Pipeline<Access> for RolePipeline<P> {
     }
 }
 
-/// What `BaseExceptionFilter` prints of an error that has no HTTP status.
+/// `BaseExceptionFilter` prints everything that is not an exception of Nest.
 pub fn report_unexpected(console: &NestLogger, error: &Error) {
-    if error.http_body().is_none() {
-        console.exception(Some("ExceptionsHandler"), error);
+    if error.http_body().is_none() || error.is_instance_of(FOREIGN_HTTP_ERROR) {
+        console.exception(Some("ExceptionsHandler"), &error.clone().without_http());
     }
 }

@@ -43,7 +43,7 @@ impl Decoders {
 
     pub fn decode(&self, body: Vec<u8>, is_whole: bool) -> Result<Vec<u8>, Error> {
         self.0.iter().try_fold(body, |body, coding| undo(*coding, &body, is_whole)).map_err(|error| match error {
-            InflateError::TooLarge => Error::plain(error.to_string()),
+            InflateError::TooLarge(_) => Error::plain(error.to_string()),
             InflateError::Corrupt(corrupt) => Error::plain(corrupt.message)
                 .with_code(corrupt.code.as_str())
                 .with_field("errno", corrupt.errno)

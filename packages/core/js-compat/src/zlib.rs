@@ -50,14 +50,15 @@ impl From<&DecompressError> for Corrupt {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum InflateError {
-    TooLarge,
+    /// How much had been inflated when it became too much.
+    TooLarge(usize),
     Corrupt(Corrupt),
 }
 
 impl fmt::Display for InflateError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::TooLarge => formatter.write_str("too large"),
+            Self::TooLarge(_) => formatter.write_str("too large"),
             Self::Corrupt(corrupt) => formatter.write_str(&corrupt.message),
         }
     }
@@ -128,7 +129,7 @@ impl Inflater {
             input = &input[read..];
             self.output.extend_from_slice(&chunk[..written]);
             if self.output.len() > self.limit {
-                return Err(InflateError::TooLarge);
+                return Err(InflateError::TooLarge(self.output.len()));
             }
             if needs_input && input.is_empty() {
                 return Ok(());

@@ -152,7 +152,8 @@ impl Boot {
         worker.start_cron_jobs(&self.ctx, &reporter)?;
         worker.on_application_bootstrap().await?;
         let port = WorkerEnv::new(&self.ctx).yucca_metrics_worker_port();
-        self.listen(App::<()>::new(Vec::new(), Unguarded), port).await
+        // The middleware of the telemetry module makes Express decode every path, which the prefix does for the others.
+        self.listen(App::<()>::new(Vec::new(), Unguarded).prefix(""), port).await
     }
 
     async fn listen<T: Send + Sync + 'static>(self, app: App<T>, port: f64) -> Result<Infallible, Failure> {

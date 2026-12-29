@@ -21,6 +21,8 @@ const { values: options, positionals } = parseArgs({
   },
 });
 
+const ROLE_TIMEOUT_MS = 120_000;
+
 const glueRoot = import.meta.dirname;
 const workspace = path.resolve(glueRoot, '../../../..');
 const oracle = path.resolve(process.env.ORACLE_ROOT ?? workspace);
@@ -36,29 +38,37 @@ const packageRoot = path.join(entry.modules ? workspace : oracle, options.packag
 const moduleRoot = path.join(oracle, entry.modules ?? options.package, 'src');
 const lane = `${options.package.replaceAll('/', '_')}-${options.suite}-${process.pid}`;
 
-const buildAddon = () => {
-  if (!options['no-build']) {
-    const features = options.features ? ['--features', options.features] : [];
-    const built = spawnSync('cargo', ['build', '--quiet', '-p', 'testbridge', ...features], {
-      cwd: workspace,
-      stdio: 'inherit',
-    });
-    if (built.status !== 0) {
-      process.exit(built.status ?? 1);
-    }
-  }
-  const library = { darwin: 'libtestbridge.dylib', win32: 'testbridge.dll' }[process.platform] ?? 'libtestbridge.so';
-  const addon = path.join(output, `${lane}.node`);
-  fs.mkdirSync(output, { recursive: true });
-  fs.copyFileSync(path.join(target, 'debug', library), addon);
-  return addon;
-};
-
 const suite = entry.suites[options.suite];
 if (!suite) {
   console.error(`${options.package} has the suites ${Object.keys(entry.suites).join(', ')}, not ${options.suite}`);
   process.exit(1);
 }
+
+const build = (cwd, program, ...parameters) => {
+  if (options['no-build']) {
+    return;
+  }
+  const built = spawnSync(program, parameters, { cwd, stdio: 'inherit' });
+  if (built.status !== 0) {
+    process.exit(built.status ?? 1);
+  }
+};
+
+/** A suite of roles runs whole processes of both versions beside each other, and has no use for the addon. */
+const buildRoles = () => {
+  build(workspace, 'cargo', 'build', '--quiet', '-p', 'yucca-api', '--bins', '--examples');
+  build(oracle, 'pnpm', '--silent', '--filter', 'yucca-api', '--filter', 'mock-oidc-provider', 'build');
+};
+
+const buildAddon = () => {
+  const features = options.features ? ['--features', options.features] : [];
+  build(workspace, 'cargo', 'build', '--quiet', '-p', 'testbridge', ...features);
+  const library = { darwin: 'libtestbridge.dylib', win32: 'testbridge.dll' }[process.platform] ?? 'libtestbridge.so';
+  const addon = path.join(output, `${lane}.node`);
+  fs.copyFileSync(path.join(target, 'debug', library), addon);
+  return addon;
+};
+
 const ownSpecs = suite.specs && path.join(glueRoot, '..', suite.specs);
 
 const jestConfig = () => {
@@ -72,6 +82,7 @@ const jestConfig = () => {
     roots: [ownSpecs ?? rootDir],
     ...(ownSpecs && { testRegex: String.raw`\.spec\.mjs$` }),
     resolver: path.join(glueRoot, 'resolver.cjs'),
+    ...(suite.roles && { testTimeout: ROLE_TIMEOUT_MS, forceExit: true }),
     moduleFileExtensions: [...new Set([...(config.moduleFileExtensions ?? []), 'js', 'mjs', 'node'])],
   };
 };
@@ -99,8 +110,12 @@ const report = (journal) => {
   }
 };
 
-const addon = buildAddon();
-const tables = JSON.parse(createRequire(import.meta.url)(addon).tables());
+fs.mkdirSync(output, { recursive: true });
+if (suite.roles) {
+  buildRoles();
+}
+const addon = suite.roles ? undefined : buildAddon();
+const tables = addon && JSON.parse(createRequire(import.meta.url)(addon).tables());
 const shimRoot = path.join(output, `${lane}-shims`);
 const planFile = path.join(output, `${lane}-plan.json`);
 const configFile = path.join(output, `${lane}-jest.json`);
@@ -108,20 +123,16 @@ const journalFile = path.join(output, `${lane}.log`);
 const excluded = options.except?.split(',') ?? [];
 const included = options.only?.split(',') ?? Object.values(entry.redirects).flat();
 const only = options['no-redirects'] ? [] : included.filter((name) => !excluded.includes(name));
-const redirects = writeShims({
-  entry,
-  packageRoot,
-  shimRoot,
-  glue: path.join(glueRoot, 'glue.mjs'),
-  tables,
-  only,
-});
+const redirects = suite.roles
+  ? {}
+  : writeShims({ entry, packageRoot, shimRoot, glue: path.join(glueRoot, 'glue.mjs'), tables, only });
 const rebased = [shimRoot, glueRoot, ownSpecs, entry.modules && packageRoot].filter(Boolean);
 fs.writeFileSync(planFile, JSON.stringify({ moduleRoot, rebased, redirects }));
 fs.writeFileSync(configFile, JSON.stringify(jestConfig()));
 
 const jest = createRequire(path.join(moduleRoot, 'index.js')).resolve('jest/bin/jest');
 const isIntegration = options.suite === 'integration';
+const isSerial = isIntegration || suite.roles;
 const finished = spawnSync(
   process.execPath,
   [
@@ -131,7 +142,7 @@ const finished = spawnSync(
     '--ci',
     '--config',
     configFile,
-    ...(isIntegration ? ['--runInBand'] : []),
+    ...(isSerial ? ['--runInBand'] : []),
     ...positionals,
   ],
   {
@@ -139,7 +150,8 @@ const finished = spawnSync(
     stdio: 'inherit',
     env: {
       ...process.env,
-      TESTBRIDGE_ADDON: addon,
+      ...(addon && { TESTBRIDGE_ADDON: addon }),
+      TESTBRIDGE_ROLES: path.join(target, 'debug', 'yucca-api'),
       TESTBRIDGE_PLAN: planFile,
       TESTBRIDGE_LOG: journalFile,
       TESTBRIDGE_SABOTAGE: options.sabotage ?? '',
@@ -147,8 +159,10 @@ const finished = spawnSync(
     },
   },
 );
-report(readJournal(journalFile));
-for (const file of [addon, planFile, configFile, journalFile, shimRoot]) {
+if (addon) {
+  report(readJournal(journalFile));
+}
+for (const file of [addon, planFile, configFile, journalFile, shimRoot].filter(Boolean)) {
   fs.rmSync(file, { recursive: true, force: true });
 }
 process.exit(finished.status ?? 1);

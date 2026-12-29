@@ -18,6 +18,7 @@ use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
+use super::body::FOREIGN_HTTP_ERROR;
 use super::head::Head;
 use super::reply::{Body, Conditions, empty, lists_tag};
 use super::text::header_value;
@@ -80,7 +81,7 @@ fn content_disposition(filename: &str) -> String {
 
 fn http_error(status: u16, message: &str) -> Error {
     let body = JsObject::new().with("statusCode", status).with("message", message);
-    Error::http_with_body("HttpError", status, message, body)
+    Error::http_with_body(FOREIGN_HTTP_ERROR, status, message, body)
 }
 
 /// The failure of a file system call as `send` reports it.

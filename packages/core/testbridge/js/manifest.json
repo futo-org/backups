@@ -6,7 +6,9 @@
       "sql": { "config": "package.json", "specs": "tests/sql" },
       "services": { "config": "package.json", "specs": "tests/services" },
       "postgres": { "config": "package.json", "specs": "tests/postgres" },
-      "base": { "config": "package.json", "specs": "../yucca-api/tests/bridge" }
+      "base": { "config": "package.json", "specs": "../yucca-api/tests/bridge" },
+      "http": { "config": "package.json", "specs": "tests/http", "roles": true },
+      "roles": { "config": "package.json", "specs": "tests/roles", "roles": true }
     },
     "errors": [
       "src/utils/exceptions.ts",

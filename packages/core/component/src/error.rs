@@ -183,6 +183,10 @@ impl Error {
         self.edit(|inner| inner.http = Some(http))
     }
 
+    pub fn without_http(self) -> Self {
+        self.edit(|inner| inner.http = None)
+    }
+
     pub fn class(&self) -> &'static str {
         self.0.class
     }

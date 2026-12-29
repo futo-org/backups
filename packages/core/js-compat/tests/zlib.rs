@@ -35,7 +35,7 @@ fn is_expected(outcome: &Result<Vec<u8>, InflateError>, expected: &JsValue) -> b
     let text = |key| expected.get(key).and_then(JsValue::as_str);
     match outcome {
         Ok(output) => Some(&*base64::encode(output)) == text("output"),
-        Err(InflateError::TooLarge) => false,
+        Err(InflateError::TooLarge(_)) => false,
         Err(InflateError::Corrupt(corrupt)) => {
             let code = comparable(&corrupt.code);
             Some(&*corrupt.message) == text("error")
