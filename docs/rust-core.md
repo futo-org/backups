@@ -75,6 +75,7 @@ Only these are accepted. Anything else is a bug in the port.
 | A Stripe object or signed event without a field that the pinned API version guarantees, or with another type in it, is an error where the field is read | typed values cannot hold `undefined` or an invalid date |
 | The `cause` of an OpenID error has no request or response object, and members of a token or device answer that nothing uses are dropped | they are neither logged nor returned |
 | A stored enum value that no release has written is an error | the columns are Rust enums; they know every value ever written |
+| An announcement with a stored severity that no release has written is listed first | JavaScript compares it as `NaN`, which leaves the place to its sorting algorithm |
 | An invalid `Date` is an error where it is made, which can be before a statement that TypeScript still sent | `JsDate` cannot hold one; requests are validated earlier |
 | `null` for a required value is a `TypeError` before any SQL, not a constraint error, and unknown keys of a campaign audience are dropped | the types cannot hold them; the DTOs refuse or strip them earlier |
 | When one of several parallel reads fails, the others are cancelled; `listInviteBatches` waits for all of them before it fails | the answer is the same, and only reads run this way |
