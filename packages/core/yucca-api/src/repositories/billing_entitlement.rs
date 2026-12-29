@@ -151,12 +151,12 @@ impl BillingEntitlementRepository {
         for row in self.db.run(&sql).await?.collect::<GrantRow>()? {
             if let Some(granted) = grants.get_mut(&row.user_id) {
                 granted.push(EntitlementGrant {
-                    ends_at: row.ends_at,
-                    revoked_at: row.revoked_at,
-                    created_at: row.created_at,
                     free_gigabytes: row.free_gigabytes,
                     requires_subscription: row.requires_subscription,
                     keep_minimum: row.keep_minimum,
+                    ends_at: row.ends_at,
+                    revoked_at: row.revoked_at,
+                    created_at: row.created_at,
                 });
             }
         }

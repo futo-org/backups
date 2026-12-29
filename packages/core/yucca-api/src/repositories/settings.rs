@@ -1,7 +1,7 @@
 use component::{Ctx, Result, component};
 use db::{Db, SqlParam};
 use indexmap::IndexMap;
-use js_compat::JsObject;
+use js_compat::{JsObject, JsValue};
 
 use crate::schema::tables::settings::Settings;
 
@@ -21,12 +21,12 @@ impl SettingsRepository {
         self.db.query("select * from \"settings\" order by \"scope\" asc", &[]).await?.collect()
     }
 
-    pub async fn get_all(&self) -> Result<IndexMap<String, JsObject>> {
+    pub async fn get_all(&self) -> Result<IndexMap<String, JsValue>> {
         let rows: Vec<Settings> = self.db.query("select * from \"settings\"", &[]).await?.collect()?;
         Ok(rows.into_iter().map(|row| (row.scope, row.value)).collect())
     }
 
-    pub async fn get(&self, scope: &str) -> Result<Option<JsObject>> {
+    pub async fn get(&self, scope: &str) -> Result<Option<JsValue>> {
         let sql = "select * from \"settings\" where \"scope\" = $1";
         let row: Option<Settings> = self.db.query(sql, &[scope.into()]).await?.take_first()?;
         Ok(row.map(|row| row.value))

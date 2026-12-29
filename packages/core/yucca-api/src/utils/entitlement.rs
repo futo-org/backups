@@ -7,12 +7,12 @@ const BYTES_PER_GIGABYTE: f64 = 1_000_000_000.0;
 
 #[derive(Clone, Debug, Model, PartialEq)]
 pub struct EntitlementGrant {
-    pub ends_at: Option<JsDate>,
-    pub revoked_at: Option<JsDate>,
-    pub created_at: JsDate,
     pub free_gigabytes: Option<f64>,
     pub requires_subscription: bool,
     pub keep_minimum: bool,
+    pub ends_at: Option<JsDate>,
+    pub revoked_at: Option<JsDate>,
+    pub created_at: JsDate,
 }
 
 impl EntitlementGrant {
