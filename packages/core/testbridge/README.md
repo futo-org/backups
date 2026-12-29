@@ -71,7 +71,8 @@ After the run, each spec file lists what was `redirected`, what JavaScript `call
    stored rows and statements that escape their transaction. For a service, add a scenario to `tests/services/`:
    `compareServices` of `harness.mjs` calls every method with the same random mocks, and the one of `js/services.mjs`
    runs scenarios that call several methods, with failing calls and a moving clock. Add the calls to the program of
-   `tests/postgres/services.spec.mjs` too, which runs the services on their repositories and compares every table;
+   `tests/postgres/api.spec.mjs` (user-facing services) or `tests/postgres/services.spec.mjs` (the rest) too, which
+   run the services on their repositories and compare every table;
    `SERVICE_PROGRAMS` sets how many random programs it tries.
    `js/randomRows.mjs` answers statements with random rows, and `js/capture.mjs` records what a class sends to an
    external server.
@@ -114,6 +115,7 @@ validation, serialization, error bodies and the OpenAPI document with zod for ra
   Rust does not know. Use `rest.without(&["kind"])` for a field that is computed.
 - Rows from a database follow the production rule instead: a column the struct does not declare is
   dropped, and a declared column the query did not return is an error, unless its field is a `Maybe`.
+- A symbol or a promise that a mock gives in place of a string or URL passes through Rust unchanged.
 - An error thrown by JavaScript comes back as the same object until a `with_*` call changes it. A Rust error
   becomes the class named by `Error::class()`, looked up in Nest, Kysely and the `errors` entries of the
   manifest (files, or package names; `stripe#default.errors` looks inside an export). `Error::code()` holds string codes only; every other own property is in

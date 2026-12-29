@@ -75,6 +75,12 @@ const canEncode = (schema, value) => {
 
 // Responses whose fields the service builds in another order than the schema puts them in, or sets to undefined.
 const IN_SERVICE_ORDER = new Set([
+  'api/apiToken/ApiTokenCreateResponseDto',
+  'api/apiToken/ApiTokenDto',
+  'api/apiToken/ApiTokenListResponseDto',
+  'api/auth/DeviceFlowPollDto',
+  'api/auth/DeviceFlowStartDto',
+  'api/backupNotification/BackupNotificationSettingsDto',
   'api/session/UserSessionDto',
   'api/session/UserSessionListResponseDto',
   'billing/BillingDto',
