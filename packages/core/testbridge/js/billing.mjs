@@ -93,7 +93,7 @@ export const billingRows = (random) => {
   const lot = (index) => ({
     id: `k${index}`,
     source: pick(['staff', 'offer', 'purchase']),
-    createdAt: recent(60),
+    createdAt: pick([recent(60), new Date(NOW - 5 * DAY)]),
     endsAt: pick([null, null, at(3), at(7), at(20), recent(5)]),
     revokedAt: pick([null, null, null, recent(5)]),
     amount: pick([500_000, 1_234_567]),

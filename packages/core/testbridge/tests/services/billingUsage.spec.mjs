@@ -19,9 +19,11 @@ const scenario = (random) => {
     fromStatus: pick([null, ...STATUSES]),
     changedAt: recent(12),
   });
+  const noon = (days) => new Date(Date.UTC(2026, 2, 10, 12) + days * DAY);
   const toRecord = () => ({
     ...subscription(),
     startedAt: recent(9),
+    ...pick([{}, { currentPeriodStart: noon(-6) }, { currentPeriodStart: noon(-12), currentPeriodEnd: noon(-3) }]),
     endedAt: pick([null, null, null, recent(4)]),
     userId: pick([null, '', ...USERS, ...USERS]),
     providerCustomerId: 'cus_1',
