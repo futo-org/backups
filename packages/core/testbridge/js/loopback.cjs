@@ -10,24 +10,32 @@ const ownPorts = new Set();
 const { listen } = net.Server.prototype;
 const { connect } = net.Socket.prototype;
 
-/** The port on which the address can be listened on, synchronously because the callers of `listen(0)` expect that. */
-const claim = (address, port) => {
+const bind = (address, port) => {
   const handle = net._createServerHandle(address, port, net.isIP(address));
-  if (typeof handle === 'number') {
-    return undefined;
-  }
-  const bound = {};
-  const isFree = handle.listen(1) === 0 && handle.getsockname(bound) === 0;
-  handle.close();
-  return isFree ? bound.port : undefined;
+  return typeof handle === 'number' ? undefined : handle;
 };
 
-const freePort = () => {
+const portOf = (handle) => {
+  const bound = {};
+  handle.getsockname(bound);
+  return bound.port;
+};
+
+const isFree = (address, port) => {
+  const handle = bind(address, port);
+  const canListen = handle?.listen(1) === 0;
+  handle?.close();
+  return canListen;
+};
+
+/** Already bound, so that no other program can take the port before the server listens on it. */
+const bindFreePort = () => {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-    const port = claim('::1', 0);
-    if (port !== undefined && claim('127.0.0.1', port) !== undefined) {
-      return port;
+    const handle = bind('::', 0);
+    if (handle && ['::1', '127.0.0.1'].every((address) => isFree(address, portOf(handle)))) {
+      return handle;
     }
+    handle?.close();
   }
   throw new Error('No port is free on both ::1 and 127.0.0.1');
 };
@@ -36,10 +44,10 @@ const isAnyPort = (port) => port === 0 || port === '0';
 
 const withFreePort = ([target, ...rest]) => {
   if (isAnyPort(target) && typeof rest[0] !== 'string') {
-    return [freePort(), ...rest];
+    return [bindFreePort(), ...rest];
   }
   return target !== null && typeof target === 'object' && isAnyPort(target.port) && !target.host
-    ? [{ ...target, port: freePort() }, ...rest]
+    ? [{ ...target, handle: bindFreePort() }, ...rest]
     : [target, ...rest];
 };
 

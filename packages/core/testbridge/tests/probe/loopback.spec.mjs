@@ -38,8 +38,37 @@ const script = `
   })();
 `;
 
-const run = async (...addresses) => {
-  const { stdout } = await promisify(execFile)(process.execPath, ['--require', loopback, '-e', script, ...addresses]);
+const contested = `
+  const net = require('node:net');
+  const { once } = require('node:events');
+  const { _createServerHandle } = net;
+
+  const takes = [];
+  const take = (port) => {
+    const handle = _createServerHandle('::', port, 6);
+    takes.push(typeof handle !== 'number' && handle.listen(1) === 0);
+  };
+  net._createServerHandle = (address, port, ...rest) => {
+    const handle = _createServerHandle(address, port, ...rest);
+    if (address === '127.0.0.1') {
+      const close = handle.close.bind(handle);
+      handle.close = () => {
+        close();
+        take(port);
+      };
+    }
+    return handle;
+  };
+
+  (async () => {
+    await once(net.createServer().listen(0), 'listening');
+    console.log(JSON.stringify(takes));
+    process.exit();
+  })();
+`;
+
+const run = async (source, ...addresses) => {
+  const { stdout } = await promisify(execFile)(process.execPath, ['--require', loopback, '-e', source, ...addresses]);
   return JSON.parse(stdout);
 };
 
@@ -47,7 +76,7 @@ describe('loopback.cjs', () => {
   it.each([[['127.0.0.1']], [['127.0.0.1', '::1']]])(
     'avoids a port that another program has on %s',
     async (addresses) => {
-      await expect(run(...addresses)).resolves.toEqual({
+      await expect(run(script, ...addresses)).resolves.toEqual({
         picks: 3,
         isAvoided: true,
         answers: ['own', 'own'],
@@ -55,4 +84,8 @@ describe('loopback.cjs', () => {
       });
     },
   );
+
+  it('keeps the port it picked until the server listens', async () => {
+    await expect(run(contested)).resolves.toEqual([false]);
+  });
 });
