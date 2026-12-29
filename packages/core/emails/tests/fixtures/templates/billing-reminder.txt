@@ -1,0 +1,30 @@
+FUTO BACKUPS
+
+
+ACTION NEEDED: YOUR BACKUPS STOP ON 1 JANUARY 2027 AT 00:00 UTC
+
+Deadline: 1 January 2027, 00:00 UTC
+
+Without a subscription by then, we stop your backups and restores.
+
+Add a payment method on the billing page to keep backing up.
+
+Your 3 backups (1.23 TB) are at risk.
+
+Your data is kept until at least 31 January 2027. After that we can delete it at
+any time, and it is deleted by 1 April 2027 at the latest.
+
+Estimated cost: $12.30 a month.
+
+Add a payment method [https://backups.futo.cloud/dashboard/billing]
+
+Don't want to keep all of it? Delete what you don't need before 1 January 2027.
+Review your backups [https://backups.futo.cloud/dashboard/backups]
+
+If the button doesn't work, open https://backups.futo.cloud/dashboard/billing
+[https://backups.futo.cloud/dashboard/billing].
+
+--------------------------------------------------------------------------------
+
+FUTO Backups · automated message, replies are not read. Get help
+[https://docs.futo.cloud/help/support]

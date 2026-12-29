@@ -1,0 +1,39 @@
+[package]
+name = "testbridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[features]
+probe = []
+
+[dependencies]
+async-trait.workspace = true
+backups-shared.workspace = true
+bytes.workspace = true
+component = { workspace = true, features = ["bridge"] }
+db.workspace = true
+futures.workspace = true
+getrandom = "0.3"
+host.workspace = true
+http.workspace = true
+http-server.workspace = true
+js-compat = { workspace = true, features = ["bridge"] }
+napi = { version = "3", default-features = false, features = ["napi9"] }
+napi-derive = "3"
+telemetry.workspace = true
+tokio.workspace = true
+yucca-api.workspace = true
+
+[build-dependencies]
+napi-build = "2"
+
+[lints.clippy]
+disallowed_methods = "allow"

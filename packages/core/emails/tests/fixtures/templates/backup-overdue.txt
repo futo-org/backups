@@ -1,0 +1,33 @@
+FUTO BACKUPS
+
+Scheduled backups were missed
+
+My NAS expected a backup by now, according to its schedule, but none finished
+successfully. Your earlier backups are untouched.
+
+Repository: photos
+
+Last successful backup: 1 Jan 2027, 00:00 UTC
+
+The last 2 backups failed.
+
+Repository: videos
+
+Last successful backup: never
+
+We haven't heard from My NAS since it reported its schedule.
+
+Check that the device is turned on, that the app running your backups is open,
+and that you're still signed in.
+
+We'll email you again once a backup succeeds.
+
+View your backups [https://backups.futo.cloud/dashboard/backups]
+
+You get this email because of your notification settings. Change which backup
+emails you receive [https://backups.futo.cloud/dashboard/notifications].
+
+--------------------------------------------------------------------------------
+
+FUTO Backups · automated message, replies are not read. Get help
+[https://docs.futo.cloud/help/support]

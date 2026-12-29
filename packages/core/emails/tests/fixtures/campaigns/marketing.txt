@@ -1,0 +1,10 @@
+FUTO BACKUPS
+
+Hello
+
+--------------------------------------------------------------------------------
+
+You're receiving FUTO Backups news because of your account or your interest in
+the beta. Unsubscribe [https://api.example/unsub?token=a.b]
+
+FUTO, 1 <Road> St

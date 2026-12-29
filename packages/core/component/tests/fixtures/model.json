@@ -1,0 +1,62 @@
+{
+  "accounts": [
+    {
+      "input": "{\"id\":\"a\",\"displayName\":\"Ada\",\"note\":null,\"kind\":\"family-plan\",\"limits\":[1,2.5]}",
+      "output": "{\"id\":\"a\",\"displayName\":\"Ada\",\"note\":null,\"kind\":\"family-plan\",\"limits\":[1,2.5]}"
+    },
+    {
+      "input": "{\"kind\":\"single\",\"limits\":[],\"note\":\"x\",\"displayName\":\"😀\\\"\\\\\",\"id\":\"\"}",
+      "output": "{\"id\":\"\",\"displayName\":\"😀\\\"\\\\\",\"note\":\"x\",\"kind\":\"single\",\"limits\":[]}"
+    },
+    {
+      "input": "{\"id\":\"b\",\"note\":null,\"kind\":\"single\",\"limits\":[1e+21,0,1e-7]}",
+      "output": "{\"id\":\"b\",\"note\":null,\"kind\":\"single\",\"limits\":[1e+21,0,1e-7]}"
+    }
+  ],
+  "invoices": [
+    {
+      "input": "{\"object\":\"invoice\",\"rest\":{\"a\":1},\"row\":\"r\",\"value\":null,\"type\":\"draft\"}",
+      "output": "{\"object\":\"invoice\",\"rest\":{\"a\":1},\"row\":\"r\",\"value\":null,\"type\":\"draft\"}"
+    },
+    {
+      "input": "{\"type\":\"\",\"value\":\"v\",\"row\":\"\",\"rest\":{},\"object\":\"\"}",
+      "output": "{\"object\":\"\",\"rest\":{},\"row\":\"\",\"value\":\"v\",\"type\":\"\"}"
+    }
+  ],
+  "patches": [
+    {
+      "input": "{}",
+      "output": "keep"
+    },
+    {
+      "input": "{\"name\":null}",
+      "output": "clear"
+    },
+    {
+      "input": "{\"name\":\"\"}",
+      "output": "set "
+    },
+    {
+      "input": "{\"name\":\"new\"}",
+      "output": "set new"
+    }
+  ],
+  "events": [
+    {
+      "input": "{\"type\":\"opened\",\"at\":5}",
+      "output": "{\"type\":\"opened\",\"at\":5}"
+    },
+    {
+      "input": "{\"type\":\"closed\",\"reason\":null}",
+      "output": "{\"type\":\"closed\",\"reason\":null}"
+    },
+    {
+      "input": "{\"type\":\"closed\",\"reason\":\"done\"}",
+      "output": "{\"type\":\"closed\",\"reason\":\"done\"}"
+    },
+    {
+      "input": "{\"type\":\"moved\",\"object\":\"crate\",\"rest\":[1,null]}",
+      "output": "{\"type\":\"moved\",\"object\":\"crate\",\"rest\":[1,null]}"
+    }
+  ]
+}

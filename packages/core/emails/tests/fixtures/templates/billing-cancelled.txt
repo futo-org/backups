@@ -1,0 +1,24 @@
+FUTO BACKUPS
+
+
+YOU CANCELLED YOUR SUBSCRIPTION
+
+Your FUTO Backups subscription ends on 31 January 2027 (UTC).
+
+You have 2 backups with 1.5 GB of billable data.
+
+Billing hasn't started yet, so backups and restores keep working until it starts
+on 1 March 2027 (UTC). After that, they stop unless you subscribe.
+
+Your data is kept until at least 31 January 2027. After that we can delete it at
+any time, and it is deleted by 1 April 2027 at the latest.
+
+Keep my subscription [https://backups.futo.cloud/dashboard/billing]
+
+If the button doesn't work, open https://backups.futo.cloud/dashboard/billing
+[https://backups.futo.cloud/dashboard/billing].
+
+--------------------------------------------------------------------------------
+
+FUTO Backups · automated message, replies are not read. Get help
+[https://docs.futo.cloud/help/support]

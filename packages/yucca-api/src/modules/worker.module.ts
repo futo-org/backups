@@ -39,6 +39,7 @@ import { DatabaseService } from 'src/services/database.service.js';
 import { EmailService } from 'src/services/email.service.js';
 import { StorageGrantEmailService } from 'src/services/storageGrantEmail.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
+import { AccountDeletionService } from 'src/services/worker/accountDeletion.service.js';
 import { BackupOverdueService } from 'src/services/worker/backupOverdue.service.js';
 import { BetaInvitesService } from 'src/services/worker/betaInvites.service.js';
 import { BillingMetricsService } from 'src/services/worker/billingMetrics.service.js';
@@ -101,6 +102,7 @@ export const providers = [
   TicketCleanupService,
   RepositoryScheduleRepository,
   BackupOverdueService,
+  AccountDeletionService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
 ];
 

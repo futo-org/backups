@@ -1,0 +1,32 @@
+[package]
+name = "yucca-api"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+backups-shared.workspace = true
+bytes.workspace = true
+component.workspace = true
+db.workspace = true
+emails.workspace = true
+futures.workspace = true
+hex.workspace = true
+hmac = "0.13"
+host.workspace = true
+http.workspace = true
+http-server.workspace = true
+indexmap.workspace = true
+js-compat.workspace = true
+libc = "0.2"
+lru = "0.18"
+sha2.workspace = true
+subtle = "2"
+telemetry.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

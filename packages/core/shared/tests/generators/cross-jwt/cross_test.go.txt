@@ -1,0 +1,71 @@
+package hybridjwt
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+)
+
+func TestCross(t *testing.T) {
+	directory := os.Getenv("CROSS_JWT_DIRECTORY")
+	raw, err := os.ReadFile(filepath.Join(directory, "rust.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var minted struct {
+		Now       int64       `json:"now"`
+		PublicJwk string      `json:"publicJwk"`
+		Tokens    [][3]string `json:"tokens"`
+	}
+	if err := json.Unmarshal(raw, &minted); err != nil {
+		t.Fatal(err)
+	}
+	key, err := ParsePublicJWK(minted.PublicJwk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parser := jwt.NewParser(
+		jwt.WithValidMethods([]string{Algorithm}), jwt.WithAudience("web"), jwt.WithExpirationRequired(),
+		jwt.WithTimeFunc(func() time.Time { return time.UnixMilli(minted.Now) }),
+	)
+	keyFor := func(*jwt.Token) (any, error) { return key, nil }
+	verified := 0
+	for _, row := range minted.Tokens {
+		if row[0] != "hybrid" {
+			continue
+		}
+		if _, err := parser.Parse(row[1], keyFor); err != nil {
+			t.Fatalf("Rust token: %v", err)
+		}
+		if _, err := parser.Parse(row[2], keyFor); err == nil {
+			t.Fatal("accepted a tampered Rust token")
+		}
+		verified++
+	}
+	fmt.Printf("Go verified %d Rust tokens and rejected each one tampered\n", verified)
+
+	private, err := GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens := make([]string, 100)
+	for index := range tokens {
+		claims := jwt.MapClaims{"index": index, "text": strings.Repeat("é漢", index)}
+		if tokens[index], err = jwt.NewWithClaims(SigningMethod, claims).SignedString(private); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := json.Marshal(map[string]any{"publicJwk": private.Public().JWK(), "tokens": tokens})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "go.json"), out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

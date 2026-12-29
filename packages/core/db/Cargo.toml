@@ -1,0 +1,31 @@
+[package]
+name = "db"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[features]
+postgres-tests = []
+
+[dependencies]
+async-trait.workspace = true
+bytes.workspace = true
+component.workspace = true
+futures.workspace = true
+host.workspace = true
+js-compat.workspace = true
+tokio.workspace = true
+tokio-postgres.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+sha2.workspace = true
+
+[[test]]
+name = "postgres"
+required-features = ["postgres-tests"]
+
+[[example]]
+name = "migrate"

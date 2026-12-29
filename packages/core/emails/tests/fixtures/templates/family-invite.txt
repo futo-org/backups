@@ -1,0 +1,22 @@
+FUTO BACKUPS
+
+Hello,
+
+O'Brien & <b>"Söns"</b> invited you to join their family on FUTO Backups. They
+pay for the storage your backups use, and your backups stay yours: they are
+encrypted end-to-end with a key only you control, and nobody in the family,
+including O'Brien & <b>"Söns"</b>, can see them.
+
+Sign in with your FUTO account, or create one, to accept the invitation.
+
+Join the family [https://backups.futo.cloud/family/join?token=a&b=<c>"]
+
+If the button doesn't work, open
+https://backups.futo.cloud/family/join?token=a&b=<c>"
+[https://backups.futo.cloud/family/join?token=a&b=<c>"]. If you weren't
+expecting this, you can ignore this email.
+
+--------------------------------------------------------------------------------
+
+FUTO Backups · automated message, replies are not read. Get help
+[https://docs.futo.cloud/help/support]

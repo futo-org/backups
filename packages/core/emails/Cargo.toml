@@ -1,0 +1,20 @@
+[package]
+name = "emails"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+component.workspace = true
+hex.workspace = true
+# 0.37 adopts the new <select> parsing rules, which the original's parse5 does not follow.
+html5ever = "0.36"
+js-compat.workspace = true
+regress = "0.12"
+sha2.workspace = true
+stacker.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

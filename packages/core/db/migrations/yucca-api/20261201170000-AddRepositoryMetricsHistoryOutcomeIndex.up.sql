@@ -1,0 +1,3 @@
+CREATE INDEX "repositoryMetricsHistory_repositoryId_outcome_idx" ON "repositoryMetricsHistory" ("repositoryId", "createdAt", "id") WHERE ("backupStatus" IN ('complete', 'warn', 'failed'));
+--> statement-breakpoint
+INSERT INTO "migration_overrides" ("name", "value") VALUES ('index_repositoryMetricsHistory_repositoryId_outcome_idx', '{"type":"index","name":"repositoryMetricsHistory_repositoryId_outcome_idx","sql":"CREATE INDEX \"repositoryMetricsHistory_repositoryId_outcome_idx\" ON \"repositoryMetricsHistory\" (\"repositoryId\", \"createdAt\", \"id\") WHERE (\"backupStatus\" IN (''complete'', ''warn'', ''failed''));"}'::jsonb);

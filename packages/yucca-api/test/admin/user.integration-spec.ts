@@ -178,6 +178,7 @@ describe('UserController (e2e)', () => {
           email: user.email,
           disabled: false,
           createdAt: expect.any(String),
+          deletionRequestedAt: null,
         },
       });
     });
@@ -208,6 +209,48 @@ describe('UserController (e2e)', () => {
         .expect(200);
 
       expect(body.user.disabled).toBe(false);
+    });
+  });
+
+  describe('POST /user/:id/account-deletion', () => {
+    it('disables the user, revokes their sessions and schedules the deletion', async () => {
+      const user = await testUtils.createUser();
+      const session = await testUtils.createSession(user.id);
+
+      await request(app.getHttpServer())
+        .post(`/api/user/${user.id}/account-deletion`)
+        .set('Cookie', authCookie)
+        .send({ reason: 'GDPR request', deleteFromAuthProvider: false })
+        .expect(204);
+
+      const { body } = await request(app.getHttpServer())
+        .get(`/api/user/${user.id}`)
+        .set('Cookie', authCookie)
+        .expect(200);
+      expect(body.user).toEqual(expect.objectContaining({ disabled: true, deletionRequestedAt: expect.any(String) }));
+      await expect(testUtils.getSession(session.id)).resolves.toBeUndefined();
+
+      await request(app.getHttpServer())
+        .patch(`/api/user/${user.id}`)
+        .set('Cookie', authCookie)
+        .send({ disabled: false })
+        .expect(409);
+    });
+
+    it('refuses the auth provider deletion while Clerk is not configured', async () => {
+      const user = await testUtils.createUser();
+
+      await request(app.getHttpServer())
+        .post(`/api/user/${user.id}/account-deletion`)
+        .set('Cookie', authCookie)
+        .send({ reason: 'GDPR request', deleteFromAuthProvider: true })
+        .expect(501);
+
+      const { body } = await request(app.getHttpServer())
+        .get(`/api/user/${user.id}`)
+        .set('Cookie', authCookie)
+        .expect(200);
+      expect(body.user).toEqual(expect.objectContaining({ disabled: false, deletionRequestedAt: null }));
     });
   });
 

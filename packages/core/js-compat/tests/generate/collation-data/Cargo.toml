@@ -1,0 +1,13 @@
+[package]
+name = "collation-data"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+icu_collator = { version = "=2.4.1", features = ["datagen"] }
+icu_normalizer = "=2.4.0"
+icu_provider_export = { version = "=2.4.0", features = ["blob_exporter"] }
+icu_provider_source = { version = "=2.4.1", features = ["networking"] }

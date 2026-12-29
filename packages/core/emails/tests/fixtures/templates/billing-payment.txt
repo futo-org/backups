@@ -1,0 +1,31 @@
+FUTO BACKUPS
+
+
+ACTION NEEDED: WE COULDN'T TAKE YOUR PAYMENT
+
+Deadline: 10 January 2027
+
+After that, we pause backups and restores. Your data is kept until at least
+31 January 2027. After that we can delete it at any time, and it is deleted by
+1 April 2027 at the latest.
+
+Amount due: $1,234.50
+
+Card: Visa ending in 4242
+
+Reason: Your card was declined.
+
+Update your payment details to keep backing up.
+
+Update payment details [https://backups.futo.cloud/dashboard/billing]
+
+Or pay this invoice with another card
+[https://invoice.stripe.com/i/acct_1/live_x?s=ap&y=1].
+
+If the button doesn't work, open https://backups.futo.cloud/dashboard/billing
+[https://backups.futo.cloud/dashboard/billing].
+
+--------------------------------------------------------------------------------
+
+FUTO Backups · automated message, replies are not read. Get help
+[https://docs.futo.cloud/help/support]
