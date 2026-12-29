@@ -68,8 +68,9 @@ After the run, each spec file lists what was `redirected`, what JavaScript `call
 4. Run its spec, then break the Rust on purpose and check that the spec fails.
 5. For a repository, add a spec with a case per method to `tests/sql/`. The original specs do not notice a
    wrong `order by`; this suite does. Add its calls to `tests/postgres/`, which also compares constraint errors,
-   stored rows and statements that escape their transaction. For a service, add a scenario to `tests/services/`: `compareServices` of `harness.mjs` calls every method of both classes
-   with the same random mocks and compares calls, their overlap, results and errors.
+   stored rows and statements that escape their transaction. For a service, add a scenario to `tests/services/`:
+   `compareServices` of `harness.mjs` calls every method with the same random mocks, and the one of `js/services.mjs`
+   runs scenarios that call several methods, with failing calls and a moving clock.
    `js/randomRows.mjs` answers statements with random rows, and `js/capture.mjs` records what a class sends to an
    external server.
 

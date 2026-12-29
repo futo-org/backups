@@ -4,6 +4,7 @@ use js_compat::{JsDate, numbers, to_number};
 
 use crate::constants::{BILLING_REMINDER_DAYS, MB};
 use crate::env::Env;
+use crate::repositories::billing_subscription::CustomerStatement;
 use crate::schema::enums::{BillingInactiveReason, BillingRoute, BillingStatus};
 use crate::types::billing::{BillingSubscription, UnreportedUsage};
 use crate::utils::usage_math::{
@@ -20,6 +21,13 @@ pub struct SubscriptionPeriod {
 impl From<&BillingSubscription> for SubscriptionPeriod {
     fn from(subscription: &BillingSubscription) -> Self {
         let BillingSubscription { current_period_start, cancel_at, ended_at, .. } = *subscription;
+        Self { current_period_start, cancel_at, ended_at }
+    }
+}
+
+impl From<&CustomerStatement> for SubscriptionPeriod {
+    fn from(statement: &CustomerStatement) -> Self {
+        let CustomerStatement { current_period_start, cancel_at, ended_at, .. } = *statement;
         Self { current_period_start, cancel_at, ended_at }
     }
 }

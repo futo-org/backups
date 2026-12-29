@@ -4,6 +4,7 @@ use js_compat::{JsDate, JsValue};
 
 use crate::schema::enums::{BillingInactiveReason, BillingRoute, BillingStatus};
 use crate::utils::country::{current_region_code, is_checkout_country};
+use crate::utils::entitlement::CurrentEntitlement;
 
 fn text(value: &JsValue) -> &str {
     value.as_str().unwrap_or_default()
@@ -246,6 +247,20 @@ pub struct SubscriptionStorageAllowance {
     pub minimum_waived_until: Option<JsDate>,
 }
 
+impl SubscriptionStorageAllowance {
+    pub fn new(entitlement: CurrentEntitlement, active: bool) -> Self {
+        Self {
+            free_gigabytes: entitlement.free_gigabytes,
+            over_quota: entitlement.over_quota,
+            ends_at: entitlement.ends_at,
+            active,
+            keep_minimum: entitlement.keep_minimum,
+            minimum_waived_gigabytes: entitlement.minimum_waived_gigabytes,
+            minimum_waived_until: entitlement.minimum_waived_until,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Model, PartialEq, Zod)]
 #[zod(unnamed)]
 pub struct BillingEstimate {
@@ -324,13 +339,19 @@ pub struct BillingDto {
     pub payer: Option<BillingPayer>,
     #[zod(.describe("When the family this user left today stops paying for their backups"))]
     pub covered_until: Option<JsDate>,
-    #[zod(.describe("Free storage covering all current usage without a subscription."))]
-    pub entitlement: Option<StorageAllowance>,
-    #[model(optional)]
-    #[zod(.describe("Limited storage available without a subscription, including when over quota."))]
-    pub storage_allowance: Option<StorageAllowance>,
-    #[model(optional)]
-    #[zod(.describe("Larger allowance available with a subscription. Replaces the subscription-free allowance."))]
+    #[zod(StorageAllowance::schema()
+        .nullable()
+        .describe("Free storage covering all current usage without a subscription."))]
+    pub entitlement: Option<CurrentEntitlement>,
+    #[model(undefined)]
+    #[zod(StorageAllowance::schema()
+        .optional()
+        .describe("Limited storage available without a subscription, including when over quota."))]
+    pub storage_allowance: Option<CurrentEntitlement>,
+    #[model(undefined)]
+    #[zod(SubscriptionStorageAllowance::schema()
+        .optional()
+        .describe("Larger allowance available with a subscription. Replaces the subscription-free allowance."))]
     pub subscription_entitlement: Option<SubscriptionStorageAllowance>,
 }
 

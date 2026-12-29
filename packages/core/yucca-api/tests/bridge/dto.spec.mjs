@@ -73,8 +73,15 @@ const canEncode = (schema, value) => {
   }
 };
 
-// Responses whose fields the service builds in another order than the schema puts them in.
-const IN_SERVICE_ORDER = new Set(['api/session/UserSessionDto', 'api/session/UserSessionListResponseDto']);
+// Responses whose fields the service builds in another order than the schema puts them in, or sets to undefined.
+const IN_SERVICE_ORDER = new Set([
+  'api/session/UserSessionDto',
+  'api/session/UserSessionListResponseDto',
+  'billing/BillingDto',
+  'storageOffer/StorageOfferDto',
+  'storageOffer/StorageOfferListDto',
+  'storageOffer/StorageOfferClaimsDto',
+]);
 const sorted = (value) => {
   if (Array.isArray(value)) {
     return value.map((item) => sorted(item));
@@ -82,6 +89,7 @@ const sorted = (value) => {
   return typeof value === 'object' && value !== null
     ? Object.fromEntries(
         Object.keys(value)
+          .filter((key) => !value[key]?.$undefined)
           .toSorted()
           .map((key) => [key, sorted(value[key])]),
       )

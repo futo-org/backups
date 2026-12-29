@@ -47,6 +47,12 @@ export const portrait = (value, depth = 0) => {
   if (Array.isArray(value)) {
     return value.map((item) => portrait(item, depth + 1));
   }
+  if (types.isMap(value)) {
+    return { map: [...value].map(([key, item]) => [key, portrait(item, depth + 1)]) };
+  }
+  if (types.isSet(value)) {
+    return { set: [...value].map((item) => portrait(item, depth + 1)) };
+  }
   if (value !== null && typeof value === 'object' && !types.isDate(value) && !ArrayBuffer.isView(value)) {
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, portrait(item, depth + 1)]));
   }

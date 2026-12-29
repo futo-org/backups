@@ -143,6 +143,21 @@ pub struct CarriedOver {
     pub megabyte_months: f64,
     pub charged_megabyte_months: f64,
     pub periods: f64,
-    #[model(optional)]
-    pub unit_amount_decimal: Option<String>,
+    pub unit_amount_decimal: Maybe<String>,
+}
+
+impl CarriedOver {
+    pub fn unit_amount_decimal(&self) -> Option<&str> {
+        self.unit_amount_decimal.as_ref().value().map(String::as_str)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Model, PartialEq)]
+pub struct UsageEstimate {
+    pub megabyte_months: f64,
+    pub carried_over_megabyte_months: f64,
+    pub carried_over_periods: f64,
+    pub carried_over_amount: f64,
+    pub charged_megabyte_months: f64,
+    pub amount: f64,
 }

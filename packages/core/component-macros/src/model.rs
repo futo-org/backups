@@ -136,13 +136,12 @@ pub fn struct_fields(input: &DeriveInput) -> Result<Vec<Field>> {
 
 fn encode_all(fields: &[Field], access: impl Fn(&Ident) -> TokenStream, by_value: bool) -> TokenStream {
     let rest = fields.iter().find(|field| field.rest).map(|field| access(&field.identifier));
-    let entries = fields
-        .iter()
-        .filter(|field| !field.rest)
-        .map(|field| field.encode(&access(&field.identifier), by_value, rest.as_ref()));
     let object = local("object");
-    let spread = rest.as_ref().map(|rest| quote!(#rest.spread(&mut #object);));
-    quote!(#(#entries)* #spread)
+    let entries = fields.iter().map(|field| match (&rest, field.rest) {
+        (Some(rest), true) => quote!(#rest.spread(&mut #object);),
+        _ => field.encode(&access(&field.identifier), by_value, rest.as_ref()),
+    });
+    quote!(#(#entries)*)
 }
 
 pub fn decode_all(fields: &[Field], source: impl Fn(&Field) -> TokenStream) -> TokenStream {

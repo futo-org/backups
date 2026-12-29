@@ -87,7 +87,14 @@ components! {
     yucca_api::services::admin::stats::StatsService,
     yucca_api::services::api::connection::ConnectionService,
     yucca_api::services::api::session::SessionService,
+    yucca_api::services::billing::BillingService,
+    yucca_api::services::billing_subscription::BillingSubscriptionService,
+    yucca_api::services::billing_usage::BillingUsageService,
+    yucca_api::services::database::DatabaseService,
     yucca_api::services::email::EmailService,
+    yucca_api::services::storage_grant_email::StorageGrantEmailService,
+    yucca_api::services::storage_offer::StorageOfferService,
+    yucca_api::services::topology::TopologyService,
 }
 
 modules! {

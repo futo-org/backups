@@ -604,6 +604,14 @@ compareRepositories({
   },
 });
 
+const thrownBy = (work) => {
+  try {
+    return work();
+  } catch (error) {
+    return error.message;
+  }
+};
+
 const compareWith = async (Original, Ported, method, parameters, answer) => {
   const expected = await observe(Original, method, parameters, answer());
   expect(await observe(Ported, method, parameters, answer())).toStrictEqual(expected);
@@ -883,6 +891,11 @@ describe('billing repository functions', () => {
     const entries = [{}, {}];
     for (const editHistory of [null, undefined, { entries: [] }, { entries }]) {
       expect(offers.revision({ editHistory })).toBe(originalOffers.revision({ editHistory }));
+    }
+    for (const editHistory of [{}, { entries: null }]) {
+      const message = thrownBy(() => originalOffers.revision({ editHistory }));
+      expect(message).toMatch('Cannot read properties of');
+      expect(thrownBy(() => offers.revision({ editHistory }))).toBe(message);
     }
     for (const candidate of [
       undefined,

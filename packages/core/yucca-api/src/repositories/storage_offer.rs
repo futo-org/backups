@@ -6,6 +6,7 @@ use js_compat::{JsDate, JsObject, JsValue};
 
 use crate::dto::storage_offer::{StorageOfferCreateDto, StorageOfferMemberDto, StorageOfferUpdateDto};
 use crate::schema::tables::storage_offer::{StorageOffer, StorageOfferEdit};
+use crate::utils::js;
 use crate::utils::rows::RowsExt;
 
 const GRANTS_CHANGED: &str = "Eligible grants changed. Review the offer again.";
@@ -108,8 +109,17 @@ struct ClaimRow {
 }
 
 #[js_function]
-pub fn revision(offer: &StorageOffer) -> f64 {
-    edits(offer).len() as f64 + 1.0
+pub fn revision(offer: &StorageOffer) -> Result<f64> {
+    revision_after(offer.edit_history.as_ref())
+}
+
+pub fn revision_after(history: Option<&JsObject>) -> Result<f64> {
+    let Some(history) = history else {
+        return Ok(1.0);
+    };
+    let entries = history.get("entries").unwrap_or(&JsValue::Undefined);
+    js::property(entries, "length")?;
+    Ok(entries.as_array().map_or(f64::NAN, |entries| entries.len() as f64 + 1.0))
 }
 
 #[js_function]
@@ -159,7 +169,7 @@ impl StorageOfferRepository {
         let found = db.query("select * from \"storageOffers\" where \"id\" = $1 for update", &[id.into()]).await?;
         let current: Option<StorageOffer> = found.take_first()?;
         let current = current.ok_or_else(|| Error::not_found("Storage offer not found"))?;
-        if revision(&current) != expected.revision {
+        if revision(&current)? != expected.revision {
             return Err(Error::conflict("Offer changed. Reload and review the latest terms."));
         }
         let changed_fields = changed_fields(&current, &next);
@@ -210,7 +220,7 @@ impl StorageOfferRepository {
             keep_minimum: current.keep_minimum,
             ends_at: current.ends_at.map(JsDate::to_iso_string),
         };
-        let history = edits(&current).iter().cloned().chain([edit.into_js()]).collect::<Vec<_>>();
+        let history = edits(current.edit_history.as_ref()).iter().cloned().chain([edit.into_js()]).collect::<Vec<_>>();
         let history = SqlParam::json(&JsObject::from_iter([("entries", JsValue::from(history))]).into())?;
         let mut sql = Sql::update("storageOffers", |columns| {
             set_fields(columns, next);
@@ -343,7 +353,7 @@ impl StorageOfferRepository {
                 if !is_open(Some(&offer), created_at) {
                     return Ok(StorageOfferClaimResult::Closed);
                 }
-                if revision(&offer) != expected_revision {
+                if revision(&offer)? != expected_revision {
                     return Ok(StorageOfferClaimResult::OfferChanged);
                 }
                 let entitlement_id = grant_offer(&db, &offer, &user, created_at).await?;
@@ -408,8 +418,8 @@ fn set_fields(columns: &mut Columns, offer: StorageOfferCreateDto) {
     columns.set("emailTemplate", offer.email_template);
 }
 
-fn edits(offer: &StorageOffer) -> &[JsValue] {
-    let entries = offer.edit_history.as_ref().and_then(|history| history.get("entries"));
+pub fn edits(history: Option<&JsObject>) -> &[JsValue] {
+    let entries = history.and_then(|history| history.get("entries"));
     entries.and_then(JsValue::as_array).unwrap_or_default()
 }
 
