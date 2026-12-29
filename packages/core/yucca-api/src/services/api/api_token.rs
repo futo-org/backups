@@ -157,7 +157,7 @@ impl ApiTokenService {
         Ok(())
     }
 
-    pub async fn authenticate(&self, secret: &str, ip: Option<&str>) -> Result<Foreign<Arc<AuthDto>>> {
+    pub async fn authenticate(&self, secret: &str, #[js(null)] ip: Option<&str>) -> Result<Foreign<Arc<AuthDto>>> {
         let token_hash = self.crypto.sha256_hex(secret);
         let token = match self.cache.get(&token_hash) {
             Some(token) => Some(token),

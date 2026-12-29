@@ -1,6 +1,6 @@
 use backups_shared::connections::CONNECTION_TYPES;
 use component::Model;
-use http_server::schema::{Schema, Zod, boolean, int};
+use http_server::schema::{Schema, Zod, boolean, int, object, string};
 use js_compat::JsObject;
 
 use crate::schema::enums::BackupNotificationFrequency;
@@ -48,18 +48,29 @@ pub struct BackupNotificationPreferencesUpdateDto {
     pub overdue_grace_hours: Option<f64>,
 }
 
+fn connection_schema() -> Schema {
+    const REPORTS: &str =
+        "A repository of this connection reported its backup schedule, so missed backups are detected.";
+    let overridden = BackupNotificationPreferences::schema().nullable();
+    object([
+        ("connectionId", string()),
+        ("connectionName", string()),
+        ("connectionType", string().meta(JsObject::new().with("enum", CONNECTION_TYPES.to_vec()))),
+        ("override", overridden.describe("Null when the connection uses the defaults.")),
+        ("reportsSchedule", boolean().describe(REPORTS)),
+    ])
+}
+
+/// The service builds its fields in this order; the response has them in the order of the schema.
 #[derive(Clone, Debug, Model, PartialEq, Zod)]
-#[zod(id = "ConnectionBackupNotificationsDto")]
+#[zod(id = "ConnectionBackupNotificationsDto", schema = connection_schema())]
 pub struct ConnectionBackupNotifications {
     pub connection_id: String,
     pub connection_name: String,
-    #[zod(.meta(JsObject::new().with("enum", CONNECTION_TYPES.to_vec())))]
     pub connection_type: String,
-    #[model(rename = "override")]
-    #[zod(.describe("Null when the connection uses the defaults."))]
-    pub overridden: Option<BackupNotificationPreferences>,
-    #[zod(.describe("A repository of this connection reported its backup schedule, so missed backups are detected."))]
     pub reports_schedule: bool,
+    #[model(rename = "override")]
+    pub overridden: Option<BackupNotificationPreferences>,
 }
 
 #[derive(Clone, Debug, Model, PartialEq, Zod)]

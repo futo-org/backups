@@ -59,12 +59,12 @@ pub struct DeviceFlowStartDto {
     pub user_code: String,
     #[zod(.describe("End-user verification URI"))]
     pub verification_uri: String,
-    #[model(optional)]
-    #[zod(.describe("Verification URI including the user code"))]
+    #[model(undefined)]
+    #[zod(string().optional().describe("Verification URI including the user code"))]
     pub verification_uri_complete: Option<String>,
     #[zod(.integer().describe("Seconds until the device code expires"))]
     pub expires_in: f64,
-    #[model(optional)]
+    #[model(undefined)]
     #[zod(number().integer().optional().describe("Minimum seconds between polls"))]
     pub interval: Option<f64>,
 }

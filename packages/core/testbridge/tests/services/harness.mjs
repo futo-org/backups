@@ -35,8 +35,8 @@ const copy = (value) => {
 
 const isMarked = (answer, mark) => answer?.constructor === Object && Object.hasOwn(answer, mark);
 
-const answerOf = (answer, parameters) => {
-  const given = typeof answer === 'function' ? answer(...parameters) : answer;
+const answerOf = (answer, parameters, mocks) => {
+  const given = typeof answer === 'function' ? answer.apply(mocks, parameters) : answer;
   if (isMarked(given, 'failing')) {
     throw given.failing;
   }
@@ -51,20 +51,20 @@ const turns = async (count) => {
 
 // The start and the end of a call are both recorded, so that calls made one after the other cannot pass for
 // concurrent ones.
-const recorded = (dependency, name, answer, { log, delays }) => {
+const recorded = (dependency, name, answer, { log, delays, mocks }) => {
   const path = `${dependency}.${name}`;
   const start = (parameters) => log.push(`${path} ←`, portrait(parameters));
   if (isMarked(answer, 'immediate')) {
     return (...parameters) => {
       start(parameters);
-      return answerOf(answer.immediate, parameters);
+      return answerOf(answer.immediate, parameters, mocks);
     };
   }
   return async (...parameters) => {
     start(parameters);
     await turns(delays?.[name] ?? 0);
     log.push(`${path} →`);
-    return answerOf(answer, parameters);
+    return answerOf(answer, parameters, mocks);
   };
 };
 
@@ -98,25 +98,32 @@ const untilQuiet = async (log) => {
   }
 };
 
-const observe = async (Service, method, { dependencies, delays, prepare, parameters }, normalize) => {
+const observe = async (Service, method, { dependencies, others, delays, prepare, parameters }, normalize) => {
   const log = [];
   prepare?.();
-  const mocks = Object.entries(dependencies).map(([name, answers]) => mocked(name, answers, { log, delays }));
-  const outcome = await settle(() => new Service(...mocks)[method](...parameters));
+  const mocks = {};
+  for (const [name, answers] of Object.entries({ ...dependencies, ...others })) {
+    mocks[name] = mocked(name, answers, { log, delays, mocks });
+  }
+  const services = Object.keys(dependencies).map((name) => mocks[name]);
+  const given = typeof parameters === 'function' ? parameters(mocks) : parameters;
+  const outcome = await settle(() => new Service(...services)[method](...given));
   await untilQuiet(log);
   return normalize({ outcome, log }, method);
 };
 
 /**
- * Calls both classes with the same random mocks and arguments. `reached` lists the messages and methods that the
- * scenarios have to produce at least once, so that a comparison of nothing but early failures does not pass.
+ * Calls both classes with the same random mocks and arguments. An answer that is a function sees every mock as `this`,
+ * also the `others`, which the constructor does not take. `parameters` can be a function of the mocks. `reached` lists
+ * the messages and methods that the scenarios have to produce at least once, so that a comparison of nothing but early
+ * failures does not pass. `constants` lists the methods that always give the same result.
  */
 export const compareServices = (
   name,
   Original,
   Ported,
   scenario,
-  { reached = [], normalize = (seen) => seen } = {},
+  { reached = [], constants = [], normalize = (seen) => seen } = {},
 ) => {
   const methods = Object.getOwnPropertyNames(Ported.prototype).filter((method) => method !== 'constructor');
 
@@ -148,7 +155,7 @@ export const compareServices = (
         for (const message of ['returned', ...(reached[method] ?? [])]) {
           expect([...seen]).toContainEqual(typeof message === 'string' ? message : expect.stringMatching(message));
         }
-        expect(outcomes.size).toBeGreaterThan(1);
+        expect(outcomes.size > 1).toBe(!constants.includes(method));
       },
       TIMEOUT,
     );
@@ -182,6 +189,30 @@ export const EMAILS = [
 export const authOf = ({ pick, partial }) => ({
   sub: pick(['sub-1', 'sub "2"', '']),
   ...partial({ email: pick(['admin@futo.org', '']), name: 'Ada' }, 0.4),
+});
+
+export const userOf = ({ pick, next }) => ({
+  id: pick(IDS),
+  name: pick(TEXTS),
+  email: pick(EMAILS),
+  sessionId: pick(['session', 'session', '', null]),
+  apiTokenId: pick([null, 'token']),
+  scopes: pick([null, ['account:read']]),
+  connectionId: pick([null, '', ...IDS]),
+  features: {
+    billing: next() < 0.5,
+    families: next() < 0.8,
+    'connection-restic': next() < 0.5,
+    7: next() < 0.5,
+  },
+});
+
+/** The bridge leaves trailing arguments out when they are undefined. */
+export const withoutTrailingUndefined = ({ outcome, log }) => ({
+  outcome,
+  log: log.map((entry) =>
+    Array.isArray(entry) ? entry.slice(0, entry.findLastIndex((value) => value !== undefined) + 1) : entry,
+  ),
 });
 
 const FAILURES = [
