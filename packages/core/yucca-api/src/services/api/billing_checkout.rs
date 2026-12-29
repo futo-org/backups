@@ -4,9 +4,8 @@ use js_compat::{JsDate, JsObject, JsValue};
 
 use crate::constants::{IP_CONFIRMATION_MS, PAYMENT_PENDING_MS};
 use crate::dto::api::auth::AuthDto;
-use crate::dto::billing::BillingDto;
 use crate::dto::billing::{
-    BillingCheckoutDto, BillingCheckoutRequestDto, BillingCountriesDto, BillingCountry, BillingPaymentDto,
+    BillingCheckoutDto, BillingCheckoutRequestDto, BillingCountriesDto, BillingCountry, BillingDto, BillingPaymentDto,
     BillingPaymentFinishRequestDto, BillingPaymentForm, BillingPaymentMethodDto, BillingPaymentMethodForm,
     BillingPaymentMethodResultDto, BillingPaymentMethodStatus, BillingPaymentRequestDto, BillingPaymentStatus,
     BillingRedirectDto,
@@ -32,7 +31,7 @@ use crate::types::billing::BillingSubscription;
 use crate::utils::billing::{is_open, route_for_country};
 use crate::utils::country::{CHECKOUT_COUNTRIES, country_name};
 use crate::utils::exceptions::{to_http_error, unprocessable_entity};
-use crate::utils::js::{join_url, parse_url};
+use crate::utils::js::{join_url, non_empty, parse_url};
 use crate::utils::usage_math::format_utc_day;
 
 const SUBSCRIBED: &str =
@@ -78,10 +77,6 @@ fn unmanaged_customer() -> Error {
 /// A subscription that is neither ended nor still waiting for its first payment.
 fn subscribed(subscription: Option<&BillingSubscription>) -> Option<&BillingSubscription> {
     subscription.filter(|open| is_open(subscription) && open.status != BillingStatus::New)
-}
-
-fn non_empty(text: Option<&String>) -> Option<&String> {
-    text.filter(|text| !text.is_empty())
 }
 
 #[component]

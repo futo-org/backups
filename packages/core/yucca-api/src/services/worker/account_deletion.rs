@@ -40,11 +40,7 @@ impl AccountDeletionService {
     }
 
     pub async fn run(&self) -> Result<()> {
-        let service = self.clone();
-        let delete = Callback::new(move |()| {
-            let service = service.clone();
-            async move { service.delete_due(service.ctx.now()).await }
-        });
+        let delete = Callback::on(self, |service| async move { service.delete_due(service.ctx.now()).await });
         self.database.try_with_lock(DatabaseLock::AccountDeletion, delete).await
     }
 

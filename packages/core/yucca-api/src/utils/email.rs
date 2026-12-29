@@ -1,6 +1,7 @@
 use component::{Model, Result, js_function};
 use js_compat::{JsDate, intl, numbers, utf16};
 
+use crate::schema::tables::email_suppression::EmailSuppressionReason;
 use crate::utils::js::from_js_error;
 
 const BYTE_UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
@@ -9,6 +10,11 @@ const BYTE_UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
 pub struct EmailCard {
     pub brand: String,
     pub last4: String,
+}
+
+pub fn is_undeliverable(suppressed: &[EmailSuppressionReason]) -> bool {
+    use EmailSuppressionReason::{Bounced, Complained};
+    suppressed.iter().any(|reason| matches!(reason, Bounced | Complained))
 }
 
 #[js_function]

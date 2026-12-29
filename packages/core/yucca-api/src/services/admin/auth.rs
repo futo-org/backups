@@ -1,6 +1,6 @@
 use backups_shared::jwt::{JwtDuration, JwtRepository, JwtSignOptions, JwtVerifyOptions};
 use component::{Ctx, Error, Foreign, JsUrl, Model, Result, component};
-use js_compat::{JsObject, JsValue, base64, cookie, to_number, urls};
+use js_compat::{JsObject, JsValue, base64, to_number};
 use sha2::{Digest, Sha256};
 use telemetry::WideContextRepository;
 
@@ -8,32 +8,10 @@ use crate::dto::auth::{AuthDto, CliTokenResponseDto};
 use crate::enums::{AdminCookieName, JwtAudience};
 use crate::env::AdminEnv;
 use crate::repositories::admin_oidc::AdminOidcRepository;
-use crate::repositories::oidc::AuthorizationRedirect;
-use crate::utils::js::{date, parse_url};
+use crate::types::request::{CallbackRequest, IncomingHeaders, LoginRedirect};
+use crate::utils::js::date;
 
 const CLI_CODE_LIFETIME: &str = "60s";
-
-#[derive(Clone, Debug, Default, Model, PartialEq)]
-pub struct CredentialHeaders {
-    #[model(optional)]
-    pub authorization: Option<String>,
-    #[model(optional)]
-    pub cookie: Option<String>,
-}
-
-#[derive(Clone, Debug, Model, PartialEq)]
-pub struct CallbackRequest {
-    pub original_url: String,
-    pub headers: CredentialHeaders,
-}
-
-#[derive(Clone, Debug, Model, PartialEq)]
-pub struct LoginRedirect {
-    pub redirect_to: String,
-    pub state: String,
-    #[model(undefined)]
-    pub code_verifier: Option<String>,
-}
 
 #[derive(Clone, Debug, Model, PartialEq)]
 pub struct LoggedIn {
@@ -94,15 +72,14 @@ impl AuthService {
         Self { ctx, oidc, jwt, wide_context }
     }
 
-    pub async fn authenticate(&self, headers: &CredentialHeaders) -> Result<AuthDto> {
+    pub async fn authenticate(&self, headers: &IncomingHeaders) -> Result<AuthDto> {
         if let Some(token) = headers.authorization.as_deref().and_then(bearer) {
             return self.authenticate_cli(token);
         }
 
-        let mut cookies = cookie::parse(headers.cookie.as_deref().unwrap_or_default());
-        let mut required = |name: AdminCookieName| {
-            let value = cookies.swap_remove(name.as_str()).filter(|value| !value.is_empty());
-            value.ok_or_else(|| Error::unauthorized_with(format!("Missing {} cookie", name.as_str())))
+        let required = |name: AdminCookieName| {
+            let missing = || Error::unauthorized_with(format!("Missing {} cookie", name.as_str()));
+            headers.filled_cookie(name.as_str()).ok_or_else(missing)
         };
         let sub = required(AdminCookieName::Sub)?;
         let access_token = required(AdminCookieName::AccessToken)?;
@@ -123,14 +100,11 @@ impl AuthService {
         #[js(optional)] code_challenge: Option<&str>,
         #[js(optional)] state: Option<&str>,
     ) -> Result<LoginRedirect> {
-        let AuthorizationRedirect { redirect_to, state, code_verifier } =
-            self.oidc.authorize(code_challenge, state).await?;
-        Ok(LoginRedirect { redirect_to: redirect_to.0, state, code_verifier })
+        self.oidc.authorize(code_challenge, state).await.map(Into::into)
     }
 
     pub async fn oidc_callback(&self, request: CallbackRequest) -> Result<LoggedIn> {
-        let redirect_uri = parse_url(&AdminEnv::new(&self.ctx).oidc_admin_redirect_uri())?;
-        let url: urls::JsUrl = parse_url(&format!("{}{}", redirect_uri.origin(), request.original_url))?;
+        let url = request.url_on(&AdminEnv::new(&self.ctx).oidc_admin_redirect_uri())?;
 
         let parameters = url.search_params();
         if parameters.has("error") {
@@ -138,10 +112,8 @@ impl AuthService {
             return Err(Error::internal_server_error(format!("OIDC error: {description}")));
         }
 
-        let mut cookies = cookie::parse(request.headers.cookie.as_deref().unwrap_or_default());
-        let mut required = |name: AdminCookieName, missing: &str| {
-            let value = cookies.swap_remove(name.as_str()).filter(|value| !value.is_empty());
-            value.ok_or_else(|| Error::internal_server_error(missing))
+        let required = |name: AdminCookieName, missing: &str| {
+            request.headers.filled_cookie(name.as_str()).ok_or_else(|| Error::internal_server_error(missing))
         };
         let expected_state = required(AdminCookieName::OidcState, "missing expectedState")?;
         let code_verifier = required(AdminCookieName::OidcCodeVerifier, "missing codeVerifier")?;

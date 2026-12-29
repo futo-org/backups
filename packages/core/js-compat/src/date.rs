@@ -56,6 +56,10 @@ impl JsDate {
         self.0
     }
 
+    pub fn plus_days(self, days: i64) -> Self {
+        Self(self.0 + days * MS_PER_DAY)
+    }
+
     pub fn utc_fields(self) -> Civil {
         let (year, month, day) = civil_from_days(self.0.div_euclid(MS_PER_DAY));
         let time = self.0.rem_euclid(MS_PER_DAY);

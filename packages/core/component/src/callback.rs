@@ -77,6 +77,18 @@ impl<A, R> Callback<A, R> {
     }
 }
 
+impl<R> Callback<(), R> {
+    /// A callback without arguments that runs on its own clone of the component.
+    pub fn on<C, F>(component: &C, run: impl Fn(C) -> F + Send + Sync + 'static) -> Self
+    where
+        C: Clone + Send + Sync + 'static,
+        F: Future<Output = Result<R>> + Send + 'static,
+    {
+        let component = component.clone();
+        Self::new(move |()| run(component.clone()))
+    }
+}
+
 impl<A, R> SyncCallback<A, R> {
     pub fn new(body: impl Fn(A) -> Result<R> + Send + Sync + 'static) -> Self {
         Self::from_body(Arc::new(body))

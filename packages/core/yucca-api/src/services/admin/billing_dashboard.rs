@@ -1,4 +1,3 @@
-use backups_shared::constants::MS_PER_DAY;
 use component::{Ctx, Model, Promise, Result, component};
 use futures::future::{join_all, try_join_all};
 use futures::try_join;
@@ -20,6 +19,7 @@ use crate::services::billing::BillingService;
 use crate::types::billing::CarriedOver;
 use crate::utils::billing::is_backup_allowed;
 use crate::utils::entitlement::is_covered;
+use crate::utils::js::{non_empty, unique};
 use crate::utils::usage_math::{DayUsage, amount_for_megabyte_months, charged_megabyte_months};
 
 const PAGE: usize = 50;
@@ -28,18 +28,6 @@ const RENEWAL_DAYS: i64 = 7;
 const STALE_USAGE_DAYS: i64 = 2;
 const CARRY_BATCH: usize = 100;
 const PROVIDER_LOOKUPS: usize = 20;
-
-fn days_after(at: JsDate, days: i64) -> JsDate {
-    JsDate(at.millis() + days * MS_PER_DAY)
-}
-
-fn unique<'a>(values: impl Iterator<Item = &'a String>) -> Vec<String> {
-    values.cloned().collect::<IndexSet<_>>().into_iter().collect()
-}
-
-fn non_empty(id: Option<&String>) -> Option<&String> {
-    id.filter(|id| !id.is_empty())
-}
 
 #[derive(Clone, Debug, Model)]
 pub struct SubscriptionRef {
@@ -84,7 +72,7 @@ impl From<DashboardSubscriptionWithInactivity> for PaymentFailureRow {
         let failed_at = row.payment_failed_at.filter(|_| row.status == BillingStatus::Active);
         Self {
             payment_failed_at: row.payment_failed_at,
-            pauses_at: failed_at.map(|failed_at| days_after(failed_at, BILLING_GRACE_PERIOD_DAYS)),
+            pauses_at: failed_at.map(|failed_at| failed_at.plus_days(BILLING_GRACE_PERIOD_DAYS)),
             inactive_since: row.inactive_since,
             subscription: row.into(),
         }
@@ -246,8 +234,8 @@ impl BillingDashboardService {
 
     pub async fn get_overview(&self, #[js(optional)] now: Option<JsDate>) -> Result<BillingOverview> {
         let now = now.unwrap_or_else(|| self.ctx.now());
-        let recent_since = days_after(now, -RECENT_DAYS);
-        let stale_before = days_after(now, -STALE_USAGE_DAYS);
+        let recent_since = now.plus_days(-RECENT_DAYS);
+        let stale_before = now.plus_days(-STALE_USAGE_DAYS);
         let page = PAGE as f64;
         let (
             subscriptions,
@@ -276,7 +264,7 @@ impl BillingDashboardService {
             self.dashboard.get_unreported_usage_summary(stale_before),
             self.dashboard.get_unreported_usage(stale_before, page),
             self.read_to_the_end(|service| async move { service.get_carried_over().await }),
-            self.dashboard.get_renewals(now, days_after(now, RENEWAL_DAYS), page),
+            self.dashboard.get_renewals(now, now.plus_days(RENEWAL_DAYS), page),
             self.dashboard.get_cancellations(recent_since, page),
             self.read_to_the_end(move |service| async move { service.get_retention(now).await }),
             self.dashboard.get_notice_counts(recent_since),
@@ -410,7 +398,7 @@ impl BillingDashboardService {
     }
 
     async fn get_retention(&self, now: JsDate) -> Result<WithTotal<RetentionRow>> {
-        let stopped = self.dashboard.get_stopped_subscriptions(days_after(now, -BILLING_DELETION_DAYS)).await?;
+        let stopped = self.dashboard.get_stopped_subscriptions(now.plus_days(-BILLING_DELETION_DAYS)).await?;
         let user_ids = stopped.iter().filter_map(|row| non_empty(row.user_id.as_ref())).cloned().collect();
         let covered = self.get_covered_user_ids(user_ids, now).await?;
         let mut retained: Vec<RetentionRow> = stopped
@@ -421,8 +409,8 @@ impl BillingDashboardService {
                 Some(RetentionRow {
                     subscription: row.into(),
                     stopped_at,
-                    kept_until: days_after(stopped_at, BILLING_RETENTION_DAYS),
-                    deleted_by: days_after(stopped_at, BILLING_DELETION_DAYS),
+                    kept_until: stopped_at.plus_days(BILLING_RETENTION_DAYS),
+                    deleted_by: stopped_at.plus_days(BILLING_DELETION_DAYS),
                     last_notice: None,
                 })
             })
@@ -444,8 +432,8 @@ impl BillingDashboardService {
 
     async fn get_covered_user_ids(&self, user_ids: Vec<String>, now: JsDate) -> Result<IndexSet<String>> {
         let family_payers = self.dashboard.get_family_payers(&user_ids).await?;
-        let payer_ids = unique(family_payers.values());
-        let entitled_ids = unique(user_ids.iter().chain(&payer_ids));
+        let payer_ids = unique(family_payers.values().cloned());
+        let entitled_ids = unique(user_ids.iter().chain(&payer_ids).cloned());
         let (grants, payer_subscriptions) = try_join!(
             self.billing.get_current_entitlements(&entitled_ids, now, None),
             self.dashboard.get_latest_subscriptions(&payer_ids),
@@ -464,7 +452,7 @@ impl BillingDashboardService {
         if let Some(ended_at) = row.ended_at {
             return Env::new(&self.ctx).billing_starts_at().map(|starts_at| starts_at.max(ended_at));
         }
-        let paused_at = || row.payment_failed_at.map(|failed_at| days_after(failed_at, BILLING_GRACE_PERIOD_DAYS));
+        let paused_at = || row.payment_failed_at.map(|failed_at| failed_at.plus_days(BILLING_GRACE_PERIOD_DAYS));
         row.inactive_since.or_else(paused_at)
     }
 }

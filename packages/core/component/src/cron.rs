@@ -33,9 +33,7 @@ impl CronJob {
         C: Clone + Send + Sync + 'static,
         F: Future<Output = Result<()>> + Send + 'static,
     {
-        let component = component.clone();
-        let on_tick = Callback::new(move |()| run(component.clone()));
-        Self { cron_time: cron_time.into(), time_zone: Maybe::Absent, on_tick }
+        Self { cron_time: cron_time.into(), time_zone: Maybe::Absent, on_tick: Callback::on(component, run) }
     }
 
     pub fn in_zone(self, time_zone: &str) -> Self {

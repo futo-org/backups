@@ -1,6 +1,6 @@
 use backups_shared::email::{EmailMessage, EmailRepository, EmailSendOptions};
 use backups_shared::logger::LoggerRepository;
-use component::{Ctx, Error, Maybe, Model, Result, component};
+use component::{Ctx, Maybe, Model, Result, component};
 use emails::{BackupOutcome, BackupStatusEmailProps, RenderedEmail, render_backup_status_email};
 use futures::try_join;
 use js_compat::JsDate;
@@ -21,9 +21,9 @@ use crate::repositories::backup_notification::{
 use crate::repositories::connection::ConnectionRepository;
 use crate::repositories::email_suppression::EmailSuppressionRepository;
 use crate::schema::enums::{BackupNotificationFrequency, BackupStatus};
-use crate::schema::tables::email_suppression::EmailSuppressionReason;
-use crate::utils::email::format_email_timestamp;
-use crate::utils::js::{join_url, parse_url};
+use crate::utils::email::{format_email_timestamp, is_undeliverable};
+use crate::utils::js::{link_to, parse_url};
+use crate::utils::repository::ensure_owned;
 
 #[derive(Clone, Debug, Model)]
 pub struct BackupEnd {
@@ -197,9 +197,7 @@ impl BackupNotificationService {
         }
 
         let suppressed = self.suppressions.reasons(&recipient.email).await?;
-        if suppressed.contains(&EmailSuppressionReason::Bounced)
-            || suppressed.contains(&EmailSuppressionReason::Complained)
-        {
+        if is_undeliverable(&suppressed) {
             return Ok(());
         }
 
@@ -227,13 +225,10 @@ impl BackupNotificationService {
 
     fn web_url(&self, path: &str) -> Result<String> {
         let origin = parse_url(&ApiEnv::new(&self.ctx).oidc_redirect_uri())?.origin();
-        Ok(join_url(&origin, path)?.href().to_owned())
+        link_to(&origin, path)
     }
 
     async fn ensure_connection_owned(&self, auth: &AuthDto, connection_id: &str) -> Result<()> {
-        match self.connections.get_by_id(connection_id).await? {
-            Some(connection) if connection.user_id == auth.id => Ok(()),
-            _ => Err(Error::not_found(format!("No connection with id {connection_id}"))),
-        }
+        ensure_owned(self.connections.get_by_id(connection_id).await?, &auth.id, connection_id).map(drop)
     }
 }

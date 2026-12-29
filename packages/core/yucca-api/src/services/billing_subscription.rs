@@ -19,6 +19,7 @@ use crate::schema::tables::billing_customer::BillingCustomer;
 use crate::services::billing::BillingService;
 use crate::types::billing::{BillingSubscription, BillingSubscriptionState};
 use crate::utils::billing::{is_open, is_payment_failed, route_for_country};
+use crate::utils::js::non_empty;
 
 const UNIQUE_VIOLATION: &str = "23505";
 const DRAFT: &str = "draft";
@@ -55,10 +56,6 @@ fn next_state(
         payment_failed_at: Maybe::or_null(payment_failed_at),
         synced_at,
     }
-}
-
-fn non_empty(text: Option<String>) -> Option<String> {
-    text.filter(|text| !text.is_empty())
 }
 
 #[component]

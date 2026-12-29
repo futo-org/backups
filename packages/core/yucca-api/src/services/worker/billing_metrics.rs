@@ -1,6 +1,5 @@
 use std::sync::{Mutex, PoisonError};
 
-use backups_shared::constants::MS_PER_DAY;
 use backups_shared::logger::LoggerRepository;
 use component::{CronJob, Ctx, Result, component};
 use futures::{join, try_join};
@@ -70,10 +69,6 @@ fn in_currency(currency: &str) -> JsObject {
 fn in_major_units(totals: Totals) -> Result<Series> {
     let to_entry = |(currency, value): (String, f64)| Ok((to_major_units(value, &currency)?, in_currency(&currency)));
     totals.into_iter().map(to_entry).collect()
-}
-
-fn days_before(now: JsDate, days: i64) -> JsDate {
-    JsDate(now.millis() - days * MS_PER_DAY)
 }
 
 /// A gauge whose series change from one run to the next. One that is gone is reported as zero from then on.
@@ -358,8 +353,8 @@ impl BillingMetricsService {
     async fn sync_subscription_states(&self, now: JsDate) -> Result<()> {
         let (rows, ended, upcoming) = try_join!(
             self.metrics.count_open_subscriptions_by_state(),
-            self.metrics.count_ended_subscriptions(days_before(now, 30)),
-            self.metrics.count_upcoming(now, days_before(now, -7)),
+            self.metrics.count_ended_subscriptions(now.plus_days(-30)),
+            self.metrics.count_upcoming(now, now.plus_days(7)),
         )?;
 
         let mut states: IndexMap<&str, f64> = SUBSCRIPTION_STATES.iter().map(|state| (*state, 0.0)).collect();
@@ -393,7 +388,7 @@ impl BillingMetricsService {
     async fn sync_statements(&self, now: JsDate) -> Result<()> {
         let (outstanding, recent) = try_join!(
             self.metrics.sum_outstanding_statements(),
-            self.metrics.sum_recent_statements(days_before(now, 30), now),
+            self.metrics.sum_recent_statements(now.plus_days(-30), now),
         )?;
 
         let labels = |currency: &str, status: &str| in_currency(currency).with("status", status);
@@ -431,8 +426,8 @@ impl BillingMetricsService {
 
     async fn sync_notices(&self, now: JsDate) -> Result<()> {
         let (day, month) = try_join!(
-            self.metrics.count_notices_by_kind(days_before(now, 1)),
-            self.metrics.count_notices_by_kind(days_before(now, 30)),
+            self.metrics.count_notices_by_kind(now.plus_days(-1)),
+            self.metrics.count_notices_by_kind(now.plus_days(-30)),
         )?;
         let count = |rows: &[NoticeCount], kind| rows.iter().find(|row| row.kind == kind).map_or(0.0, |row| row.count);
         for kind in NOTICE_KINDS {

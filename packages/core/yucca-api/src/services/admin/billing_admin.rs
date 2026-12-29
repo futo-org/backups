@@ -1,6 +1,5 @@
-use backups_shared::constants::MS_PER_DAY;
 use component::{Ctx, Error, Model, Result, component};
-use js_compat::{JsDate, JsObject};
+use js_compat::JsObject;
 
 use crate::constants::RECONCILE_DAYS;
 use crate::dto::admin::billing::UserBillingProviderUrlDto;
@@ -85,7 +84,7 @@ impl BillingAdminService {
             return Err(Error::conflict("This subscription could not be re-synced"));
         }
 
-        let since = JsDate(self.ctx.now().millis() - RECONCILE_DAYS * MS_PER_DAY);
+        let since = self.ctx.now().plus_days(-RECONCILE_DAYS);
         for invoice in self.provider.get_recent_invoices(id, since).await? {
             self.sync.sync_statement(&invoice.provider_invoice_id).await?;
         }

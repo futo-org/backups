@@ -1,4 +1,3 @@
-use backups_shared::constants::MS_PER_DAY;
 use component::{Ctx, Model, js_function};
 use js_compat::{JsDate, numbers, to_number};
 
@@ -114,7 +113,7 @@ pub fn due_billing_reminder(starts_at: JsDate, noticed_at: JsDate, now: JsDate) 
         return None;
     }
     BILLING_REMINDER_DAYS.into_iter().rev().find(|days| {
-        let opens_at = JsDate(starts_at.millis() - days * MS_PER_DAY);
+        let opens_at = starts_at.plus_days(-days);
         opens_at <= now && opens_at > noticed_at
     })
 }

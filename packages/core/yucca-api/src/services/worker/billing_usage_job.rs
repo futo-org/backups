@@ -38,11 +38,7 @@ impl BillingUsageJobService {
         if !self.provider.is_enabled() {
             return Ok(());
         }
-        let service = self.clone();
-        let run = Callback::new(move |()| {
-            let service = service.clone();
-            async move { service.usage.run_jobs(service.ctx.now()).await }
-        });
+        let run = Callback::on(self, |service| async move { service.usage.run_jobs(service.ctx.now()).await });
         self.database.try_with_lock(DatabaseLock::BillingJobs, run).await
     }
 

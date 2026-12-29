@@ -13,9 +13,9 @@ use crate::env::Env;
 use crate::repositories::email_suppression::EmailSuppressionRepository;
 use crate::repositories::testing_group::{JoinedTestingGroup, TestingGroupRepository};
 use crate::repositories::user::{UserFeatureOverride, UserRepository};
-use crate::schema::tables::email_suppression::EmailSuppressionReason;
 use crate::services::billing::BillingService;
-use crate::utils::js::join_url;
+use crate::utils::email::is_undeliverable;
+use crate::utils::js::link_to;
 
 const SEND_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -137,7 +137,7 @@ impl StorageGrantEmailService {
             return Ok(StorageGrantEmailStatus::Skipped);
         }
         let reasons = self.suppressions.reasons(&user.email).await?;
-        if reasons.contains(&EmailSuppressionReason::Bounced) || reasons.contains(&EmailSuppressionReason::Complained) {
+        if is_undeliverable(&reasons) {
             return Ok(StorageGrantEmailStatus::Skipped);
         }
 
@@ -168,7 +168,7 @@ impl StorageGrantEmailService {
 
     fn action(&self, has_billing: bool) -> Result<StorageGrantAction> {
         let env = Env::new(&self.ctx);
-        let page = |path| join_url(&env.web_base_url(), path).map(|url| url.href().to_owned());
+        let page = |path| link_to(&env.web_base_url(), path);
         let billing_url = Some(env.billing_return_url()).filter(|url| !url.is_empty());
         let (href, label) = if has_billing {
             (billing_url.map_or_else(|| page("/dashboard/billing"), Ok)?, "View billing")

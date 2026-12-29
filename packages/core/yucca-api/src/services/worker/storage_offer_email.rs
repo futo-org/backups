@@ -38,11 +38,7 @@ impl StorageOfferEmailService {
     }
 
     pub async fn send_due(&self) -> Result<()> {
-        let service = self.clone();
-        let send = Callback::new(move |()| {
-            let service = service.clone();
-            async move { service.send_all_due().await }
-        });
+        let send = Callback::on(self, |service| async move { service.send_all_due().await });
         self.database.try_with_lock(DatabaseLock::StorageOfferEmails, send).await
     }
 

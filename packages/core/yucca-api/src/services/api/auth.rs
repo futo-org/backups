@@ -7,7 +7,6 @@ use component::{
 };
 use futures::channel::mpsc;
 use futures::{StreamExt, try_join};
-use http_server::server::find_cookie;
 use js_compat::urls::UrlSearchParams;
 use js_compat::utf16::{is_js_space, to_lower_case, to_upper_case, truncate};
 use js_compat::{JsDate, JsObject, JsValue, trim};
@@ -37,13 +36,13 @@ use crate::repositories::user_allowlist::UserAllowlistRepository;
 use crate::schema::enums::TicketAction;
 use crate::schema::tables::ticket::Ticket;
 use crate::services::api::api_token::{ApiTokenService, is_api_token};
-use crate::types::request::{CallbackRequest, IncomingHeaders};
+use crate::types::request::{CallbackRequest, IncomingHeaders, LoginRedirect};
 use crate::types::ticket::TicketDetails;
 use crate::utils::api_token::require_session;
 use crate::utils::exceptions::{
     connection_has_write_once_repositories, feature_not_enabled, ticket_required, unsupported_connection_type,
 };
-use crate::utils::js::{date, is_truthy, parse_url, to_number};
+use crate::utils::js::{date, is_truthy, number_or_zero, to_number};
 use crate::utils::redirect::is_in_app_path;
 use crate::utils::repository::ensure_owned;
 
@@ -54,14 +53,6 @@ const USER_AGENT_LENGTH: usize = 512;
 pub struct ClientInfo {
     pub ip: Option<String>,
     pub user_agent: Option<String>,
-}
-
-#[derive(Clone, Debug, Model, PartialEq)]
-pub struct LoginRedirect {
-    pub redirect_to: String,
-    pub state: String,
-    #[model(undefined)]
-    pub code_verifier: Option<String>,
 }
 
 #[derive(Clone, Debug, Model, PartialEq)]
@@ -172,16 +163,8 @@ fn bearer(authorization: &str) -> Option<&str> {
     matches.then_some(token)
 }
 
-fn cookie(headers: &IncomingHeaders, name: CookieName) -> Option<String> {
-    find_cookie(headers.cookie.as_deref().unwrap_or_default(), name.as_str())
-}
-
-fn filled_cookie(headers: &IncomingHeaders, name: CookieName) -> Option<String> {
-    cookie(headers, name).filter(|value| !value.is_empty())
-}
-
 fn callback_url(redirect_uri: &str, request: &CallbackRequest) -> Result<(JsUrl, UrlSearchParams)> {
-    let url = parse_url(&format!("{}{}", parse_url(redirect_uri)?.origin(), request.original_url))?;
+    let url = request.url_on(redirect_uri)?;
     Ok((JsUrl(url.href().to_owned()), url.search_params()))
 }
 
@@ -193,13 +176,6 @@ fn features_of(overrides: &[UserFeatureOverride], groups: &[TestingGroupScope]) 
     let overrides: Vec<_> =
         overrides.iter().map(|UserFeatureOverride { flag, value }| FeatureOverride { flag, value: *value }).collect();
     resolve_features(&overrides, groups)
-}
-
-fn count(value: &JsValue) -> f64 {
-    match value {
-        JsValue::Undefined | JsValue::Null => 0.0,
-        value => to_number(value),
-    }
 }
 
 #[js_function]
@@ -255,7 +231,8 @@ impl AuthService {
         }
 
         let name = CookieName::AccessToken.as_str();
-        let access_token = filled_cookie(headers, CookieName::AccessToken)
+        let access_token = headers
+            .filled_cookie(CookieName::AccessToken.as_str())
             .ok_or_else(|| Error::unauthorized_with(format!("Missing {name} cookie")))?;
         let row = self.user.get_by_access_token(&access_token).await?;
         let row = row.ok_or_else(|| Error::unauthorized_with("Invalid access token"))?;
@@ -302,12 +279,7 @@ impl AuthService {
         #[js(optional)] code_challenge: Option<&str>,
         #[js(optional)] state: Option<&str>,
     ) -> Result<LoginRedirect> {
-        let redirect = self.oidc.authorize(code_challenge, state).await?;
-        Ok(LoginRedirect {
-            redirect_to: redirect.redirect_to.0,
-            state: redirect.state,
-            code_verifier: redirect.code_verifier,
-        })
+        self.oidc.authorize(code_challenge, state).await.map(Into::into)
     }
 
     pub async fn oidc_callback(
@@ -322,9 +294,11 @@ impl AuthService {
         }
 
         let headers = &request.headers;
-        let expected_state =
-            filled_cookie(headers, CookieName::OidcState).ok_or_else(|| Error::bad_request("missing expectedState"))?;
-        let code_verifier = filled_cookie(headers, CookieName::OidcCodeVerifier)
+        let expected_state = headers
+            .filled_cookie(CookieName::OidcState.as_str())
+            .ok_or_else(|| Error::bad_request("missing expectedState"))?;
+        let code_verifier = headers
+            .filled_cookie(CookieName::OidcCodeVerifier.as_str())
             .ok_or_else(|| Error::bad_request("missing codeVerifier"))?;
         if query.get("state") != Some(&expected_state) {
             return Err(Error::bad_request("state mismatch"));
@@ -335,9 +309,9 @@ impl AuthService {
 
         let claims = self.oidc.callback(url, &expected_state, &code_verifier).await?;
         let invites = (
-            cookie(headers, CookieName::InviteCode),
-            cookie(headers, CookieName::DiscordInvite),
-            cookie(headers, CookieName::FamilyInvite),
+            headers.cookie(CookieName::InviteCode.as_str()),
+            headers.cookie(CookieName::DiscordInvite.as_str()),
+            headers.cookie(CookieName::FamilyInvite.as_str()),
         );
         let user = self.identify(claims, invites).await?;
 
@@ -353,7 +327,7 @@ impl AuthService {
         if user.joined_family == Some(true) {
             return Ok(Login { redirect_to: "/dashboard/family".into(), access_token });
         }
-        let redirect_path = cookie(headers, CookieName::RedirectPath).filter(|path| is_in_app_path(path));
+        let redirect_path = headers.cookie(CookieName::RedirectPath.as_str()).filter(|path| is_in_app_path(path));
         Ok(Login { redirect_to: redirect_path.unwrap_or_else(|| "/".into()), access_token })
     }
 
@@ -420,14 +394,14 @@ impl AuthService {
     }
 
     pub async fn get_ticket(&self, ticket_id: &str, headers: &IncomingHeaders) -> Result<TicketDetails> {
-        let token = cookie(headers, CookieName::TicketToken).unwrap_or_default();
+        let token = headers.cookie(CookieName::TicketToken.as_str()).unwrap_or_default();
         let ticket = self.ticket.get_active(ticket_id, &token).await?.ok_or_else(flow_expired)?;
         let is_repository_ticket = ticket.connection_id.is_none();
         let connection = ticket.connection_id.map(|id| TicketConnection {
             id,
             name: ticket.connection_name.unwrap_or_default(),
-            repository_count: count(&ticket.connection_repository_count),
-            size_bytes: count(&ticket.connection_size_bytes),
+            repository_count: number_or_zero(&ticket.connection_repository_count),
+            size_bytes: number_or_zero(&ticket.connection_size_bytes),
         });
         Ok(TicketDetails {
             id: ticket.id,
@@ -448,7 +422,7 @@ impl AuthService {
         ticket_id: &str,
         headers: &IncomingHeaders,
     ) -> Result<Foreign<Ticket>> {
-        let token = cookie(headers, CookieName::TicketToken).unwrap_or_default();
+        let token = headers.cookie(CookieName::TicketToken.as_str()).unwrap_or_default();
         let ticket = self.ticket.spend(ticket_id, &token, action, target).await?;
         ticket.ok_or_else(|| ticket_required(action))
     }
@@ -587,10 +561,7 @@ impl AuthService {
     }
 
     async fn ensure_deletable_connection(&self, auth: &AuthDto, connection_id: &str) -> Result<()> {
-        let connection = self.connection.get_by_id(connection_id).await?;
-        if connection.is_none_or(|connection| connection.user_id != auth.id) {
-            return Err(Error::not_found(format!("No connection with id {connection_id}")));
-        }
+        ensure_owned(self.connection.get_by_id(connection_id).await?, &auth.id, connection_id)?;
         if self.connection.has_write_once_repositories(connection_id).await? {
             return Err(connection_has_write_once_repositories());
         }

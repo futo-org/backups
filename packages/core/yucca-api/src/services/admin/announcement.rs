@@ -1,6 +1,5 @@
 use backups_shared::features::feature_flag_by_key;
 use component::{Ctx, Error, Maybe, Model, Rest, Result, component};
-use indexmap::IndexSet;
 use js_compat::JsDate;
 use telemetry::LoggerRepository;
 
@@ -10,6 +9,7 @@ use crate::dto::auth::AuthDto;
 use crate::repositories::announcement::{AnnouncementFields, AnnouncementRepository};
 use crate::repositories::testing_group::TestingGroupRepository;
 use crate::schema::tables::announcement::Announcement;
+use crate::utils::js::unique;
 
 #[derive(Clone, Debug, Model)]
 pub struct AnnouncementListResponse {
@@ -123,10 +123,6 @@ fn replace<T>(field: &mut T, change: Option<T>) {
 
 fn names(apps: Vec<AnnouncementApp>) -> Vec<String> {
     apps.into_iter().map(|app| app.as_str().to_owned()).collect()
-}
-
-fn unique(values: Vec<String>) -> Vec<String> {
-    values.into_iter().collect::<IndexSet<_>>().into_iter().collect()
 }
 
 fn describe(row: Announcement) -> Announcement {

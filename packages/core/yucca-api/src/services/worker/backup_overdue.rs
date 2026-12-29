@@ -16,12 +16,11 @@ use crate::env::Env;
 use crate::repositories::database::DatabaseRepository;
 use crate::repositories::email_suppression::EmailSuppressionRepository;
 use crate::repositories::repository_schedule::{OverdueCandidate, RepositoryScheduleRepository};
-use crate::schema::tables::email_suppression::EmailSuppressionReason;
 use crate::utils::backup_schedule::{
     OverdueCause, ScheduledRepository, overdue_cause, overdue_reference, overdue_since,
 };
-use crate::utils::email::format_email_timestamp;
-use crate::utils::js::join_url;
+use crate::utils::email::{format_email_timestamp, is_undeliverable};
+use crate::utils::js::link_to;
 
 fn to_scheduled(candidate: &OverdueCandidate) -> ScheduledRepository {
     ScheduledRepository {
@@ -96,11 +95,7 @@ impl BackupOverdueService {
     }
 
     pub async fn check_schedules(&self) -> Result<()> {
-        let service = self.clone();
-        let mark = Callback::new(move |()| {
-            let service = service.clone();
-            async move { service.mark_overdue(service.ctx.now()).await }
-        });
+        let mark = Callback::on(self, |service| async move { service.mark_overdue(service.ctx.now()).await });
         self.database.try_with_lock(DatabaseLock::BackupOverdue, mark).await
     }
 
@@ -141,15 +136,13 @@ impl BackupOverdueService {
         }
 
         let suppressed = self.suppressions.reasons(email).await?;
-        if suppressed.contains(&EmailSuppressionReason::Bounced)
-            || suppressed.contains(&EmailSuppressionReason::Complained)
-        {
+        if is_undeliverable(&suppressed) {
             return Ok(false);
         }
 
         let described = try_join_all(repositories.iter().map(|candidate| self.describe(candidate))).await?;
         let web_base_url = Env::new(&self.ctx).web_base_url();
-        let web_url = |path| join_url(&web_base_url, path).map(|url| url.href().to_owned());
+        let web_url = |path| link_to(&web_base_url, path);
         let RenderedEmail { subject, html_body, text_body } = render_backup_overdue_email(&BackupOverdueEmailProps {
             connection_name: connection_name.clone(),
             repositories: described,

@@ -2,6 +2,7 @@ use std::borrow::Cow;
 
 use bytes::Bytes;
 use component::{BoxFuture, Ctx, Error, FromJs, HttpRequest, HttpResponse, OpenResponse, Result};
+use indexmap::IndexSet;
 use js_compat::urls::JsUrl;
 use js_compat::{JsDate, JsError, JsObject, JsValue, json_parse, numbers, stringify_pretty, to_number as parse_number};
 
@@ -40,6 +41,21 @@ pub fn to_number(value: &JsValue) -> f64 {
     }
 }
 
+/// `Number(value ?? 0)`
+pub fn number_or_zero(value: &JsValue) -> f64 {
+    if value.is_nullish() { 0.0 } else { to_number(value) }
+}
+
+/// `value || undefined`
+pub fn non_empty<T: AsRef<str>>(text: Option<T>) -> Option<T> {
+    text.filter(|text| !text.as_ref().is_empty())
+}
+
+/// `[...new Set(values)]`
+pub fn unique(values: impl IntoIterator<Item = String>) -> Vec<String> {
+    values.into_iter().collect::<IndexSet<_>>().into_iter().collect()
+}
+
 /// `typeof value === 'number' ? value : parseFloat(value)`
 pub fn parse_float(value: Option<&JsValue>) -> f64 {
     match value {
@@ -75,6 +91,11 @@ pub fn at<'a>(value: &'a JsValue, path: &[&str]) -> Option<&'a JsValue> {
 
 pub fn join_url(base: &str, input: &str) -> Result<JsUrl> {
     JsUrl::join(base, input).map_err(|error| invalid_url(error, input).with_field("base", base))
+}
+
+/// `new URL(path, base).href`
+pub fn link_to(base: &str, path: &str) -> Result<String> {
+    join_url(base, path).map(|url| url.href().to_owned())
 }
 
 pub fn parse_url(input: &str) -> Result<JsUrl> {

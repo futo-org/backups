@@ -31,7 +31,7 @@ use crate::repositories::email_campaign::{
 use crate::repositories::email_suppression::{EmailSuppressionQuery, EmailSuppressionRepository};
 use crate::schema::tables::email_suppression::EmailSuppression;
 use crate::utils::invite_code::invite_url;
-use crate::utils::js::join_url;
+use crate::utils::js::{join_url, non_empty};
 use crate::utils::pagination::{CursorPage, resolve_limit};
 
 const SEND_BATCH_SIZE: f64 = 100.0;
@@ -106,10 +106,6 @@ impl<'a> From<&'a EmailCampaignWithCounts> for EmailContent<'a> {
 struct ResolvedRecipients {
     recipients: Vec<Recipient>,
     suppressed_count: usize,
-}
-
-fn non_empty(text: Option<&str>) -> Option<&str> {
-    text.filter(|text| !text.is_empty())
 }
 
 fn has_invite(recipient: &Recipient) -> bool {

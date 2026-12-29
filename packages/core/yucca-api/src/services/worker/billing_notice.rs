@@ -30,12 +30,11 @@ use crate::repositories::database::DatabaseRepository;
 use crate::repositories::email_audience::EmailAudienceRepository;
 use crate::repositories::email_suppression::EmailSuppressionRepository;
 use crate::schema::enums::{BillingInactiveReason, BillingNoticeKind, BillingStatus};
-use crate::schema::tables::email_suppression::EmailSuppressionReason;
 use crate::services::billing::BillingService;
 use crate::utils::billing::{due_billing_reminder, estimate_monthly_cost, has_active_subscription};
-use crate::utils::email::{EmailCard, format_email_bytes, format_email_card, format_email_money};
+use crate::utils::email::{EmailCard, format_email_bytes, format_email_card, format_email_money, is_undeliverable};
 use crate::utils::entitlement::{Entitlement, StorageAllowances, chargeable_bytes, is_covered, waives_minimum};
-use crate::utils::js::join_url;
+use crate::utils::js::link_to;
 use crate::utils::usage_math::{format_utc_day, to_utc_day};
 
 const PAYER_NOTICES: [BillingNoticeKind; 3] =
@@ -97,14 +96,10 @@ fn notice_key(user_id: &str, kind: BillingNoticeKind, reference: &str) -> String
     format!("{user_id}/{}/{reference}", kind.as_str())
 }
 
-fn days_after(at: JsDate, days: i64) -> JsDate {
-    JsDate(at.millis() + days * MS_PER_DAY)
-}
-
 fn retention_from(unpaid_from: JsDate) -> BillingRetention {
     BillingRetention {
-        kept_until: format_utc_day(days_after(unpaid_from, BILLING_RETENTION_DAYS)),
-        deleted_by: format_utc_day(days_after(unpaid_from, BILLING_DELETION_DAYS)),
+        kept_until: format_utc_day(unpaid_from.plus_days(BILLING_RETENTION_DAYS)),
+        deleted_by: format_utc_day(unpaid_from.plus_days(BILLING_DELETION_DAYS)),
     }
 }
 
@@ -166,11 +161,7 @@ impl BillingNoticeService {
         if !self.provider.is_enabled() || !self.email.is_enabled() {
             return Ok(());
         }
-        let service = self.clone();
-        let notify = Callback::new(move |()| {
-            let service = service.clone();
-            async move { service.notify(service.ctx.now()).await }
-        });
+        let notify = Callback::on(self, |service| async move { service.notify(service.ctx.now()).await });
         self.database.try_with_lock(DatabaseLock::BillingNotices, notify).await
     }
 
@@ -180,7 +171,7 @@ impl BillingNoticeService {
     }
 
     fn web_url(&self, path: &str) -> Result<String> {
-        join_url(&Env::new(&self.ctx).web_base_url(), path).map(|url| url.href().to_owned())
+        link_to(&Env::new(&self.ctx).web_base_url(), path)
     }
 
     fn billing_url(&self) -> Result<String> {
@@ -321,7 +312,7 @@ impl BillingNoticeService {
     }
 
     async fn notify_subscribers(&self, now: JsDate) -> Result<()> {
-        let since = days_after(now, -BILLING_NOTICE_LOOKBACK_DAYS);
+        let since = now.plus_days(-BILLING_NOTICE_LOOKBACK_DAYS);
         let subscriptions = self.notices.get_subscriptions_to_notify(since).await?;
         let notices = self.notices.get_notices(&SUBSCRIPTION_NOTICES).await?;
         let to_key = |notice: &SentNotice| notice_key(&notice.user_id, notice.kind, &notice.reference);
@@ -441,9 +432,7 @@ impl BillingNoticeService {
         let Recipient { user_id, email } = *recipient;
         let Notice { kind, reference, content } = notice;
         let suppressed = self.suppressions.reasons(email).await?;
-        if suppressed.contains(&EmailSuppressionReason::Bounced)
-            || suppressed.contains(&EmailSuppressionReason::Complained)
-        {
+        if is_undeliverable(&suppressed) {
             return Ok(());
         }
 
@@ -488,9 +477,9 @@ fn subscription_notices(subscription: &SubscriptionToNotify, now: JsDate) -> Vec
     let failed = subscription.payment_failed_at.filter(|_| is_active).map(|failed_at| Notice {
         kind: BillingNoticeKind::PaymentFailed,
         reference: at(failed_at),
-        content: payment(BillingPaymentStage::Failed, days_after(failed_at, BILLING_GRACE_PERIOD_DAYS)),
+        content: payment(BillingPaymentStage::Failed, failed_at.plus_days(BILLING_GRACE_PERIOD_DAYS)),
     });
-    let recently = days_after(now, -BILLING_NOTICE_LOOKBACK_DAYS);
+    let recently = now.plus_days(-BILLING_NOTICE_LOOKBACK_DAYS);
     let paused = subscription.inactive_since.filter(|since| is_paused && *since >= recently).map(|since| Notice {
         kind: BillingNoticeKind::PaymentPaused,
         reference: at(since),

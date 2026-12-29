@@ -13,7 +13,7 @@ use crate::repositories::repository::{
 use crate::repositories::restic_jwt::ResticJwtRepository;
 use crate::repositories::topology::TopologyRepository;
 use crate::repositories::user::{NewUser, UserRepository};
-use crate::utils::js::parse_url;
+use crate::utils::js::{non_empty, parse_url};
 use crate::utils::pagination::{CursorPage, resolve_limit};
 
 const SERVICE_SUB: &str = "yucca-admin-service";
@@ -36,10 +36,6 @@ fn connection_name(kind: &str) -> &str {
         "immich" => "Immich",
         kind => kind,
     }
-}
-
-fn non_empty(text: Option<&String>) -> Option<String> {
-    text.filter(|text| !text.is_empty()).cloned()
 }
 
 #[derive(Clone, Debug, Model)]
@@ -75,9 +71,9 @@ impl RepositoryService {
             sort: query.sort.as_deref().and_then(RepositorySortField::parse).unwrap_or(RepositorySortField::Name),
             order: query.order.unwrap_or(SortOrder::Asc),
             user_id: query.user_id.clone(),
-            q: non_empty(query.q.as_ref()),
+            q: non_empty(query.q.clone()),
             connection_type: query.connection_type.clone(),
-            site_code: non_empty(query.site_code.as_ref()),
+            site_code: non_empty(query.site_code.clone()),
             worm: query.worm.as_deref().map(|worm| worm == "true"),
             status: query.status.clone(),
         };

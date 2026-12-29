@@ -3,7 +3,6 @@ use backups_shared::features::{FEATURE_FLAGS, TestingGroupScope, feature_flag_by
 use component::{Ctx, Error, Maybe, Model, Result, component};
 use emails::{RenderedEmail, TestingGroupAddedEmailProps, render_testing_group_added_email};
 use futures::try_join;
-use indexmap::IndexSet;
 use js_compat::utf16::to_lower_case;
 use js_compat::{JsObject, JsValue, to_number, trim};
 use telemetry::{LoggerRepository, WideContextRepository};
@@ -25,7 +24,7 @@ use crate::schema::tables::testing_group::TestingGroup;
 use crate::schema::tables::testing_group_invite_link::TestingGroupInviteLink;
 use crate::utils::database::is_unique_violation;
 use crate::utils::invite_token::generate_invite_token;
-use crate::utils::js::join_url;
+use crate::utils::js::{join_url, link_to, unique};
 
 #[derive(Clone, Debug, Model)]
 pub struct TestingGroupDetails {
@@ -51,10 +50,6 @@ impl Scope {
         }
         Ok(Self { stage, flags: unique(flags) })
     }
-}
-
-fn unique(values: Vec<String>) -> Vec<String> {
-    values.into_iter().collect::<IndexSet<_>>().into_iter().collect()
 }
 
 fn trimmed(text: Option<&str>) -> Option<String> {
@@ -286,7 +281,7 @@ impl TestingGroupService {
             return Ok(0.0);
         }
 
-        let dashboard_url = join_url(&Env::new(&self.ctx).web_base_url(), "/dashboard")?.href().to_owned();
+        let dashboard_url = link_to(&Env::new(&self.ctx).web_base_url(), "/dashboard")?;
         let RenderedEmail { subject, html_body, text_body } =
             render_testing_group_added_email(&TestingGroupAddedEmailProps { group_name, dashboard_url });
         let messages = recipients.into_iter().map(|to| EmailMessage {

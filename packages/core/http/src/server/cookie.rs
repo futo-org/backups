@@ -1,6 +1,6 @@
 use component::{Error, Result};
 use js_compat::JsDate;
-use js_compat::uri::{decode_uri_component, encode_uri_component};
+use js_compat::uri::encode_uri_component;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SameSite {
@@ -56,11 +56,7 @@ pub fn clear_cookie(name: &str) -> String {
     format!("{name}=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
 }
 
-/// `parse(header)[name]` of the `cookie` package: the first cookie of that name, percent-decoded if it can be.
+/// `parse(header)[name]` of the `cookie` package.
 pub fn find_cookie(header: &str, name: &str) -> Option<String> {
-    let pairs = header.split(';').filter_map(|pair| pair.split_once('='));
-    let blank = |character: char| character == ' ' || character == '\t';
-    let (_, value) =
-        pairs.map(|(key, value)| (key.trim_matches(blank), value.trim_matches(blank))).find(|(key, _)| *key == name)?;
-    Some(decode_uri_component(value).map_or_else(|_| value.to_owned(), |value| value.into_owned()))
+    js_compat::cookie::parse(header).swap_remove(name)
 }

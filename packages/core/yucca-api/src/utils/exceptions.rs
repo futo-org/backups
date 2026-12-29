@@ -42,6 +42,10 @@ pub fn repository_not_found(id: &str) -> Error {
     Error::not_found(format!("No repository with id {id}")).with_class("RepositoryNotFoundException")
 }
 
+pub fn connection_not_found(id: &str) -> Error {
+    Error::not_found(format!("No connection with id {id}"))
+}
+
 #[js_function]
 pub fn to_http_error(error: Error) -> Error {
     if error.is_instance_of(PAYMENT_DECLINED_ERROR) {

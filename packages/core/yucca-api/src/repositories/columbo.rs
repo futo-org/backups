@@ -4,7 +4,7 @@ use js_compat::uri::encode_uri_component;
 use js_compat::{JsObject, stringify};
 
 use crate::env::AdminEnv;
-use crate::utils::js::{Answer, fetch, is_success, join_url, parse_with, response_json, response_text};
+use crate::utils::js::{Answer, fetch, is_success, link_to, parse_with, response_json, response_text};
 
 const INVESTIGATIONS: &str = "/internal/investigations/adhoc";
 const NOT_FOUND: u16 = 404;
@@ -93,7 +93,7 @@ impl ColumboRepository {
         let env = AdminEnv::new(&self.ctx);
         let request = HttpRequest {
             method,
-            url: join_url(&env.columbo_url(), path)?.href().to_owned(),
+            url: link_to(&env.columbo_url(), path)?,
             headers: vec![
                 ("Content-Type".to_owned(), "application/json".to_owned()),
                 ("X-Internal-Secret".to_owned(), env.internal_secret()),

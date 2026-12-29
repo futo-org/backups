@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use backups_shared::connections::connection_type_flag;
 use component::{Error, Maybe, Result, SyncCallback, component};
-use js_compat::{JsObject, JsValue, to_number};
+use js_compat::{JsObject, JsValue};
 
 use crate::dto::api::auth::AuthDto;
 use crate::dto::api::connection::{
@@ -18,28 +18,21 @@ use crate::schema::tables::connection::Connection;
 use crate::schema::tables::repository::Repository;
 use crate::types::ticket::SpentTicket;
 use crate::utils::exceptions::{
-    connection_has_write_once_repositories, connection_owns_repositories, feature_not_enabled,
+    connection_has_write_once_repositories, connection_not_found, connection_owns_repositories, feature_not_enabled,
 };
+use crate::utils::js::number_or_zero;
+use crate::utils::repository::ensure_owned;
 
 const FOREIGN_KEY_VIOLATION: &str = "23503";
-
-fn count(value: &JsValue) -> f64 {
-    match value {
-        JsValue::Undefined | JsValue::Null => 0.0,
-        JsValue::Number(value) => *value,
-        JsValue::String(text) => to_number(text),
-        _ => f64::NAN,
-    }
-}
 
 impl From<ConnectionWithCounts> for ConnectionDto {
     fn from(row: ConnectionWithCounts) -> Self {
         Self {
-            repository_count: count(&row.repository_count),
-            session_count: count(&row.session_count),
-            size_bytes: count(&row.size_bytes),
-            object_count: count(&row.object_count),
-            billable_bytes: count(&row.billable_bytes),
+            repository_count: number_or_zero(&row.repository_count),
+            session_count: number_or_zero(&row.session_count),
+            size_bytes: number_or_zero(&row.size_bytes),
+            object_count: number_or_zero(&row.object_count),
+            billable_bytes: number_or_zero(&row.billable_bytes),
             id: row.id,
             user_id: None,
             kind: row.kind,
@@ -107,7 +100,7 @@ impl ConnectionService {
 
     async fn get_owned(&self, auth: &AuthDto, id: &str) -> Result<Connection> {
         match self.connections.get_by_id(id).await? {
-            None => Err(Error::not_found(format!("No connection with id {id}"))),
+            None => Err(connection_not_found(id)),
             Some(connection) if connection.user_id != auth.id => Err(Error::unauthorized()),
             Some(connection) => Ok(connection),
         }
@@ -153,10 +146,7 @@ impl ConnectionService {
     }
 
     pub async fn delete_with_repositories(&self, ticket: &SpentTicket, id: &str) -> Result<()> {
-        let connection = self.connections.get_by_id(id).await?;
-        if connection.is_none_or(|connection| connection.user_id != ticket.user_id) {
-            return Err(Error::not_found(format!("No connection with id {id}")));
-        }
+        ensure_owned(self.connections.get_by_id(id).await?, &ticket.user_id, id)?;
         let ticket = ticket.clone();
         let audit = SyncCallback::new(move |(repositories,)| audit_deletion(&ticket, repositories));
         self.connections.delete_with_repositories(id, audit).await

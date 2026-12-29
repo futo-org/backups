@@ -28,10 +28,6 @@ use crate::utils::usage_math::{
     first_usage_day_from, start_of_utc_day, to_utc_day, utc_days_between,
 };
 
-fn days_before(now: JsDate, days: i64) -> JsDate {
-    JsDate(now.millis() - days * MS_PER_DAY)
-}
-
 fn noon_of(day: &str) -> Result<JsDate> {
     Ok(JsDate(start_of_utc_day(day)?.millis() + MS_PER_DAY / 2))
 }
@@ -233,7 +229,7 @@ impl BillingUsageService {
     }
 
     async fn inactivate_payment_failed(&self, now: JsDate) -> Result<()> {
-        let cutoff = days_before(now, BILLING_GRACE_PERIOD_DAYS);
+        let cutoff = now.plus_days(-BILLING_GRACE_PERIOD_DAYS);
         let count = self.subscriptions.inactivate_payment_failed(cutoff, "grace period ended").await?;
         if count > 0.0 {
             let count = number_to_string(count);
@@ -387,7 +383,7 @@ impl BillingUsageService {
     }
 
     async fn billable_bytes_during(&self, user_ids: &[String], day: &Day<'_>) -> Result<f64> {
-        let earliest_baseline_at = days_before(day.start, 1);
+        let earliest_baseline_at = day.start.plus_days(-1);
         let readings = self.usage.get_repository_readings(user_ids, day.start, day.end, earliest_baseline_at).await?;
         let RepositoryReadings { opening: mut readings, during } = readings;
         if during.is_empty() {
@@ -474,7 +470,7 @@ impl BillingUsageService {
     }
 
     async fn reconcile(&self, now: JsDate) -> Result<()> {
-        let since = days_before(now, RECONCILE_DAYS);
+        let since = now.plus_days(-RECONCILE_DAYS);
         for subscription in self.subscriptions.get_subscriptions_to_reconcile(since).await? {
             if let Err(error) = self.reconcile_subscription(&subscription).await {
                 self.logger.error_cause(&error, &format!("Failed to reconcile subscription {}", subscription.id));
