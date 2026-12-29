@@ -102,6 +102,26 @@ const sorted = (value) => {
     : value;
 };
 
+const structureOf = (schema) => {
+  const { innerType, in: input, getter, ...def } = schema.def;
+  const inner = innerType ?? input ?? getter?.();
+  return inner ? structureOf(inner) : def;
+};
+
+/** The value once for each of its fields, also those it leaves out, with null in that field. */
+const withNulls = (schema, value) => {
+  const { type, shape, element } = structureOf(schema);
+  if (type === 'array' && Array.isArray(value)) {
+    return value.flatMap((item, index) => withNulls(element, item).map((changed) => value.with(index, changed)));
+  }
+  if (type !== 'object' || typeof value !== 'object' || value === null) {
+    return [];
+  }
+  return Object.entries(shape).flatMap(([key, field]) =>
+    [null, ...withNulls(field, value[key])].map((changed) => ({ ...value, [key]: changed })),
+  );
+};
+
 const pipe = new ZodValidationPipe();
 const validate = (dto, value) => settle(() => pipe.transform(value, { type: 'body', metatype: dto }));
 
@@ -177,6 +197,15 @@ describe('the DTOs', () => {
         accepted += 'result' in expected ? 1 : 0;
       }
       expect(accepted).toBeGreaterThan(0);
+    });
+
+    it('refuses null where the original does', async () => {
+      const inputs = new Inputs(random(seedOf(name) + 2), true, (schema, value) => schema.safeParse(value).success);
+      const read = IN_SERVICE_ORDER.has(name) ? (answer) => JSON.stringify(sorted(JSON.parse(text(answer)))) : text;
+      for (const value of withNulls(dto.schema, local(inputs.value(dto.schema))).map((changed) => local(changed))) {
+        const expected = await validate(dto, value);
+        expect([value, read(await settle(() => rust.validateTypedDto(name, value)))]).toEqual([value, read(expected)]);
+      }
     });
 
     it('serializes responses', async () => {
