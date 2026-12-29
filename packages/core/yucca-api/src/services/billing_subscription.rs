@@ -339,7 +339,8 @@ impl BillingSubscriptionService {
             return Ok(None);
         };
         let provider_customer_id = provider_customer_id.to_owned();
-        let customer = NewBillingCustomer { user_id: user.id, provider: self.provider.name(), provider_customer_id };
+        let customer =
+            NewBillingCustomer { user_id: user.into_inner().id, provider: self.provider.name(), provider_customer_id };
         self.customers.create_customer(customer).await.map(Some)
     }
 }

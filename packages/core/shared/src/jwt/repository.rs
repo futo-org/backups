@@ -150,7 +150,7 @@ impl JwtRepository {
         self.hybrid.is_some() || self.es256.is_some()
     }
 
-    pub fn sign(&self, payload: JsObject, options: JwtSignOptions) -> Result<String> {
+    pub fn sign(&self, payload: JsObject, #[js(optional)] options: JwtSignOptions) -> Result<String> {
         let issued_at = self.now();
         let lifetime = to_seconds(options.expires_in.as_ref().unwrap_or(&self.expires_in))?;
         let mut claims = payload.with("iat", issued_at).with("exp", issued_at + lifetime);

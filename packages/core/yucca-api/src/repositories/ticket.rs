@@ -1,5 +1,5 @@
 use component::model::open;
-use component::{Ctx, FromJs, Maybe, Model, Rest, Result, Row, ToJs, component};
+use component::{Ctx, Foreign, FromJs, Maybe, Model, Rest, Result, Row, ToJs, component};
 use db::{Db, Sql};
 use js_compat::{JsDate, JsObject, JsValue};
 
@@ -134,7 +134,7 @@ impl TicketRepository {
         token: &str,
         action: TicketAction,
         target: TicketTarget,
-    ) -> Result<Option<Ticket>> {
+    ) -> Result<Option<Foreign<Ticket>>> {
         let mut sql = Sql::update("tickets", |columns| {
             columns.set("consumedAt", self.ctx.now());
         });
@@ -145,7 +145,7 @@ impl TicketRepository {
         };
         sql.filter().push("\"validAt\" is not null").filter().push("\"consumedAt\" is null");
         sql.filter().push("\"expiresAt\" > ").bind(self.ctx.now()).push(" returning *");
-        self.db.run(&sql).await?.take_first()
+        Ok(self.db.run(&sql).await?.take_first::<Ticket>()?.map(Foreign::from))
     }
 
     pub async fn delete_expired(&self) -> Result<()> {

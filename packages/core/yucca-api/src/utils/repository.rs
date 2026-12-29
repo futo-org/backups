@@ -1,5 +1,6 @@
 use component::Result;
 
+use crate::repositories::repository::RepositoryDetails;
 use crate::schema::tables::repository::Repository;
 use crate::utils::exceptions::repository_not_found;
 
@@ -8,6 +9,12 @@ pub trait Owned {
 }
 
 impl Owned for Repository {
+    fn user_id(&self) -> &str {
+        &self.user_id
+    }
+}
+
+impl Owned for RepositoryDetails {
     fn user_id(&self) -> &str {
         &self.user_id
     }

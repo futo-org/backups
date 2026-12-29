@@ -17,7 +17,8 @@ pub struct AnnouncementDto {
     pub title: String,
     #[zod(.describe("Plain text; may contain line breaks"))]
     pub body: String,
-    pub severity: AnnouncementSeverity,
+    #[zod(AnnouncementSeverity::schema())]
+    pub severity: String,
     #[zod(.describe("Clients remember dismissals locally, keyed by id"))]
     pub dismissable: bool,
     pub link: Option<AnnouncementLink>,

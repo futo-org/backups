@@ -1,3 +1,4 @@
+import { IncomingMessage } from 'node:http';
 import * as common from '@nestjs/common';
 import * as kysely from 'kysely';
 
@@ -30,6 +31,9 @@ export const refOf = (value) => {
 };
 
 export const deref = (id) => refs[id];
+
+// What a spec passes where a string or URL goes, a symbol or a promise, crosses as a text that stands for it.
+const STAND_IN = '\u{E000}ref:';
 
 const tagOf = (value) => Object.prototype.toString.call(value);
 
@@ -197,6 +201,9 @@ const encodeHostObject = (value) => {
       return { $promise: { $o: refOf(() => value), $fn: 1 } };
     }
   }
+  if (value instanceof IncomingMessage) {
+    return undefined;
+  }
   if (isObservable(value)) {
     return { $o: refOf(observableItems(value)), $iter: 1 };
   }
@@ -219,6 +226,9 @@ const encodeWith = (value, objects) => {
     }
     case 'function': {
       return { $o: refOf(value), $fn: 1 };
+    }
+    case 'symbol': {
+      return `${STAND_IN}${refOf(value)}`;
     }
     case 'object': {
       if (value === null) {
@@ -250,7 +260,9 @@ export const encodeDeep = (value) =>
 export const expand = (object) => {
   open.add(object);
   try {
-    return { $o: refOf(object), ...encodeEntries(object, encodeDeep) };
+    // Node keeps the headers of a request behind a getter of its prototype.
+    const inherited = object instanceof IncomingMessage ? { headers: encodeDeep({ ...object.headers }) } : {};
+    return { $o: refOf(object), ...encodeEntries(object, encodeDeep), ...inherited };
   } finally {
     open.delete(object);
   }
@@ -305,7 +317,10 @@ const DECODERS = {
   $big: BigInt,
   $date: (at) => new Date(at ?? Number.NaN),
   $bytes: (bytes) => Buffer.from(bytes, 'base64'),
-  $url: (href) => (typeof href === 'string' ? new URL(href) : undefined),
+  $url: (href) => {
+    const url = decode(href);
+    return typeof url === 'string' ? new URL(url) : url;
+  },
   $map: (entries) => new Map(entries.map((entry) => entry.map((item) => decode(item)))),
   $set: (items) => new Set(items.map((item) => decode(item))),
   $err: decodeError,
@@ -314,6 +329,10 @@ const DECODERS = {
 };
 
 export const decode = (value) => {
+  if (typeof value === 'string' && value.startsWith(STAND_IN)) {
+    const original = deref(value.slice(STAND_IN.length));
+    return typeof original === 'function' ? original() : original;
+  }
   if (typeof value !== 'object' || value === null) {
     return value;
   }

@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
 use backups_shared::connections::connection_type_flag;
-use component::{Error, Maybe, Model, Result, SyncCallback, ToJs, component};
-use js_compat::{JsDate, JsObject, JsValue, to_number};
+use component::{Error, Maybe, Result, SyncCallback, component};
+use js_compat::{JsObject, JsValue, to_number};
 
 use crate::dto::api::auth::AuthDto;
 use crate::dto::api::connection::{
@@ -13,21 +13,15 @@ use crate::repositories::connection::{
     ConnectionRepository, ConnectionUpdate, ConnectionWithCounts, NewAuditEntry, NewConnection,
 };
 use crate::repositories::repository::RepositoryRepository;
+use crate::schema::enums::AuditAction;
 use crate::schema::tables::connection::Connection;
 use crate::schema::tables::repository::Repository;
+use crate::types::ticket::SpentTicket;
 use crate::utils::exceptions::{
     connection_has_write_once_repositories, connection_owns_repositories, feature_not_enabled,
 };
 
 const FOREIGN_KEY_VIOLATION: &str = "23503";
-const DELETE_REPOSITORY: &str = "repository.delete";
-
-#[derive(Clone, Debug, Model)]
-pub struct ConnectionTicket {
-    pub id: String,
-    pub user_id: String,
-    pub valid_at: Option<JsDate>,
-}
 
 fn count(value: &JsValue) -> f64 {
     match value {
@@ -82,17 +76,14 @@ fn is_enabled(features: &JsObject, flag: &str) -> bool {
     features.get(flag).and_then(JsValue::as_bool).unwrap_or(false)
 }
 
-fn audit_deletion(ticket: &ConnectionTicket, repositories: Vec<Repository>) -> Result<Vec<NewAuditEntry>> {
+fn audit_deletion(ticket: &SpentTicket, repositories: Vec<Repository>) -> Result<Vec<NewAuditEntry>> {
     if repositories.iter().any(|repository| repository.worm) {
         return Err(connection_has_write_once_repositories());
     }
     let entry = |repository: Repository| NewAuditEntry {
-        action: DELETE_REPOSITORY.into(),
+        action: AuditAction::DeleteRepository.as_str().into(),
         user_id: Some(ticket.user_id.clone()),
-        detail: JsObject::new()
-            .with("ticket", JsObject::new().with("id", ticket.id.as_str()).with("validAt", ticket.valid_at))
-            .with("repository", repository.into_js())
-            .into(),
+        detail: ticket.audit_detail(repository),
     };
     Ok(repositories.into_iter().map(entry).collect())
 }
@@ -161,7 +152,7 @@ impl ConnectionService {
         })
     }
 
-    pub async fn delete_with_repositories(&self, ticket: &ConnectionTicket, id: &str) -> Result<()> {
+    pub async fn delete_with_repositories(&self, ticket: &SpentTicket, id: &str) -> Result<()> {
         let connection = self.connections.get_by_id(id).await?;
         if connection.is_none_or(|connection| connection.user_id != ticket.user_id) {
             return Err(Error::not_found(format!("No connection with id {id}")));

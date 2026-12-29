@@ -1,6 +1,6 @@
 use backups_shared::connections::CONNECTION_TYPES;
 use component::{Model, Rest};
-use http_server::schema::{Schema, Zod, array, boolean, number, record, single_line_text, string};
+use http_server::schema::{Schema, Zod, array, boolean, number, object, record, single_line_text, string};
 use js_compat::JsObject;
 
 use crate::enums::{ApiTokenScope, DeviceFlowEventType, DeviceFlowFailureReason, DeviceFlowPollStatus};
@@ -87,17 +87,25 @@ pub struct DeviceFlowPollRequestDto {
     pub connection_name: Option<String>,
 }
 
+fn poll_schema() -> Schema {
+    let status = JsObject::new().with("id", "DeviceFlowPollStatus").with("description", "Poll status");
+    object([
+        ("status", DeviceFlowPollStatus::schema().meta(status)),
+        ("accessToken", string().optional().describe("Device session token")),
+        ("userId", string().optional().describe("Authenticated user ID")),
+        ("reason", DeviceFlowFailureReason::schema().optional().describe("Failure reason")),
+    ])
+}
+
+/// The service builds its fields in this order; the response has them in the order of the schema.
 #[derive(Clone, Debug, Model, PartialEq, Zod)]
+#[zod(schema = poll_schema())]
 pub struct DeviceFlowPollDto {
-    #[zod(.meta(JsObject::new().with("id", "DeviceFlowPollStatus").with("description", "Poll status")))]
     pub status: DeviceFlowPollStatus,
     #[model(optional)]
-    #[zod(.describe("Device session token"))]
-    pub access_token: Option<String>,
-    #[model(optional)]
-    #[zod(.describe("Authenticated user ID"))]
     pub user_id: Option<String>,
     #[model(optional)]
-    #[zod(.describe("Failure reason"))]
+    pub access_token: Option<String>,
+    #[model(optional)]
     pub reason: Option<DeviceFlowFailureReason>,
 }

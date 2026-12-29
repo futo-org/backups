@@ -49,7 +49,7 @@ impl<T: Clone + FromJs> FromJs for Shared<T> {
 #[derive(Clone, Debug, Model)]
 pub struct CachedApiToken {
     pub id: String,
-    pub auth: Arc<AuthDto>,
+    pub auth: Foreign<Arc<AuthDto>>,
     pub expires_at: Option<JsDate>,
     pub last_used_at: Shared<Option<JsDate>>,
     pub last_used_ip: Shared<Option<String>>,

@@ -1,5 +1,6 @@
 use component::Model;
 use http_server::schema::Zod;
+use js_compat::{JsObject, JsValue};
 
 const MATH_DESCRIPTION: &str = "Client-evaluated expression: integers, cores, min, max, + - * /";
 
@@ -26,8 +27,8 @@ pub struct MetaConfigOverridesDto {
 pub struct MetaClusterDto {
     pub code: String,
     pub display_name: String,
-    #[zod(.describe("Per-cluster overrides of the global and site config"))]
-    pub cluster_config: MetaConfigOverridesDto,
+    #[zod(MetaConfigOverridesDto::schema().describe("Per-cluster overrides of the global and site config"))]
+    pub cluster_config: JsValue,
 }
 
 #[derive(Clone, Debug, Model, PartialEq, Zod)]
@@ -38,8 +39,8 @@ pub struct MetaSiteDto {
     pub description: String,
     pub rest_url: String,
     pub default_cluster: String,
-    #[zod(.describe("Per-site overrides of the global config"))]
-    pub site_config: MetaConfigOverridesDto,
+    #[zod(MetaConfigOverridesDto::schema().describe("Per-site overrides of the global config"))]
+    pub site_config: JsValue,
     pub clusters: Vec<MetaClusterDto>,
 }
 
@@ -47,7 +48,8 @@ pub struct MetaSiteDto {
 #[model(rename_all = "snake_case")]
 pub struct MetaResponseDto {
     pub api_root: String,
-    pub config: MetaConfigDto,
+    #[zod(MetaConfigDto::schema())]
+    pub config: JsObject,
     pub default_site: String,
     pub sites: Vec<MetaSiteDto>,
 }

@@ -23,7 +23,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub use app::App;
-pub use cookie::{CookieOptions, SameSite};
+pub use cookie::{CookieOptions, SameSite, find_cookie};
 pub use events::{EventStream, ServerEvent};
 pub use file::FileDownload;
 pub use head::ResponseHead;

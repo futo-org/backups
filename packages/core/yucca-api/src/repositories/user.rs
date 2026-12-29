@@ -1,7 +1,7 @@
 use async_trait::async_trait;
-use component::{Callback, Ctx, FromJs, Maybe, Model, Rest, Result, Row, component};
+use component::{Callback, Ctx, Foreign, FromJs, Maybe, Model, Rest, Result, Row, ToJs, component};
 use db::{Db, Sql, SqlParam};
-use js_compat::JsDate;
+use js_compat::{JsDate, JsValue};
 
 use crate::dto::pagination::SortOrder;
 use crate::repositories::billing_account::BillingAccountRepository;
@@ -151,17 +151,54 @@ impl RegistrationRepositories {
     }
 }
 
-#[derive(Clone, Debug, Model)]
-pub struct RegistrationUser {
-    pub id: String,
-    pub disabled: bool,
-    #[model(optional)]
-    pub joined_family: Option<bool>,
-    #[model(rest)]
-    pub rest: Rest,
+#[derive(Clone, Debug)]
+pub enum RegisteredUser {
+    Known(UserStatus),
+    Created(User),
 }
 
-pub type Registration = Callback<(RegistrationRepositories,), RegistrationUser>;
+impl ToJs for RegisteredUser {
+    fn to_js(&self) -> JsValue {
+        match self {
+            Self::Known(user) => user.to_js(),
+            Self::Created(user) => user.to_js(),
+        }
+    }
+}
+
+impl FromJs for RegisteredUser {
+    fn from_js(value: JsValue) -> Result<Self> {
+        match value.get("sub") {
+            Some(_) => User::from_js(value).map(Self::Created),
+            None => UserStatus::from_js(value).map(Self::Known),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Model)]
+pub struct RegistrationUser {
+    #[model(flatten)]
+    pub user: RegisteredUser,
+    #[model(optional)]
+    pub joined_family: Option<bool>,
+}
+
+impl RegistrationUser {
+    pub fn id(&self) -> &str {
+        match &self.user {
+            RegisteredUser::Known(user) => &user.id,
+            RegisteredUser::Created(user) => &user.id,
+        }
+    }
+}
+
+impl From<RegisteredUser> for RegistrationUser {
+    fn from(user: RegisteredUser) -> Self {
+        Self { user, joined_family: None }
+    }
+}
+
+pub type Registration = Callback<(RegistrationRepositories,), Foreign<RegistrationUser>>;
 pub type UserTransaction = Callback<(UserRepository,), SubRemapPlan>;
 
 #[component]
@@ -176,7 +213,7 @@ impl UserRepository {
         Self { ctx, db }
     }
 
-    pub async fn with_registration(&self, sub: &str, operation: Registration) -> Result<RegistrationUser> {
+    pub async fn with_registration(&self, sub: &str, operation: Registration) -> Result<Foreign<RegistrationUser>> {
         let lock = format!("registration:{sub}");
         let register = async |transaction: Db| {
             transaction.xact_lock(&lock).await?;
@@ -185,7 +222,7 @@ impl UserRepository {
         self.db.in_transaction_retrying_deadlocks(register).await
     }
 
-    pub async fn create(&self, user: NewUser) -> Result<User> {
+    pub async fn create(&self, user: NewUser) -> Result<Foreign<User>> {
         let mut sql = Sql::insert_into("users", |columns| {
             columns.set_defined("id", user.id.defined());
             columns.set("sub", user.sub);
@@ -196,7 +233,7 @@ impl UserRepository {
             columns.set_defined("deletionRequestedAt", user.deletion_requested_at.defined());
         });
         sql.push(" returning *");
-        self.db.run(&sql).await?.take_first_or_throw()
+        self.db.run(&sql).await?.take_first_or_throw::<User>().map(Foreign::from)
     }
 
     pub async fn get_by_id(&self, id: &str) -> Result<Option<UserIdentity>> {
@@ -237,9 +274,9 @@ impl UserRepository {
         Ok(self.db.query(sql, &params).await?.first().is_some())
     }
 
-    pub async fn get_by_sub(&self, sub: &str) -> Result<Option<UserStatus>> {
+    pub async fn get_by_sub(&self, sub: &str) -> Result<Option<Foreign<UserStatus>>> {
         let sql = "select \"id\", \"disabled\" from \"users\" where \"sub\" = $1";
-        self.db.query(sql, &[sub.into()]).await?.take_first()
+        Ok(self.db.query(sql, &[sub.into()]).await?.take_first::<UserStatus>()?.map(Foreign::from))
     }
 
     pub async fn get_by_access_token(&self, access_token: &str) -> Result<Option<SessionUser>> {

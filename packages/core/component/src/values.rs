@@ -136,6 +136,11 @@ impl<T> Foreign<T> {
     pub fn into_inner(self) -> T {
         self.value
     }
+
+    /// The same object, read as another type.
+    pub fn map<U>(self, read: impl FnOnce(T) -> U) -> Foreign<U> {
+        Foreign { value: read(self.value), origin: self.origin }
+    }
 }
 
 impl<T> From<T> for Foreign<T> {
@@ -206,6 +211,10 @@ pub struct Rest {
 
 #[cfg(not(feature = "bridge"))]
 impl Rest {
+    pub fn with(self, _: &str, _: &impl ToJs) -> Self {
+        self
+    }
+
     pub fn without(self, _: &[&str]) -> Self {
         self
     }
@@ -227,6 +236,11 @@ impl Rest {
 
 #[cfg(feature = "bridge")]
 impl Rest {
+    pub fn with(mut self, name: &str, value: &impl ToJs) -> Self {
+        self.unread.insert(name, value.to_js());
+        self
+    }
+
     pub fn without(mut self, names: &[&str]) -> Self {
         self.unset.retain(|(name, _)| !names.contains(name));
         if self.unread.iter().any(|(name, _)| names.contains(&name)) {
@@ -329,11 +343,27 @@ impl ToJs for JsUrl {
     }
 }
 
+impl JsUrl {
+    #[cfg(feature = "bridge")]
+    fn from_other(value: JsValue) -> Result<Self> {
+        let promise = untag(&value, "$promise").and_then(JsValue::as_object);
+        match promise.and_then(|promise| promise.origin().reference()) {
+            Some(reference) => Ok(Self(format!("\u{E000}ref:{reference}"))),
+            None => String::from_js(value).map(Self),
+        }
+    }
+
+    #[cfg(not(feature = "bridge"))]
+    fn from_other(value: JsValue) -> Result<Self> {
+        String::from_js(value).map(Self)
+    }
+}
+
 impl FromJs for JsUrl {
     fn from_js(value: JsValue) -> Result<Self> {
-        match untag(&value, "$url") {
+        match untag(&value, "$url").or_else(|| value.get("href")) {
             Some(JsValue::String(href)) => Ok(Self(href.clone())),
-            _ => String::from_js(value).map(Self),
+            _ => Self::from_other(value),
         }
     }
 
