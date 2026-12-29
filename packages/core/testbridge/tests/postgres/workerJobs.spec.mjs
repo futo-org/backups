@@ -305,7 +305,7 @@ const changes = ({ next, pick }) => {
       return ({ db }) =>
         ignored(
           isAdding
-            ? db.insertInto('emailSuppressions').values({ ...row, createdBy: 'staff' })
+            ? db.insertInto('emailSuppressions').values({ ...row, source: 'admin' })
             : db.deleteFrom('emailSuppressions').where('email', '=', row.email),
         );
     },
