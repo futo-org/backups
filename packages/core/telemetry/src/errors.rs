@@ -1,4 +1,4 @@
-use component::{Error, Fields};
+use component::{Error, Fields, ToJs};
 use js_compat::{JsObject, JsValue, to_number};
 
 const CAUSED_BY: &str = "\ncaused by: ";
@@ -37,6 +37,9 @@ pub fn error_fields(error: &Error) -> Fields {
 }
 
 pub fn error_value(error: &Error) -> JsValue {
+    if component::is_bridged() {
+        return error.to_js();
+    }
     own_properties(error).into()
 }
 
@@ -185,7 +188,8 @@ fn dom_exception_properties(error: &Error) -> JsObject {
 }
 
 fn serialize_error(error: &Error) -> JsObject {
-    let causes = || std::iter::successors(Some(error), |error| error.cause());
+    let causes =
+        || std::iter::successors(Some(error), |error| error.cause().filter(|cause| is_error_like_cause(cause)));
     let messages: Vec<_> = causes().map(Error::message).collect();
     let stacks: Vec<_> = causes().map(stack).collect();
     let mut serialized = JsObject::new()
@@ -202,6 +206,10 @@ fn serialize_error(error: &Error) -> JsObject {
     copy_properties(&mut serialized, &own);
     copy_properties(&mut serialized, &dom_exception_properties(error));
     serialized
+}
+
+fn is_error_like_cause(cause: &Error) -> bool {
+    cause.is_error() || !cause.message().is_empty()
 }
 
 fn aggregate_errors(error: &Error) -> Option<Vec<JsValue>> {

@@ -6,9 +6,9 @@ use std::sync::{Arc, OnceLock};
 
 use js_compat::{JsObject, JsValue, Origin};
 
-use crate::model::{lenient, mismatch, untag, within};
+use crate::model::{lenient, mismatch, tagged, untag, within};
 use crate::{
-    AbortSignal, AsyncIter, BoxFuture, Callback, Ctx, Error, ForeignRef, FromJs, Handle, HttpBody, Result,
+    AbortSignal, AsyncIter, BoxFuture, Callback, Ctx, Error, ForeignRef, FromJs, Handle, HttpBody, Promise, Result,
     SyncCallback, ToJs,
 };
 
@@ -413,6 +413,20 @@ impl<A: ToArguments + 'static, R: FromJs + 'static> FromJs for SyncCallback<A, R
             receive(required_host().call(Target::Function(function), "callback", arguments.to_arguments()), "callback")
         });
         Ok(callback.linked(Link::to_reference(function)))
+    }
+}
+
+impl<T: ToJs + Clone + Send + Sync + 'static> ToJs for Promise<T> {
+    fn to_js(&self) -> JsValue {
+        let promise = self.clone();
+        tagged("$promise", Callback::<(), T>::new(move |()| promise.clone()).to_js())
+    }
+}
+
+impl<T: FromJs + Clone + Send + Sync + 'static> FromJs for Promise<T> {
+    fn from_js(value: JsValue) -> Result<Self> {
+        let start = untag(&value, "$promise").ok_or_else(|| mismatch("a Promise", &value))?;
+        Ok(Self::new(Callback::<(), T>::from_js(start.clone())?.call(())))
     }
 }
 

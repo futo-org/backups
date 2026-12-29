@@ -265,6 +265,55 @@ impl Rest {
     }
 }
 
+/// What a log call takes: an error, which a logger serializes in its own way, or any other value.
+#[derive(Clone, Debug)]
+pub enum LogValue {
+    Error(Error),
+    Value(JsValue),
+}
+
+impl From<Error> for LogValue {
+    fn from(error: Error) -> Self {
+        Self::Error(error)
+    }
+}
+
+impl From<&Error> for LogValue {
+    fn from(error: &Error) -> Self {
+        Self::Error(error.clone())
+    }
+}
+
+impl<T: Into<JsValue>> From<T> for LogValue {
+    fn from(value: T) -> Self {
+        Self::Value(value.into())
+    }
+}
+
+impl ToJs for LogValue {
+    fn to_js(&self) -> JsValue {
+        match self {
+            Self::Error(error) => error.to_js(),
+            Self::Value(value) => value.clone(),
+        }
+    }
+}
+
+impl FromJs for LogValue {
+    #[cfg(feature = "bridge")]
+    fn from_js(value: JsValue) -> Result<Self> {
+        if untag(&value, "$err").is_some() {
+            return Error::from_js(value).map(Self::Error);
+        }
+        Ok(Self::Value(value))
+    }
+
+    #[cfg(not(feature = "bridge"))]
+    fn from_js(value: JsValue) -> Result<Self> {
+        Ok(Self::Value(value))
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct JsUrl(pub String);
 

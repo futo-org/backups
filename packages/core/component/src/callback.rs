@@ -3,11 +3,12 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 
-use futures::Stream;
+use futures::future::Shared;
+use futures::{FutureExt, Stream};
 
 #[cfg(feature = "bridge")]
 use crate::bridge::Link;
-use crate::{Error, Result};
+use crate::{Ctx, Error, Result};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -83,6 +84,36 @@ impl<A, R> SyncCallback<A, R> {
 
     pub fn call(&self, arguments: A) -> Result<R> {
         (self.body)(arguments)
+    }
+}
+
+/// Work that goes on whether or not anything awaits it.
+#[derive(Clone)]
+pub struct Promise<T: Clone>(Shared<BoxFuture<'static, Result<T>>>);
+
+impl<T: Clone + Send + Sync + 'static> Promise<T> {
+    pub fn new(work: impl Future<Output = Result<T>> + Send + 'static) -> Self {
+        Self((Box::pin(work) as BoxFuture<'static, _>).shared())
+    }
+
+    pub fn spawn(ctx: &Ctx, work: impl Future<Output = Result<T>> + Send + 'static) -> Self {
+        let promise = Self::new(work);
+        ctx.spawn(promise.clone().map(drop));
+        promise
+    }
+}
+
+impl<T: Clone> Future for Promise<T> {
+    type Output = Result<T>;
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
+        self.0.poll_unpin(context)
+    }
+}
+
+impl<T: Clone> fmt::Debug for Promise<T> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Promise")
     }
 }
 

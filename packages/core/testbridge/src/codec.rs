@@ -4,7 +4,7 @@ use component::model::{UNDEFINED_DATE, UNDEFINED_NUMBER, UNDEFINED_TEXT};
 use js_compat::{JsDate, JsObject, JsValue, Origin, deeper, json_parse, stringify};
 
 const UNDEFINED: &str = "{\"$undef\":1}";
-const TAGS: [&str; 7] = ["$big", "$bytes", "$url", "$map", "$set", "$err", "$json"];
+const TAGS: [&str; 8] = ["$big", "$bytes", "$url", "$map", "$set", "$err", "$json", "$promise"];
 const MARKER: char = '\u{FDD0}';
 const INVALID_DATE: JsDate = JsDate(i64::MAX);
 

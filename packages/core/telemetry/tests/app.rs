@@ -56,7 +56,7 @@ impl Pipeline<()> for Role {
 
     async fn guard(&self, _route: &Route<()>, request: &mut Request) -> Result<()> {
         let token = request.header(&TOKEN).ok_or_else(|| Error::unauthorized_with("Missing token"))?;
-        wide_context().add_context("customerId", token);
+        wide_context().add_context("customerId", token.into());
         Ok(())
     }
 
@@ -138,7 +138,7 @@ impl Items {
 
     async fn get(&self, request: Request) -> Result<Reply> {
         let id = parse_uuid(request.params.get("id").and_then(JsValue::as_str).unwrap())?;
-        wide_context().add_context("repositoryId", id);
+        wide_context().add_context("repositoryId", id.into());
         let rows = self.db.query(r#"select * from "telemetry_app_items" where "id" = $1"#, &db::params![id]).await?;
         let item = rows.first().ok_or_else(|| Error::not_found("Item not found"))?;
         Ok(item.into_object().into())
@@ -196,7 +196,7 @@ impl Items {
     }
 
     async fn cause(&self) -> Result<Reply> {
-        wide_context().set_error_cause("the disk is full");
+        wide_context().set_error_cause("the disk is full".into());
         Err(Error::plain("Could not save").with_cause(Error::type_error("No space")))
     }
 

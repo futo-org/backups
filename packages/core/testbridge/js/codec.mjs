@@ -192,6 +192,10 @@ const encodeHostObject = (value) => {
     case '[object AbortSignal]': {
       return encodeSignal(value);
     }
+    case '[object Promise]': {
+      value.catch(() => {});
+      return { $promise: { $o: refOf(() => value), $fn: 1 } };
+    }
   }
   if (isObservable(value)) {
     return { $o: refOf(observableItems(value)), $iter: 1 };
@@ -306,6 +310,7 @@ const DECODERS = {
   $set: (items) => new Set(items.map((item) => decode(item))),
   $err: decodeError,
   $json: (text) => JSON.parse(text),
+  $promise: (start) => decode(start)(),
 };
 
 export const decode = (value) => {

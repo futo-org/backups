@@ -10,7 +10,7 @@ use crate::diag::Diag;
 use crate::otlp::exporter::{ExportError, OtlpExporter};
 use crate::otlp::logs::{Limits, LogProcessor};
 use crate::pretty::Pretty;
-use crate::{EnvError, Logger, MetricService, OtelEnv, Output, StdOutput, env, hostname, resource};
+use crate::{EnvError, Logger, MetricRegistry, OtelEnv, Output, StdOutput, env, hostname, resource};
 
 const DEFAULT_EXPORT_TIMEOUT_MS: f64 = 30_000.0;
 const MAX_TIMER_MS: f64 = 2_147_483_647.0;
@@ -35,7 +35,7 @@ impl std::error::Error for StartError {}
 pub struct Telemetry {
     env: OtelEnv,
     logger: Arc<Logger>,
-    metrics: Arc<MetricService>,
+    metrics: Arc<MetricRegistry>,
     output: Arc<dyn Output>,
     pipeline: Option<Pipeline>,
 }
@@ -55,7 +55,7 @@ impl Telemetry {
         let env = OtelEnv::parse(source).map_err(StartError::Env)?;
         let diag = Diag::from_env(&env, source, output.clone());
         let disabled = env::boolean(source, "OTEL_SDK_DISABLED");
-        let metrics = Arc::new(MetricService::new(disabled));
+        let metrics = Arc::new(MetricRegistry::new(disabled));
         let exporters = Exporters::configure(&env, source, &diag).map_err(StartError::Configuration)?;
         let pipeline = (!disabled).then(|| exporters.start(&env, source, metrics.clone(), diag));
         let pretty = env.is_development().then(|| Pretty::from_env(source));
@@ -72,7 +72,7 @@ impl Telemetry {
         self.logger.clone()
     }
 
-    pub fn metrics(&self) -> Arc<MetricService> {
+    pub fn metrics(&self) -> Arc<MetricRegistry> {
         self.metrics.clone()
     }
 
@@ -106,7 +106,7 @@ impl Exporters {
         Ok(Self { metrics, logs: exporter(&env.logging, "LOGS")? })
     }
 
-    fn start(self, env: &OtelEnv, source: &dyn EnvSource, service: Arc<MetricService>, diag: Diag) -> Pipeline {
+    fn start(self, env: &OtelEnv, source: &dyn EnvSource, service: Arc<MetricRegistry>, diag: Diag) -> Pipeline {
         let resource: Arc<[u8]> = resource::encode(source).into();
         let limits = Limits::from_env(source);
         let logs = LogProcessor::start(self.logs, resource.clone(), limits, diag.clone(), !env.is_development());
@@ -133,7 +133,7 @@ impl Pipeline {
 }
 
 struct MetricReader {
-    service: Arc<MetricService>,
+    service: Arc<MetricRegistry>,
     exporter: Arc<OtlpExporter>,
     resource: Arc<[u8]>,
     timeout_ms: f64,

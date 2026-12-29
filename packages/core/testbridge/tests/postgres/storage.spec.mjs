@@ -17,7 +17,7 @@ import { RepositoryMetricsRepository } from 'src/repositories/repositoryMetrics.
 import { RepositoryMetricsHistoryRepository } from 'src/repositories/repositoryMetricsHistory.repository.js';
 import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
-import { fakeDate } from '../../js/clock.mjs';
+import { stopDate } from '../../js/clock.mjs';
 import { dumpTables, makeRepeatable, openDatabase } from '../../js/postgres.mjs';
 import { randomSource } from '../../js/random.mjs';
 
@@ -384,7 +384,7 @@ describe('storage repositories on PostgreSQL', () => {
   it.each([...[1, 2, 3, 4, 5, 6].map((seed) => [seed, 0]), ...[7, 8, 9, 10, 11, 12].map((seed) => [seed, 0.15])])(
     'gives the results, errors and rows of the original for the random program %i with hostility %f',
     async (seed, hostility) => {
-      fakeDate(START + 4000);
+      stopDate(START + 4000);
       let connectionIds;
       for (const { db } of lanes) {
         await db.deleteFrom('auditLog').execute();

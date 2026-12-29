@@ -170,13 +170,13 @@ impl EmailRepository {
         loop {
             self.throttle.wait(&self.ctx, self.env.resend_min_request_interval_ms, signal).await?;
             let request = self.resend_request(api_key, path, body, idempotency_key, signal)?;
-            let response = self.ctx.http.send(request).await?;
+            let response = self.ctx.http.open(request).await?;
             if response.status != RATE_LIMITED || attempt == MAX_ATTEMPTS {
-                return parse(path, &response);
+                return parse(path, &response.read().await?);
             }
             let fields = JsObject::new().with("path", path).with("attempt", attempt);
             self.ctx.log.log(Level::Warn, None, "Resend rate limited the request; retrying", fields);
-            sleep(&self.ctx, retry_delay(&response, attempt), signal).await?;
+            sleep(&self.ctx, retry_delay(&response.headers, attempt), signal).await?;
             attempt += 1;
         }
     }
@@ -222,9 +222,9 @@ fn outcomes(
     })
 }
 
-fn retry_delay(response: &HttpResponse, attempt: u32) -> f64 {
+fn retry_delay(headers: &[(String, String)], attempt: u32) -> f64 {
     let mut retry_after =
-        response.headers.iter().filter(|(name, _)| name.eq_ignore_ascii_case("retry-after")).map(|(_, value)| value);
+        headers.iter().filter(|(name, _)| name.eq_ignore_ascii_case("retry-after")).map(|(_, value)| value);
     let seconds = match (retry_after.next(), retry_after.next()) {
         (Some(value), None) => js::to_number(value),
         _ => f64::NAN,

@@ -2202,6 +2202,7 @@ name = "testbridge"
 version = "1.47.0"
 dependencies = [
  "async-trait",
+ "backups-shared",
  "bytes",
  "component",
  "db",
@@ -2212,6 +2213,7 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "telemetry",
  "tokio",
  "yucca-api",
 ]
@@ -2849,13 +2851,16 @@ dependencies = [
  "bytes",
  "component",
  "db",
+ "futures",
  "hex",
  "hmac",
  "http-server",
  "indexmap",
  "js-compat",
+ "libc",
  "sha2",
  "subtle",
+ "tokio",
 ]
 
 [[package]]

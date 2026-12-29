@@ -127,7 +127,7 @@ fn wide_context(calls: Option<&JsValue>) -> WideContextRepository {
         match (parameters[0].as_str().unwrap(), value) {
             ("addContext", value) => context.add_context(parameters[1].as_str().unwrap(), value),
             ("assignContext", JsValue::Object(object)) => context.assign_context(object),
-            ("setErrorCause", value) => context.set_error_cause(value),
+            ("setErrorCause", value) => context.set_error_cause(value.into()),
             (method, _) => panic!("unknown context method {method}"),
         }
     }

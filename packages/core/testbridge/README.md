@@ -13,7 +13,7 @@ node packages/core/testbridge/js/run.mjs services/api/session.service.spec   # o
 node packages/core/testbridge/js/run.mjs                                     # the yucca-api unit suite
 node packages/core/testbridge/js/run.mjs --suite integration test/session    # needs postgres and mock-oidc
 node packages/core/testbridge/js/run.mjs --suite sql                         # statements, TypeScript against Rust
-node packages/core/testbridge/js/run.mjs --suite services                    # random mocks, TypeScript against Rust
+node packages/core/testbridge/js/run.mjs --suite services                    # random mocks and captured requests, TypeScript against Rust
 node packages/core/testbridge/js/run.mjs --suite postgres                    # random programs on two real databases, needs postgres
 node packages/core/testbridge/js/run.mjs --suite base                        # settings, utils, enums and rows, TypeScript against Rust
 node packages/core/testbridge/js/run.mjs --package packages/yucca-sdk/orchestration-api
@@ -66,7 +66,8 @@ After the run, each spec file lists what was `redirected`, what JavaScript `call
 4. Run its spec, then break the Rust on purpose and check that the spec fails.
 5. For a repository, add a spec with a case per method to `tests/sql/`. The original specs do not notice a
    wrong `order by`; this suite does. Add its calls to a random program in `tests/postgres/`, which also compares
-   constraint errors and stored rows. For a service, add a scenario to `tests/services/`.
+   constraint errors and stored rows. For a service, add a scenario to `tests/services/`. `js/randomRows.mjs`
+   answers statements with random rows, and `js/capture.mjs` records what a class sends to an external server.
 
 Under the bridge SQL and `fetch` normally run in JavaScript. To cover what production uses instead, give a repository
 the name of a database in place of the Kysely instance: it then connects with the Rust client. While the environment
@@ -77,7 +78,7 @@ Method options, `#[js(…)]`: `name = "…"`, `skip`, `static`, `get`, `set`, `o
 parameter: `optional` (a trailing `None` is left out of the call), `null`. For an overloaded TypeScript method, give
 several Rust methods the same `name`; a call from JavaScript picks the one with that number of parameters.
 
-A spec that needs a fixed date calls `fakeDate` of `js/clock.mjs`: Jest ignores `toFake`, and faking every timer
+A spec that needs a fixed date calls `stopDate` of `js/clock.mjs`: Jest ignores `toFake`, and faking every timer
 stops the database and HTTP clients.
 
 Field options, `#[model(…)]`: `rename = "…"`, `optional` (`None` leaves the key out), `undefined`
@@ -97,7 +98,7 @@ Field options, `#[model(…)]`: `rename = "…"`, `optional` (`None` leaves the 
   dropped, and a declared column the query did not return is an error.
 - An error thrown by JavaScript comes back as the same object until a `with_*` call changes it. A Rust error
   becomes the class named by `Error::class()`, looked up in Nest, Kysely and the `errors` entries of the
-  manifest (files, or package names). `Error::code()` holds string codes only; every other own property is in
+  manifest (files, or package names; `stripe#default.errors` looks inside an export). `Error::code()` holds string codes only; every other own property is in
   `fields()`. Use `is_instance_of` where TypeScript uses `instanceof`; `is` compares the exact class.
 - A class instance reaches a `JsValue` as an opaque reference. Take a `JsObject` or a model to read it.
 - A closure crosses as `Callback` (async) or `SyncCallback`, a generator as `AsyncIter`.

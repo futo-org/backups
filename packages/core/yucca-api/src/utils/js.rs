@@ -1,5 +1,9 @@
-use component::{Error, Result};
-use js_compat::{JsDate, JsError, JsValue, stringify_pretty, to_number as parse_number};
+use std::borrow::Cow;
+
+use bytes::Bytes;
+use component::{BoxFuture, Ctx, Error, HttpRequest, HttpResponse, OpenResponse, Result};
+use js_compat::urls::JsUrl;
+use js_compat::{JsDate, JsError, JsObject, JsValue, json_parse, numbers, stringify_pretty, to_number as parse_number};
 
 use http_server::schema::ZodError;
 
@@ -32,6 +36,16 @@ pub fn to_number(value: &JsValue) -> f64 {
     }
 }
 
+/// `typeof value === 'number' ? value : parseFloat(value)`
+pub fn parse_float(value: Option<&JsValue>) -> f64 {
+    match value {
+        Some(JsValue::Number(value)) => *value,
+        Some(JsValue::String(text)) => numbers::parse_float(text),
+        Some(JsValue::Array(values)) => parse_float(values.first()),
+        _ => f64::NAN,
+    }
+}
+
 pub fn is_truthy(value: Option<&JsValue>) -> bool {
     match value {
         None | Some(JsValue::Undefined | JsValue::Null) => false,
@@ -53,4 +67,87 @@ pub fn text_at<'a>(value: &'a JsValue, path: &[&str]) -> Option<&'a str> {
 
 pub fn at<'a>(value: &'a JsValue, path: &[&str]) -> Option<&'a JsValue> {
     path.iter().try_fold(value, |value, key| value.get(key))
+}
+
+/// `new URL(input, base)`
+pub fn join_url(base: &str, input: &str) -> Result<JsUrl> {
+    JsUrl::join(base, input).map_err(|error| invalid_url(error, input).with_field("base", base))
+}
+
+/// `new URL(input)`
+pub fn parse_url(input: &str) -> Result<JsUrl> {
+    JsUrl::parse(input).map_err(|error| invalid_url(error, input))
+}
+
+fn invalid_url(error: JsError, input: &str) -> Error {
+    const CODE: &str = "ERR_INVALID_URL";
+    from_js_error(error).with_code(CODE).with_field("code", CODE).with_field("input", input)
+}
+
+/// `new TextDecoder().decode(bytes)`, which drops a byte order mark.
+pub fn decode_text(bytes: &[u8]) -> Cow<'_, str> {
+    const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
+    String::from_utf8_lossy(bytes.strip_prefix(BYTE_ORDER_MARK).unwrap_or(bytes))
+}
+
+/// `response.text()`
+pub fn response_text(response: &HttpResponse) -> String {
+    decode_text(&response.body).into_owned()
+}
+
+/// `response.headers.get(name)`
+pub fn header(response: &HttpResponse, name: &str) -> Option<String> {
+    let mut values =
+        response.headers.iter().filter(|(known, _)| known.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str());
+    let first = values.next()?.to_owned();
+    Some(values.fold(first, |joined, value| joined + ", " + value))
+}
+
+/// What `fetch` resolves with: `head` has no body yet.
+pub struct Answer {
+    pub head: HttpResponse,
+    body: BoxFuture<'static, Result<Bytes>>,
+}
+
+impl Answer {
+    pub async fn read(self) -> Result<HttpResponse> {
+        Ok(HttpResponse { body: self.body.await?, ..self.head })
+    }
+}
+
+/// `fetch(…)`
+pub async fn fetch(ctx: &Ctx, request: HttpRequest) -> Result<Answer> {
+    let OpenResponse { status, status_text, url, headers, body } = ctx.http.open(request).await?;
+    Ok(Answer { head: HttpResponse { status, status_text, url, headers, body: Bytes::new() }, body })
+}
+
+/// `response.json()`
+pub fn response_json(response: &HttpResponse) -> Result<JsValue> {
+    json_parse(&decode_text(&response.body)).map_err(from_js_error)
+}
+
+pub fn is_success(response: &HttpResponse) -> bool {
+    (200..300).contains(&response.status)
+}
+
+pub fn property<'a>(value: &'a JsValue, key: &str) -> Result<&'a JsValue> {
+    static UNDEFINED: JsValue = JsValue::Undefined;
+    match value {
+        JsValue::Undefined | JsValue::Null => {
+            let kind = if value.is_undefined() { "undefined" } else { "null" };
+            Err(Error::type_error(format!("Cannot read properties of {kind} (reading '{key}')")))
+        }
+        value => Ok(value.get(key).unwrap_or(&UNDEFINED)),
+    }
+}
+
+pub fn error_like(error: &Error) -> JsObject {
+    let mut like = error.fields().clone().with("message", error.message());
+    if let Some(code) = error.code() {
+        like.insert("code", code);
+    }
+    if let Some(cause) = error.cause() {
+        like.insert("cause", error_like(cause));
+    }
+    like
 }

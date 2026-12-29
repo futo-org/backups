@@ -6,7 +6,7 @@ import http from 'node:http';
 import { RgwRepository } from 'src/repositories/rgw.repository.js';
 import { RgwFleetRepository } from 'src/repositories/rgwFleet.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
-import { fakeDate, skipDelays } from '../../js/clock.mjs';
+import { stopDate, skipDelays } from '../../js/clock.mjs';
 
 const RETRIES = 10;
 const json = (value) => ({ status: 200, body: JSON.stringify(value) });
@@ -40,7 +40,7 @@ beforeAll(async () => {
   server = http.createServer(serve);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   origin = `127.0.0.1:${server.address().port}`;
-  fakeDate(Date.UTC(2026, 11, 1, 12, 0, 0, 987));
+  stopDate(Date.UTC(2026, 11, 1, 12, 0, 0, 987));
 });
 
 afterAll(async () => {

@@ -31,12 +31,16 @@ const environmentShim = (source, name, glue) =>
     `registerEnvironment(${name});`,
   ].join('\n');
 
-const errorsShim = (sources, glue) =>
-  [
+const errorsShim = (sources, glue) => {
+  const holders = sources.map((source) => source.split('#'));
+  return [
     `import { registerErrors } from ${JSON.stringify(glue)};`,
-    ...sources.map((source, index) => `import * as errors${index} from ${JSON.stringify(source)};`),
-    ...sources.map((_, index) => `registerErrors(() => errors${index});`),
+    ...holders.map(([module], index) => `import * as errors${index} from ${JSON.stringify(module)};`),
+    ...holders.map(
+      ([, member], index) => `registerErrors(() => ${[`errors${index}`, member].filter(Boolean).join('.')});`,
+    ),
   ].join('\n');
+};
 
 export const writeShims = ({ entry, packageRoot, shimRoot, glue, tables, only }) => {
   fs.rmSync(shimRoot, { recursive: true, force: true });

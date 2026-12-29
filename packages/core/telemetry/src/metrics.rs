@@ -14,7 +14,7 @@ const BOUNDARIES: [f64; 15] =
     [0.0, 5.0, 10.0, 25.0, 50.0, 75.0, 100.0, 250.0, 500.0, 750.0, 1000.0, 2500.0, 5000.0, 7500.0, 10_000.0];
 
 #[derive(Default)]
-pub struct MetricService {
+pub struct MetricRegistry {
     disabled: bool,
     registry: Mutex<Registry>,
 }
@@ -25,7 +25,7 @@ struct Registry {
     ordered: Vec<Arc<Instrument>>,
 }
 
-impl MetricService {
+impl MetricRegistry {
     pub(crate) fn new(disabled: bool) -> Self {
         Self { disabled, registry: Mutex::default() }
     }
@@ -89,7 +89,7 @@ impl MetricService {
     }
 }
 
-impl Metrics for MetricService {
+impl Metrics for MetricRegistry {
     fn record(&self, kind: MetricKind, name: &str, description: Option<&str>, value: f64, attributes: Fields) {
         self.get_or_create(kind, name, description).record(value, &attributes);
     }

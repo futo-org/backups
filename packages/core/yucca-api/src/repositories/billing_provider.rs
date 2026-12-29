@@ -1,6 +1,7 @@
 use component::{Error, Model};
 use js_compat::JsDate;
 
+pub use super::billing_provider_stripe::BillingProviderStripeRepository as BillingProviderRepository;
 use crate::schema::enums::{BillingInactiveReason, BillingRoute, BillingStatus};
 
 pub const INVALID_PROVIDER_EVENT_ERROR: &str = "InvalidProviderEventError";

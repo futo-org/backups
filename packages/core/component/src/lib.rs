@@ -10,7 +10,7 @@ pub mod model;
 mod signal;
 mod values;
 
-pub use callback::{AsyncIter, BoxFuture, Callback, SyncCallback, Yielder};
+pub use callback::{AsyncIter, BoxFuture, Callback, Promise, SyncCallback, Yielder};
 pub use component_macros::{Model, Row, component, js_function};
 pub use ctx::{
     ChildProcess, Clock, Ctx, EnvSource, Fields, HttpClient, HttpRequest, HttpResponse, Interval, Level, LogSink,
@@ -21,7 +21,15 @@ pub use handle::Handle;
 pub use js_compat;
 pub use model::{FromJs, ToJs};
 pub use signal::AbortSignal;
-pub use values::{Foreign, JsMap, JsSet, JsUrl, Maybe, Rest};
+pub use values::{Foreign, JsMap, JsSet, JsUrl, LogValue, Maybe, Rest};
+
+/// Whether the values of this call go to the specs of the original, which see JavaScript objects.
+pub fn is_bridged() -> bool {
+    #[cfg(feature = "bridge")]
+    return bridge::active();
+    #[cfg(not(feature = "bridge"))]
+    false
+}
 
 #[cfg(not(feature = "bridge"))]
 #[macro_export]

@@ -17,7 +17,7 @@ async fn concurrent_requests_keep_their_own_context() {
                 .scope(async {
                     for step in 0..10 {
                         tokio::task::yield_now().await;
-                        WideContextRepository::current().unwrap().add_context("request", index * 100 + step);
+                        WideContextRepository::current().unwrap().add_context("request", (index * 100 + step).into());
                     }
                 })
                 .await;
@@ -35,8 +35,8 @@ async fn a_nested_scope_shadows_the_outer_one() {
     let (outer, inner) = (WideContextRepository::new(), WideContextRepository::new());
     outer
         .scope(async {
-            inner.scope(async { WideContextRepository::current().unwrap().set_error_cause("inner") }).await;
-            WideContextRepository::current().unwrap().add_context("scope", "outer");
+            inner.scope(async { WideContextRepository::current().unwrap().set_error_cause("inner".into()) }).await;
+            WideContextRepository::current().unwrap().add_context("scope", "outer".into());
         })
         .await;
     assert_eq!(applied(&inner), r#"{"error.cause":"inner"}"#);

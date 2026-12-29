@@ -4,10 +4,11 @@ use std::rc::Rc;
 use std::task::{Context, Poll};
 
 use component::bridge::{ExportedFunction, Host, Target};
-use component::{AbortSignal, AsyncIter, BoxFuture, Ctx, Error, Result, ToJs};
+use component::{AbortSignal, AsyncIter, BoxFuture, Ctx, Error, FromJs, Result, ToJs};
 use db::Db;
 use futures::Stream;
 use js_compat::{JsObject, JsValue};
+use yucca_api::openid::Configuration;
 
 use crate::codec::encode;
 use crate::database;
@@ -101,6 +102,9 @@ impl Host for World {
     fn make(&self, kind: TypeId, value: JsValue) -> Result<Box<dyn Any>> {
         match kind {
             _ if kind == TypeId::of::<Db>() => database::open(&value).map(|db| Box::new(db) as Box<dyn Any>),
+            _ if kind == TypeId::of::<Configuration>() => {
+                openid_configuration(self, &value).map(|configuration| Box::new(configuration) as Box<dyn Any>)
+            }
             _ => Err(Error::type_error("no factory is registered for this type in testbridge/src/host.rs")),
         }
     }
@@ -111,6 +115,15 @@ impl Host for World {
             .map(|origin| component::bridge::reference(origin.0))
             .ok_or_else(|| Error::type_error("only a value that came from JavaScript can be handed back to it"))
     }
+}
+
+fn openid_configuration(world: &World, configuration: &JsValue) -> Result<Configuration> {
+    let reference = configuration.as_object().and_then(|object| object.origin().reference());
+    let target = reference.map_or(Target::Missing, Target::Object);
+    let metadata = |member: &str| JsObject::from_js(world.call(target, member, Vec::new())?);
+    let client = metadata("clientMetadata")?;
+    let text = |name: &str| client.get(name).and_then(JsValue::as_str);
+    Configuration::new(metadata("serverMetadata")?, text("client_id").unwrap_or_default(), text("client_secret"))
 }
 
 fn parse(reference: &str) -> u32 {
