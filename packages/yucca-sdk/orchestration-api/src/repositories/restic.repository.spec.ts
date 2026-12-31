@@ -542,8 +542,10 @@ describe(ResticRepository.name, () => {
   }, 60_000);
 
   it('stops clearing stale locks when cancelled', async () => {
+    const unreachableRepository = 'rest:http://127.0.0.1:1/';
+
     await expect(
-      restic.unlockStale('rest:http://127.0.0.1:1/', key, placement, AbortSignal.timeout(500)),
+      restic.unlockStale(unreachableRepository, key, placement, AbortSignal.timeout(500)),
     ).rejects.toMatchObject({ name: 'TimeoutError' });
   }, 10_000);
 
