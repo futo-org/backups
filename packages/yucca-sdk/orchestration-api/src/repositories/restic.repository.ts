@@ -308,6 +308,18 @@ export class ResticRepository {
       .catch(explainMissingRestic);
   }
 
+  async unlockStale(repository: string, key: ResticKey, placement: ResticPlacement, signal?: AbortSignal) {
+    const { connections } = await this.config.getResticOptions(placement);
+    return await this.traced('unlock', unlock())
+      .option(`rest.connections=${connections}`)
+      .repository(repository)
+      .cacheDir(this.cacheDir)
+      .password(toResticPassword(key))
+      .signal(signal)
+      .run()
+      .catch(explainMissingRestic);
+  }
+
   async unlockAll(repository: string, key: ResticKey, placement: ResticPlacement) {
     const { connections } = await this.config.getResticOptions(placement);
     return await this.traced('unlock', unlock())

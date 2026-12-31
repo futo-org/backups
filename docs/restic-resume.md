@@ -27,7 +27,7 @@ So after an interruption:
 | Snapshot | **none**. No partial or checkpoint snapshot exists, upstream or in the fork. |
 | Packs covered by a saved index | Kept, and **known to the next run**, which deduplicates against them |
 | Packs uploaded after the last index save | Orphaned: invisible to the next run (re-uploaded), deleted by the next `prune` |
-| Lock file | Stale. The orchestrator removes it with `unlock --remove-all` before every backup |
+| Lock file | Stale. The orchestrator removes it with `unlock --remove-all` before every backup, and a restore clears it with a plain `unlock` once restic considers it stale |
 
 SIGINT and SIGTERM behave exactly like SIGKILL: on cancel, restic skips the flush and writes nothing extra.
 

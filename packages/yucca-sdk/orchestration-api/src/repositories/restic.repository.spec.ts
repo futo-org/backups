@@ -460,14 +460,12 @@ describe(ResticRepository.name, () => {
     expect(snapshots).toHaveLength(1);
   }, 30_000);
 
-  it('lists snapshots and their files while a prune holds the exclusive lock', async () => {
-    await restic.backup(repository, key, placement, [source]);
-    const [snapshot] = await restic.snapshots(repository, key, placement);
-    const locked = async () => {
-      const names = await readdir(join(repository, 'locks'));
-      return names.some((name) => !name.includes('-tmp-'));
-    };
+  const locked = async () => {
+    const names = await readdir(join(repository, 'locks'));
+    return names.some((name) => !name.includes('-tmp-'));
+  };
 
+  const pauseLockedPrune = async () => {
     let prune: ChildProcess | undefined;
     for (let attempt = 0; attempt < 20 && !prune; attempt++) {
       const child = spawn('restic', ['prune', '--no-cache'], {
@@ -489,7 +487,16 @@ describe(ResticRepository.name, () => {
         await exited;
       }
     }
-    expect(prune).toBeDefined();
+    if (!prune) {
+      throw new Error('No prune was caught holding its lock');
+    }
+    return prune;
+  };
+
+  it('lists snapshots and their files while a prune holds the exclusive lock', async () => {
+    await restic.backup(repository, key, placement, [source]);
+    const [snapshot] = await restic.snapshots(repository, key, placement);
+    const prune = await pauseLockedPrune();
 
     try {
       await expect(restic.snapshots(repository, key, placement)).resolves.toMatchObject([{ id: snapshot.id }]);
@@ -500,10 +507,45 @@ describe(ResticRepository.name, () => {
         expect.arrayContaining([expect.objectContaining({ path: join(source, 'a.txt') })]),
       );
     } finally {
-      prune!.kill('SIGCONT');
-      await once(prune!, 'exit');
+      prune.kill('SIGCONT');
+      await once(prune, 'exit');
     }
   }, 60_000);
+
+  it('restores after clearing the lock of a killed prune', async () => {
+    await restic.backup(repository, key, placement, [source]);
+    const [snapshot] = await restic.snapshots(repository, key, placement);
+    const target = join(dir, 'target');
+    const prune = await pauseLockedPrune();
+    prune.kill('SIGKILL');
+    await once(prune, 'exit');
+
+    await expect(restic.restore(repository, key, placement, snapshot.id, { target })).rejects.toThrow('already locked');
+
+    await restic.unlockStale(repository, key, placement);
+    await restic.restore(repository, key, placement, snapshot.id, { target });
+    await expect(readdir(join(target, source))).resolves.toEqual(['a.txt', 'b.txt']);
+  }, 60_000);
+
+  it('keeps the lock of a running prune when clearing stale locks', async () => {
+    await restic.backup(repository, key, placement, [source]);
+    const prune = await pauseLockedPrune();
+
+    try {
+      const locks = await readdir(join(repository, 'locks'));
+      await restic.unlockStale(repository, key, placement);
+      await expect(readdir(join(repository, 'locks'))).resolves.toEqual(locks);
+    } finally {
+      prune.kill('SIGCONT');
+      await once(prune, 'exit');
+    }
+  }, 60_000);
+
+  it('stops clearing stale locks when cancelled', async () => {
+    await expect(
+      restic.unlockStale('rest:http://127.0.0.1:1/', key, placement, AbortSignal.timeout(500)),
+    ).rejects.toMatchObject({ name: 'TimeoutError' });
+  }, 10_000);
 
   it('stops a snapshot lookup when cancelled', async () => {
     const controller = new AbortController();

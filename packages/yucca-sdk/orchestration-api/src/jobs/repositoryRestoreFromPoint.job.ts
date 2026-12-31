@@ -56,6 +56,8 @@ export class RepositoryRestoreFromPointJob implements JobHandler<RepositoryResto
     let error;
     let databaseRestored = false;
     try {
+      await this.restic.unlockStale(endpoint, key, placement, ctx.signal);
+
       summary = await this.restic.restore(
         endpoint,
         key,
