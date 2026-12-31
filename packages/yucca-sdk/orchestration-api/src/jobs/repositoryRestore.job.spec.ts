@@ -43,6 +43,21 @@ describe(RepositoryRestoreJob.name, () => {
     );
   });
 
+  it('clears stale locks before restoring, leaving live ones alone', async () => {
+    const { job, restic, context } = makeJob();
+
+    await job.run({ repositoryId: 'repository-1', snapshotId: 'snapshot-1', options: {} }, context);
+
+    expect(restic.unlockStale).toHaveBeenCalledWith(
+      resticParameters.endpoint,
+      resticParameters.key,
+      resticParameters.placement,
+      context.signal,
+    );
+    expect(restic.unlockStale.mock.invocationCallOrder[0]).toBeLessThan(restic.restore.mock.invocationCallOrder[0]);
+    expect(restic.unlockAll).not.toHaveBeenCalled();
+  });
+
   it('rethrows a failed restore', async () => {
     const { job, restic, context } = makeJob();
     restic.restore.mockRejectedValue(new Error('restic restore failed'));

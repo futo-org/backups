@@ -35,6 +35,8 @@ export class RepositoryRestoreJob implements JobHandler<RepositoryRestoreData> {
     let summary;
     let error;
     try {
+      await this.restic.unlockStale(endpoint, key, placement, ctx.signal);
+
       summary = await this.restic.restore(
         endpoint,
         key,

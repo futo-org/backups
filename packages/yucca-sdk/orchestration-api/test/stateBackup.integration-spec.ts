@@ -61,6 +61,18 @@ const backUp = async (paths: string[]) => {
 
 const backupTags = () => ctx.resticMock.backup.mock.calls[0][6];
 
+it('clears stale locks before restoring from a point', async () => {
+  ctx.resticMock.unlockStale.mockClear();
+
+  await restorePoint([]);
+
+  expect(ctx.resticMock.unlockStale).toHaveBeenCalledTimes(1);
+  expect(ctx.resticMock.unlockStale.mock.calls[0][3]).toBeInstanceOf(AbortSignal);
+  expect(ctx.resticMock.unlockStale.mock.invocationCallOrder[0]).toBeLessThan(
+    ctx.resticMock.restore.mock.invocationCallOrder[0],
+  );
+});
+
 describe('backup of the state directory', () => {
   it('tags the backup with the database dump the host wrote', async () => {
     useDatabaseHooks({ tagName, dump: () => Promise.resolve('state.dump'), restore: () => Promise.resolve() });
